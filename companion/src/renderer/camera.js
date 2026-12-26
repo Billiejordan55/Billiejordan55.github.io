@@ -5,7 +5,8 @@ import { Vector3 as V3, MathUtils } from 'three';
 const { clamp } = MathUtils, TURN = Math.PI * 2;
 const NEAR = 0.55, FAR = 4.4;                 // metres from the point it looks at
 const LOW = -25 * Math.PI / 180, HIGH = 60 * Math.PI / 180;
-const FLOOR = 0.15, WALL = 5.1;               // lowest height, and furthest from the middle of the room
+const FLOOR = 0.15, WALL = 5.1;               // lowest height, and furthest from the middle of the round backdrop
+const ROOM = { x: [-3.75, 3.75], y: [FLOOR, 2.75], z: [-3.35, 4.55] }; // a little inside the walls and ceiling of her room
 const HOME = { yaw: 0, pitch: 0.03, zoom: 1.85 };
 const VIEWS = { face: 0.78, half: HOME.zoom, full: 3.9 };
 // Parts of her the camera keeps clear of: from bone, to bone, metres.
@@ -75,10 +76,10 @@ export class FollowCamera {
     const at = this.tmp[1].copy(this.focus); at.x += this.walked?.x ?? 0; at.z += this.walked?.z ?? 0;
 
     const free = this.frame(near(8));
-    let far = Math.min(now.zoom * free, this.toWall(at, now.yaw));
+    let far = Math.min(now.zoom * free, this.toWall(at, this.aim(now.yaw, now.pitch)));
     const lying = clamp((Math.abs(this.body?.v['body.pitch'] ?? 0) - 30) / 60, 0, 1); // seen from above, not from her feet
     const pitch = Math.max(now.pitch, lying * 0.85, Math.asin(clamp((FLOOR - at.y) / far, -1, 1)));
-    const flat = Math.cos(pitch), dir = this.tmp[2].set(Math.sin(now.yaw) * flat, Math.sin(pitch), Math.cos(now.yaw) * flat);
+    const dir = this.aim(now.yaw, pitch); far = Math.min(far, this.toWall(at, dir)); // the lift above can meet the ceiling sooner
     this.push += (this.clear(at, dir, far) - this.push) * near(12); far += this.push;
     this.eye.copy(at).addScaledVector(dir, far); this.eye.y = Math.max(this.eye.y, FLOOR);
     camera.position.copy(this.eye); camera.lookAt(at);
@@ -108,10 +109,16 @@ export class FollowCamera {
   }
   lowest(zoom) { const y = this.focus?.y ?? 1.3; return clamp(Math.asin(clamp((FLOOR - y) / zoom, -1, 1)), LOW, 0); }
 
-  // How far the camera can go in this direction before it reaches the wall.
-  toWall(at, yaw) {
-    const x = Math.sin(yaw), z = Math.cos(yaw), along = at.x * x + at.z * z, c = at.x * at.x + at.z * at.z - WALL * WALL;
-    return Math.max(NEAR, -along + Math.sqrt(Math.max(0, along * along - c)));
+  aim(yaw, pitch) { const flat = Math.cos(pitch); return this.tmp[2].set(Math.sin(yaw) * flat, Math.sin(pitch), Math.cos(yaw) * flat); }
+
+  // How far the camera can go in this direction before it reaches a wall or the ceiling. The floor is handled by the pitch.
+  toWall(at, dir) {
+    const flat = Math.max(1e-3, Math.hypot(dir.x, dir.z)), along = (at.x * dir.x + at.z * dir.z) / flat, c = at.x * at.x + at.z * at.z - WALL * WALL;
+    let far = (-along + Math.sqrt(Math.max(0, along * along - c))) / flat;
+    for (const k of ['x', 'y', 'z']) {
+      if (dir[k] > 1e-4) far = Math.min(far, (ROOM[k][1] - at[k]) / dir[k]); else if (dir[k] < -1e-4 && k !== 'y') far = Math.min(far, (ROOM[k][0] - at[k]) / dir[k]);
+    }
+    return Math.max(0.35, far);
   }
 
   // How much further out the camera must sit so that it isn't inside her body, a hand or a knee.

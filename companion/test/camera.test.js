@@ -21,7 +21,7 @@ test('scrolling in settles on her face, and one notch never jumps', () => {
 });
 test('it stays above the floor and inside the room however it is dragged', () => {
   const { cam, wheel, at } = make(); for (let i = 0; i < 30; i++) wheel(100);
-  for (let i = 0; i < 600; i++) { cam.orbit(40, Math.sin(i / 20) * 40); cam.update(1 / 60); assert.ok(at.y >= 0.149 && Math.hypot(at.x, at.z) < 5.2); }
+  for (let i = 0; i < 600; i++) { cam.orbit(40, Math.sin(i / 20) * 40); cam.update(1 / 60); assert.ok(at.y >= 0.149 && at.y < 2.76 && Math.abs(at.x) < 3.76 && at.z > -3.36 && at.z < 4.56); }
 });
 test('when she walks up to the viewer she gets closer instead of the camera backing away', () => {
   const { run, walk, at } = make(); run(); const z = at.z; for (let i = 1; i <= 60; i++) { walk(i / 100); run(1); } run(); assert.ok(Math.abs(at.z - z) < 0.1);
