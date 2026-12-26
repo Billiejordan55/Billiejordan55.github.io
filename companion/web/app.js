@@ -5,12 +5,57 @@ import { Body } from './renderer/body.js';
 import { dress, setTheScene } from './renderer/look.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
 import { Mind, explain, opening } from './mind.js';
+import { DEFAULTS } from './prompts.js';
+import { ROOMS, buildStore, paintRoom } from './shop.js';
 import { Voice, Reply, Ears, VOICES, explainMic } from './voice.js';
 
 const CHARACTER_BYTES = 16962143;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind();
 let body = null, sending = false, voice = null, ears = null;
+
+// ---- screens ----
+// Screen names double as address hashes, so no element may have one as its id, or the browser scrolls the page to it.
+const SCREENS = { chat: 'chat-page', store: 'store-page', memories: 'memories-page', profile: 'profile-page' };
+const upright = matchMedia('(max-width: 640px), (max-width: 860px) and (orientation: portrait)'), still = matchMedia('(prefers-reduced-motion: reduce)');
+const kept = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* it just won't be remembered */ } } };
+let screen = 'welcome', entered; const inside = new Promise(r => { entered = r; });
+function go(to) {
+  if (!SCREENS[to] && to !== 'welcome') to = 'chat';
+  screen = document.body.dataset.view = to;
+  for (const id of ['store-page', 'memories-page', 'profile-page']) $(id).hidden = SCREENS[to] !== id;
+  document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.go === to) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  if (to === 'chat') { document.querySelector('[data-go=chat]').classList.remove('new'); $('log').scrollTop = $('log').scrollHeight; }
+  if (to !== 'welcome') { kept.set('entered', '1'); entered(); if (location.hash.slice(1) !== to && (location.hash || to !== 'chat')) location.hash = to; }
+  aim();
+}
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+document.querySelectorAll('[data-enter]').forEach(b => b.onclick = () => { go(location.hash.slice(1)); if (!upright.matches) $('input').focus({ preventScroll: true }); });
+$('leave').onclick = () => { kept.set('entered', ''); go('welcome'); };
+addEventListener('hashchange', () => { if (screen !== 'welcome' && location.hash.slice(1) !== screen) go(location.hash.slice(1)); });
+function fold(on) { document.body.classList.toggle('folded', on); $('fold').textContent = on ? 'Show chat' : 'Hide chat'; $('fold').setAttribute('aria-pressed', on); $('log').scrollTop = $('log').scrollHeight; kept.set('folded', on ? '1' : ''); aim(); }
+$('fold').onclick = () => fold(!document.body.classList.contains('folded'));
+
+// The canvas fills the window, and she is framed in whatever part of it the current screen leaves clear.
+let goal = null, clear = null;
+function aim() {
+  const w = innerWidth, h = innerHeight, box = id => $(id).getBoundingClientRect(), folded = document.body.classList.contains('folded');
+  let [left, right, top, bottom] = [0, w, 0, h];
+  if (screen === 'welcome') { const b = $('welcome').firstElementChild.getBoundingClientRect(); if (upright.matches) bottom = b.top + 20; else left = Math.min(b.right, w * 0.6); }
+  else {
+    const b = box(SCREENS[screen]);
+    if (upright.matches) { top = screen === 'chat' ? box('views').bottom : 0; bottom = screen === 'chat' ? (folded ? box('form').top - 40 : b.top + 40) : b.top; }
+    else { left = box('nav').right; if (screen !== 'chat' || !folded) right = b.left; }
+  }
+  goal = [left, top, Math.max(80, right - left), Math.max(80, bottom - top)];
+  document.body.style.setProperty('--mid-x', `${left + goal[2] / 2}px`); document.body.style.setProperty('--mid-y', `${top + goal[3] / 2}px`);
+}
+function frameHer(dt) {
+  if (clear && goal.every((v, i) => v === clear[i])) return;
+  const k = clear && !still.matches ? 1 - Math.exp(-dt * 9) : 1;
+  clear = goal.map((v, i) => { const now = clear?.[i] ?? v; return Math.abs(v - now) < 0.5 ? v : now + (v - now) * k; });
+  const [x, y, w, h] = clear; camera.aspect = w / h; camera.setViewOffset(w, h, -x, -y, canvas.clientWidth, canvas.clientHeight);
+}
 
 // ---- 3D ----
 const canvas = $('view');
@@ -48,17 +93,24 @@ async function start3D() {
   // Load textures through <img>, because the page's security policy may refuse the default route.
   loader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'image-textures' }; });
   const { scene: model } = await loader.parseAsync(toGLB(JSON.parse(await download('character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; }))), '');
-  dress(model, renderer);
+  dress(model, renderer); paintRoom(scene, mind.person.room);
   scene.add(model); body = new Body(model); body.mood = 'warm';
   setView('half'); $('loading').hidden = true;
-  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); aim(); clear = null; };
   new ResizeObserver(size).observe(canvas); size();
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { controls.update(); body.mouthShape = voice?.lips() ?? null; body.viewer = camera.position; body.update(dt); renderer.render(scene, camera); }
-window.__test = { frame, setView, get body() { return body; }, get voice() { return voice; }, camera: () => camera, controls: () => controls, perform };
+function frame(dt) { frameHer(dt); controls.update(); body.mouthShape = voice?.lips() ?? null; body.viewer = camera.position; body.update(dt); renderer.render(scene, camera); }
+window.__test = { frame, go, fold, setView, get body() { return body; }, get voice() { return voice; }, camera: () => camera, controls: () => controls, perform };
 document.querySelectorAll('#views button').forEach(b => b.onclick = () => body && setView(b.dataset.view));
+const showRoom = buildStore($('shelves'), {
+  onRoom: id => { mind.savePerson({ room: id }); if (scene) paintRoom(scene, id); showRoom(id); },
+  onItem: (item, art) => { $('item-art').replaceChildren(art); $('item-name').textContent = item.name; $('item-about').textContent = item.about; $('item-buy').textContent = item.on ? 'Wearing now' : `Buy for ${item.price}`; $('item').showModal(); },
+});
+const MOVES = { wave: 'Wave', face_smile: 'Smile', face_wink: 'Wink', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', dance: 'Dance', spin: 'Spin', bow: 'Bow', sit: 'Sit', REST: 'Stand normally' };
+$('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRARY[m]).map(([m, name]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => perform(m) })));
+$('open-moves').onclick = () => { const open = $('moves').hidden; $('moves').hidden = !open; $('open-moves').setAttribute('aria-expanded', open); $('log').scrollTop = $('log').scrollHeight; aim(); };
 
 function perform(action, opts) {
   if (!body) return;
@@ -97,7 +149,7 @@ function greet() { mind.opening = mind.justMet ? opening(mind.person.name) : nul
 function change(to) {
   const { name, personality } = mind.person, saved = mind.savePerson(to); showPerson(); syncSettings();
   document.querySelectorAll('#log .undo').forEach(b => b.remove());
-  const line = add('note', mind.person.personality === personality ? `Her name is now ${mind.person.name}. ` : 'Her personality has changed. You can see it in Settings. ');
+  const line = add('note', mind.person.personality === personality ? `Her name is now ${mind.person.name}. ` : 'Her personality has changed. You can see it in her profile. ');
   const b = Object.assign(document.createElement('button'), { className: 'link undo', textContent: 'Undo' });
   b.onclick = async () => { const back = mind.savePerson({ name, personality }); showPerson(); syncSettings(); line.textContent = 'Changed back.'; if (!await back) line.textContent += ' This couldn’t be saved for your next visit.'; };
   line.append(b); log.scrollTop = log.scrollHeight;
@@ -129,7 +181,7 @@ async function send(spoken = false) {
     if (LIBRARY[tag] && body && !commanded && !body.busy) perform(tag); // never cuts across something the user asked for
   });
   try {
-    await mind.reply(text, d => read(d, false)); read('', true);
+    await mind.reply(text, d => read(d, false)); read('', true); if (started && screen !== 'chat') document.querySelector('[data-go=chat]').classList.add('new');
     if (started) { bubble.textContent = bubble.textContent.trimEnd(); if (speech) speech.end().then(r => spoke(r, bubble)); } else bubble.remove();
     const to = mind.changeFrom(changes); if (to) change(to);
   } catch (e) {
@@ -153,6 +205,7 @@ function spoke(result, bubble) {
   b.onclick = () => { b.remove(); voice.say(text).then(r => spoke(r, bubble)); }; bubble.append(b);
 }
 function showSpeaks() { const on = mind.person.speaks !== false; $('speaks').setAttribute('aria-pressed', on); $('speaks').textContent = on ? 'Voice on' : 'Voice off'; }
+let restoreVoice = null; // a voice picked but not saved before the page reloaded
 async function startVoice() {
   const use = n => window.claude?.use?.(n).catch(() => null) ?? null;
   use('tts')?.then(tts => {
@@ -160,7 +213,8 @@ async function startVoice() {
     voice = new Voice(tts); if (mind.person.voice in VOICES) voice.voice = mind.person.voice;
     voice.onState = s => { $('hush').hidden = s === 'idle'; };
     $('set-voice').replaceChildren(...Object.entries(VOICES).map(([value, name]) => Object.assign(document.createElement('option'), { value, textContent: name })));
-    showSpeaks(); $('speaks').hidden = $('voice').hidden = $('voice-settings').hidden = false;
+    $('set-voice').value = shownVoice = voice.voice; if (restoreVoice) $('set-voice').value = restoreVoice;
+    showSpeaks(); showEdits(); $('speaks').hidden = $('voice').hidden = $('voice-settings').hidden = false;
   });
   use('dictation')?.then(d => {
     if (!d) return;
@@ -168,11 +222,11 @@ async function startVoice() {
     ears.onWords = w => { if (!ears.cancelled) { $('input').value = w; grow(); } };
     ears.onDone = w => { if (w) { $('input').value = w; send(true); } else note('I didn’t hear anything.'); };
     ears.onState = (s, reason) => {
-      $('mic').setAttribute('aria-pressed', s !== 'idle'); $('mic').textContent = s === 'idle' ? 'Talk' : 'Done';
+      $('mic').setAttribute('aria-pressed', s !== 'idle'); $('mic-label').textContent = s === 'idle' ? 'Talk' : 'Done';
       note({ starting: 'Starting the microphone…', listening: 'Listening…', finishing: '' }[s] ?? (reason === 'stopped' ? '' : explainMic(reason)));
       if (reason === 'unavailable') $('mic').hidden = true;
     };
-    $('voice').hidden = $('mic').hidden = false; $('speaks').hidden = !voice;
+    $('voice').hidden = $('mic').hidden = false;
   });
 }
 $('mic').onclick = () => {
@@ -188,55 +242,76 @@ $('try-voice').onclick = () => {
   voice.voice = saved;
 };
 
-// ---- settings ----
+// ---- memories and profile ----
 function showMemories() {
-  $('memories').replaceChildren(...(mind.memory.length ? [...mind.memory].reverse().map(m => {
-    const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button');
+  $('memory-list').replaceChildren(...(mind.memory.length ? [...mind.memory].reverse().map(m => {
+    const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button'), d = new Date(m.at);
     t.textContent = m.text; b.type = 'button'; b.textContent = 'Forget'; b.setAttribute('aria-label', `Forget: ${m.text}`);
+    if (!isNaN(d)) t.append(Object.assign(document.createElement('small'), { textContent: d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) }));
     b.onclick = () => mind.forget(m.id); li.append(t, b); return li;
-  }) : [Object.assign(document.createElement('li'), { className: 'none', textContent: 'Nothing yet.' })]));
+  }) : [Object.assign(document.createElement('li'), { className: 'none', textContent: 'Nothing yet. Tell her about yourself, or add something here.' })]));
 }
+$('add-memory').onsubmit = async e => {
+  e.preventDefault(); const text = $('new-memory').value.trim(); if (!text) return;
+  const how = await mind.memoryTag(`remember: ${text}`, true);
+  if (how !== 'failed') $('new-memory').value = '';
+  $('memory-status').textContent = { failed: 'That couldn’t be saved. Try again.', known: 'She already knows that.', visit: 'She’ll remember that for this visit only.' }[how] ?? 'She’ll remember that.';
+};
+
+const PRESETS = {
+  'Herself': DEFAULTS.personality,
+  'A friend': 'You are their close friend. Easy-going, funny and loyal. You remember the small things, ask about them later, and say so when you think they’re wrong.',
+  'A partner': 'You are their partner. Affectionate, attentive and playful, glad whenever they turn up. You have your own opinions and moods, and you care about their life outside this app.',
+  'A coach': 'You are their coach. Direct, encouraging and hard to fool. You help them pick one clear next step, then ask how it went. No lectures.',
+  'A thinking partner': 'You are someone to think out loud with. Curious, precise and unhurried. You ask the question they skipped, offer the strongest case against, and say when you’re unsure.',
+};
+$('presets').append(...Object.entries(PRESETS).map(([name, text]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, value: text, onclick: () => { $('set-personality').value = text; showEdits(); } })));
+
 // What each field held when it was filled in, so a change made in chat or another tab is never overwritten by a stale field.
-const FIELDS = { name: $('set-name'), personality: $('set-personality') }; let shown = {};
+const FIELDS = { name: $('set-name'), personality: $('set-personality') }; const shown = { name: '', personality: '' }; let shownVoice = '';
+function showEdits() {
+  $('save-bar').hidden = Object.entries(FIELDS).every(([k, el]) => el.value === shown[k]) && $('set-voice').value === shownVoice;
+  document.querySelectorAll('#presets button').forEach(b => b.setAttribute('aria-pressed', b.value === $('set-personality').value));
+}
 function syncSettings() {
-  if (!$('settings').open) return;
   for (const [k, el] of Object.entries(FIELDS)) if (el.value === shown[k]) { el.value = mind.person[k]; shown[k] = el.value; }
+  if (voice && $('set-voice').value === shownVoice) $('set-voice').value = shownVoice = voice.voice;
+  showEdits();
 }
-function openSettings(saved) {
-  $('set-name').value = saved?.name ?? mind.person.name; $('set-personality').value = saved?.personality ?? mind.person.personality;
-  shown = {}; for (const [k, el] of Object.entries(FIELDS)) { const typed = el.value; el.value = mind.person[k]; shown[k] = el.value; el.value = typed; }
-  if (voice) $('set-voice').value = saved?.voice ?? voice.voice;
-  $('settings-error').textContent = ''; $('clear').textContent = 'Erase chat and memories'; showMemories(); $('settings').showModal();
-}
-function showPerson() { $('name').textContent = mind.person.name; $('input').placeholder = `Message ${mind.person.name}`; }
-$('open-settings').onclick = () => openSettings(); $('cancel').onclick = () => $('settings').close();
+$('settings-form').oninput = () => { $('settings-error').textContent = ''; showEdits(); };
+$('cancel').onclick = () => { for (const [k, el] of Object.entries(FIELDS)) el.value = shown[k] = mind.person[k]; $('set-voice').value = shownVoice; $('settings-error').textContent = ''; showEdits(); };
+function showPerson() { $('name').textContent = mind.person.name; document.querySelectorAll('.her').forEach(e => { e.textContent = mind.person.name; }); $('input').placeholder = `Message ${mind.person.name}`; showRoom(mind.person.room in ROOMS ? mind.person.room : 'dawn'); if (scene) paintRoom(scene, mind.person.room); }
 $('settings-form').onsubmit = async e => {
   e.preventDefault();
-  if (voice) voice.voice = $('set-voice').value;
-  const edited = { voice: voice?.voice };
+  const edited = {}; if (voice) edited.voice = voice.voice = shownVoice = $('set-voice').value;
   for (const [k, el] of Object.entries(FIELDS)) if (el.value !== shown[k]) edited[k] = el.value;
-  const kept = await mind.savePerson(edited); showPerson();
-  if (kept) $('settings').close(); else $('settings-error').textContent = 'This is in use now, but it could not be saved for your next visit.';
+  const saving = mind.savePerson(edited); for (const [k, el] of Object.entries(FIELDS)) el.value = shown[k] = mind.person[k];
+  showPerson(); showEdits();
+  $('settings-error').textContent = await saving ? 'Saved.' : 'This is in use now, but it could not be saved for your next visit.';
 };
 $('clear').onclick = async () => {
-  const b = $('clear');
-  if (b.textContent !== 'Click again to erase everything') { b.textContent = 'Click again to erase everything'; return; }
-  if (await mind.clear()) { log.replaceChildren(); showMemories(); greet(); b.textContent = 'Erased'; } else $('settings-error').textContent = 'Not everything could be erased. Try again.';
+  const b = $('clear'); $('clear-status').textContent = '';
+  if (b.textContent !== 'Click again to erase everything') { b.textContent = 'Click again to erase everything'; setTimeout(() => { b.textContent = 'Erase chat and memories'; }, 6000); return; }
+  if (await mind.clear()) { log.replaceChildren(); showMemories(); greet(); $('clear-status').textContent = 'Erased.'; } else $('clear-status').textContent = 'Not everything could be erased. Try again.';
+  b.textContent = 'Erase chat and memories';
 };
 
 // ---- start ----
 async function start(saved) {
   if (saved?.draft) { $('input').value = saved.draft; grow(); }
-  mind.onChange = () => { showPerson(); syncSettings(); if ($('settings').open) showMemories(); };
-  hot?.snapshot?.(() => ({ draft: $('input').value, settings: $('settings').open ? { name: $('set-name').value, personality: $('set-personality').value, voice: $('set-voice').value } : null }));
+  mind.onChange = () => { showPerson(); syncSettings(); showMemories(); };
+  hot?.snapshot?.(() => ({ draft: $('input').value, memory: $('new-memory').value, screen, settings: $('save-bar').hidden ? null : { name: $('set-name').value, personality: $('set-personality').value, voice: $('set-voice').value } }));
+  if (saved?.memory) $('new-memory').value = saved.memory;
+  fold(!!kept.get('folded')); go(saved?.screen ?? (kept.get('entered') ? location.hash.slice(1) : 'welcome'));
   const scene3D = start3D().catch(e => { console.error(e); $('loading').textContent = 'The 3D view could not start in this browser. Text chat still works.'; });
   $('send').disabled = true; const ready = await mind.start(); $('send').disabled = false;
-  startVoice(); showPerson(); const earlier = mind.history.map(m => [m.role === 'user' ? 'me' : 'them', strip(m.content)]).filter(m => m[1]);
+  showPerson(); syncSettings(); showMemories();
+  if (saved?.settings) { $('set-name').value = saved.settings.name; $('set-personality').value = saved.settings.personality; restoreVoice = saved.settings.voice; showEdits(); }
+  startVoice(); const earlier = mind.history.map(m => [m.role === 'user' ? 'me' : 'them', strip(m.content)]).filter(m => m[1]);
   for (const m of earlier) add(...m);
   if (!ready.canChat) add('note', 'Chat needs a signed-in Claude account. Simple commands such as “wave” or “sit down” still work.');
   else if (!ready.canSave) add('note', 'Saved chats can’t be reached, so she won’t remember this visit.');
   greet();
-  if (saved?.settings) openSettings(saved.settings);
-  await scene3D; if (body && !earlier.length) perform('wave');
+  await Promise.all([scene3D, inside]); if (body && !earlier.length) perform('wave');
 }
 if (hot?.ready) hot.ready(start); else start(hot?.data);

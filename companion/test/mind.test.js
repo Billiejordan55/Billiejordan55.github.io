@@ -40,3 +40,10 @@ test('a change made in another tab is picked up, not overwritten', async () => {
   state.put(P, { name: 'Mira', personality: 'New.' }); await settle(); await m.savePerson({ speaks: false }); assert.equal(state.store.get(P).personality, 'New.');
 });
 test('a change that cannot be saved is still used now', async () => { const { m } = await make({ failWrites: true }); assert.equal(await m.savePerson({ personality: 'Bold.' }), false); assert.equal(m.person.personality, 'Bold.'); });
+test('something typed on the memories page is saved, marked as their own words, and never doubled', async () => {
+  const { m, state } = await make(); assert.equal(await m.memoryTag('remember: I love rain: heavy rain', true), 'saved'); await settle();
+  assert.equal(m.memory[0].text, 'I love rain: heavy rain'); assert.equal(await m.memoryTag('remember: i love rain: heavy rain', true), 'known');
+  await m.reply('hi', () => {}); assert.match(state.prompts[0][0].content, /In their own words: “I love rain: heavy rain”/);
+  state.failWrites = true; assert.equal(await m.memoryTag('remember: Tea.', true), 'failed');
+});
+test('the chosen room is saved without touching who she is', async () => { const { m, state } = await make({ docs: { [P]: { name: 'Luna', personality: 'Dry.' } } }); await m.savePerson({ room: 'ember' }); assert.deepEqual(state.store.get(P), { name: 'Luna', personality: 'Dry.', room: 'ember' }); });
