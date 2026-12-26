@@ -109,7 +109,37 @@ export class Reply {
 }
 
 // ---- listening ----
-// One press is one turn: it ends by itself once the viewer has stopped talking.
+// The browser's own speech recognition, given the same shape as claude.ai's dictation. Unlike dictation it can
+// start again without a click, which is what lets a conversation keep going.
+export function browserDictation(Recognition, lang) {
+  const on = { partial: () => {}, final: () => {}, state: () => {} };
+  let rec = null, ended = null, state = 'idle';
+  const set = (s, reason) => { state = s; on.state({ state: s, reason }); };
+  return {
+    handsFree: true,
+    onPartial: f => { on.partial = f; }, onFinal: f => { on.final = f; }, onState: f => { on.state = f; },
+    start() {
+      if (state !== 'idle') return Promise.resolve();
+      rec = new Recognition(); Object.assign(rec, { continuous: true, interimResults: true, lang });
+      let reason = 'ended', finish; ended = new Promise(r => { finish = r; });
+      set('starting');
+      return new Promise((resolve, reject) => {
+        rec.onstart = () => { if (state === 'starting') set('listening'); resolve(); };
+        rec.onresult = e => {
+          let guess = '';
+          for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i], text = r[0].transcript; if (r.isFinal) on.final({ text: ` ${text.trim()}` }); else guess += text; }
+          on.partial({ text: guess });
+        };
+        rec.onerror = e => { reason = { 'no-speech': 'ended', aborted: 'stopped', 'not-allowed': 'not_granted', 'service-not-allowed': 'not_granted', 'language-not-supported': 'unavailable' }[e.error] ?? 'upstream_error'; };
+        rec.onend = () => { rec = null; if (state === 'finishing') reason = 'stopped'; set('idle', reason); finish(); reject({ code: reason }); }; // ignored once started
+        try { rec.start(); } catch { rec.onend(); }
+      });
+    },
+    async stop() { if (!rec) return; set('finishing'); rec.stop(); await Promise.race([ended, new Promise(r => setTimeout(r, 3000))]); if (rec && state === 'finishing') { rec.abort(); await ended; } },
+  };
+}
+
+// Hears one turn: it ends by itself once the viewer has stopped talking.
 export class Ears {
   constructor(dictation, { quiet = 1300, patience = 12000 } = {}) {
     this.d = dictation; this.quiet = quiet; this.patience = patience; this.state = 'idle';
@@ -119,8 +149,10 @@ export class Ears {
     dictation.onFinal(({ text }) => { this.settled += text; this.guess = ''; this.heard(); });
     dictation.onState(({ state, reason }) => {
       this.state = state; if (state === 'listening') this.wait(this.patience);
+      const heard = this.words;
       if (state === 'idle') { clearTimeout(this.timer); this.guess = ''; }
       this.onState(state, reason);
+      if (state === 'idle' && ['ended', 'time_limit'].includes(reason) && !this.ending && !this.cancelled) this.onDone(heard); // it closed by itself
     });
   }
   get words() { return (this.settled + (this.guess && this.settled && !/^\s/.test(this.guess) ? ' ' : '') + this.guess).trim(); }
