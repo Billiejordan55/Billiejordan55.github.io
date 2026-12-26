@@ -77,7 +77,7 @@ async function start3D() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   scene = new THREE.Scene(); setTheScene(scene, renderer);
   camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
-  follow = new FollowCamera(camera, canvas);
+  follow = new FollowCamera(camera, canvas, scene);
 
   const loader = new GLTFLoader();
   // Load textures through <img>, because the page's security policy may refuse the default route.

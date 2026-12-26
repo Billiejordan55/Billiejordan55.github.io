@@ -5,7 +5,7 @@ A Windows desktop app: a 3D character you chat with by text. She remembers you b
 - `npm install`, then `npm start` to run, `npm test` to test, `npm run dist` to build the Windows zip.
 - `src/moves.js`: every joint she can move, the built-in moves, and the plain commands answered without a model call.
 - `src/renderer/body.js`: turns joint values into a pose: reaching, balance, walking, face, gaze.
-- `src/renderer/camera.js`: the one camera. Drag orbits, scroll or pinch zooms from her whole body to her face, double-click resets. Set `inset` to the pixels that panels cover and she stays centred in the rest.
+- `src/renderer/camera.js`: the one camera. Drag orbits, scroll or pinch zooms, right-drag or two fingers slide the view, double-click resets. It has no limits, so it can pass through walls and the floor: they are drawn from the inside only. Set `inset` to the pixels that panels cover and she stays centred in the rest.
 - `src/brain.js`: chat, plain English to movement, and memory.
 - Chat, memories and the encrypted key live in the app's data folder on the PC, not here.
 
