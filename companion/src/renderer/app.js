@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Body } from './body.js';
-import { dress, setTheScene } from './look.js';
+import { dress, setTheScene, keepPace } from './look.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from '../moves.js';
 
 const $ = id => document.getElementById(id), api = window.companion;
@@ -33,7 +33,7 @@ async function start3D() {
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { controls.update(); body.viewer = camera.position; body.update(dt); renderer.render(scene, camera); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); controls.update(); body.viewer = camera.position; body.update(dt); renderer.render(scene, camera); }
 window.__test = { frame, setView, get body() { return body; }, camera: () => camera, controls: () => controls, perform, LIBRARY, info: () => renderer.info };
 document.querySelectorAll('#views button').forEach(b => b.onclick = () => body && setView(b.dataset.view));
 
@@ -76,7 +76,7 @@ async function send() {
   if (!st.hasKey) { if (!quick) add('note', 'Add a Claude API key in Settings to chat. Simple commands such as “wave” or “sit down” work without one.'); return; }
   sending = true; $('send').disabled = true;
   const bubble = add('them waiting', '…'); let started = false, commanded = !!quick;
-  if (!quick) api.command(text).then(c => {
+  if (!quick) api.command(text, body?.describe()).then(c => {
     if (!c) return;
     commanded = true; perform(c.action === 'stop' ? 'STOP' : c.action === 'rest' ? 'REST' : c.move);
   });

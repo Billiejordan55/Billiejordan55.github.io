@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Body } from './renderer/body.js';
-import { dress, setTheScene } from './renderer/look.js';
+import { dress, setTheScene, keepPace } from './renderer/look.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
 import { Mind, explain, opening } from './mind.js';
 import { Voice, Reply, Ears, VOICES, explainMic } from './voice.js';
@@ -56,7 +56,7 @@ async function start3D() {
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { controls.update(); body.mouthShape = voice?.lips() ?? null; body.viewer = camera.position; body.update(dt); renderer.render(scene, camera); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); controls.update(); body.mouthShape = voice?.lips() ?? null; body.viewer = camera.position; body.update(dt); renderer.render(scene, camera); }
 window.__test = { frame, setView, get body() { return body; }, get voice() { return voice; }, camera: () => camera, controls: () => controls, perform };
 document.querySelectorAll('#views button').forEach(b => b.onclick = () => body && setView(b.dataset.view));
 
@@ -111,10 +111,10 @@ async function send(spoken = false) {
   const speech = voice && mind.person.speaks !== false ? new Reply(voice) : null;
   if (voice && voice.state !== 'idle') voice.stop();
   const quick = quickMatch(text);
-  if (quick) perform(quick);
+  if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
   sending = true; $('send').disabled = $('mic').disabled = true; mind.aloud = !!speech;
   const bubble = add('them waiting', '…'); let started = false, commanded = !!quick;
-  if (!quick) mind.readCommand(text).then(c => {
+  if (!quick) mind.readCommand(text, body?.describe()).then(c => {
     if (!c) return;
     commanded = true; perform(c.action === 'stop' ? 'STOP' : c.action === 'rest' ? 'REST' : c.move);
   });

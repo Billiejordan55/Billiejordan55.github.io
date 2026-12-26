@@ -1,12 +1,13 @@
 // Chat, movement commands and memory, using the viewer's own Claude account and their private storage on this page.
-import { DEFAULTS, READER_PROMPT, system } from './prompts.js';
+import { DEFAULTS, READER_PROMPT, system, situation, recall } from './prompts.js';
 import { cleanMove, FACE } from './moves.js';
 
 const KEEP = 60, CHUNK = 40;
 const within = (ms, p) => Promise.race([p, new Promise(r => setTimeout(r, ms, null))]);
 
 const JSON_FORMAT = `Reply with only JSON in this shape, on as few lines as possible:
-{"action":"none|move|stop|rest","steps":[{"seconds":0.5,"hold":0,"joints":[{"joint":"leftArm.out","value":90}],"poses":[{"slot":"leftHand","value":"open"}]}],"repeat":1,"after":"rest|hold"}
+{"action":"none|move|stop|rest","steps":[{"use":"bow","speed":0.5},{"seconds":0.5,"hold":0,"joints":[{"joint":"leftArm.out","value":90}],"poses":[{"slot":"leftHand","value":"open"}]}],"repeat":1,"after":"rest|hold"}
+Leave out any part of a step that it doesn't need.
 For none, stop and rest, reply {"action":"none"} and so on, with nothing else.
 The face joints are ${FACE.map(f => `face.${f}`).join(', ')}.`;
 
@@ -66,13 +67,14 @@ export class Mind {
     });
   }
 
-  async readCommand(text) {
+  async readCommand(text, now) {
     if (!this.sample) return null;
     const recent = this.history.slice(-4).map(m => `${m.role === 'user' ? 'User' : 'Her'}: ${m.content}`).join('\n');
     try {
-      const m = await this.sample.json(`${READER_PROMPT}\n\n${JSON_FORMAT}\n\n${recent ? `Earlier:\n${recent}\n\n` : ''}Latest message from the user:\n${text.slice(0, 4000)}`, { modelTier: 'quick', cache: false });
+      const m = await this.sample.json(`${READER_PROMPT}\n\n${JSON_FORMAT}\n\n${recent ? `Earlier:\n${recent}\n\n` : ''}${situation(now, this.lastMove)}Latest message from the user:\n${text.slice(0, 4000)}`, { modelTier: 'quick', cache: false });
       if (m?.action === 'stop' || m?.action === 'rest') return { action: m.action };
       const move = m?.action === 'move' ? cleanMove(m) : null;
+      if (move) this.lastMove = recall({ move, raw: m });
       return move && { action: 'move', move };
     } catch (e) { console.warn('command', e.code, e.message); return null; }
   }

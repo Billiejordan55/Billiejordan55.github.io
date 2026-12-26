@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { quickMatch, cleanMove, LIBRARY, MOVE_NAMES, JOINTS } from '../src/moves.js';
+import { READER_PROMPT, situation, recall } from '../src/prompts.js';
+import { Spring, glide, through } from '../src/renderer/motion.js';
+import { Mind } from '../web/mind.js';
+
+test('a step can use a ready-made move, change its pace and add to it', () => {
+  const m = cleanMove({ steps: [{ use: 'bow', speed: 0.5, poses: [{ slot: 'gaze', value: 'closed' }] }], repeat: 1, after: 'rest' });
+  assert.equal(m.steps[0].seconds, LIBRARY.bow.steps[0].seconds * 2); assert.ok(m.steps[0].poses.some(p => p.value === 'closed')); assert.equal(m.after, 'rest');
+  assert.equal(cleanMove({ steps: [{ use: 'sit' }], after: 'rest' }).after, 'hold'); // sitting down stays sitting
+  assert.equal(LIBRARY.bow.steps[0].seconds, 0.8); // the original is untouched
+});
+test('one ready-made move finishes before the next starts', () => {
+  const m = cleanMove({ steps: [{ use: 'wave' }, { use: 'bow' }], repeat: 1, after: 'rest' }), n = LIBRARY.wave.steps.length;
+  assert.equal(m.steps.length, n + 1 + LIBRARY.bow.steps.length); assert.ok(m.steps[n].joints.some(j => j.joint === 'rightArm.out' && j.value === 9));
+});
+test('nonsense in a step is dropped and long moves are capped', () => {
+  assert.equal(cleanMove({ steps: [{ use: 'constructor' }, null, { use: 'fly' }] }), null);
+  const m = cleanMove({ steps: Array(24).fill({ use: 'dance' }), repeat: 12 }); assert.ok(m.steps.length <= 80); assert.ok(m.steps.length * m.repeat <= 400);
+  assert.equal(cleanMove({ steps: [{ seconds: 1, joints: 'x', poses: {} }] }), null);
+});
+test('new plain commands are recognised', () => {
+  for (const [t, n] of [['hug me', 'hug'], ['give me a hug', 'hug'], ['lie down', 'lie_down'], ['Stretch!', 'stretch'], ['stand on one leg', 'stand_on_one_leg'], ['look around', 'look_around']]) assert.equal(quickMatch(t), n, t);
+  for (const t of ['give me a', 'give me a minute', 'hug your friends for me sometime', 'I need a kick']) assert.equal(quickMatch(t), null, t);
+});
+test('the reader is told every joint and move, how she stands and what she last did', async () => {
+  for (const j of Object.keys(JOINTS)) if (!j.startsWith('face.')) assert.ok(READER_PROMPT.includes(`${j} (`), j);
+  for (const n of MOVE_NAMES) if (!/^(face|look)_/.test(n)) assert.ok(READER_PROMPT.includes(n), n);
+  assert.equal(situation('', null), '');
+  const m = new Mind(), seen = [], raw = { action: 'move', steps: [{ use: 'bow', speed: 0.5 }], repeat: 1, after: 'rest' };
+  m.sample = { json: async p => { seen.push(p); return raw; } }; await m.readCommand('bow slowly', 'standing normally'); await m.readCommand('faster', 'torso.bend 42');
+  assert.match(seen[1], /How she is now: torso\.bend 42/); assert.match(seen[1], /last movement you wrote: .*"use":"bow","speed":0\.5/); assert.ok(recall(null) === null);
+});
+test('motion starts and ends where it should, at the speeds asked for', () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
+  let [x, v] = glide(2, 3, 10, -4, 0.7, 0); near(x, 2); near(v, 3); [x, v] = glide(2, 3, 10, -4, 0.7, 0.7); near(x, 10); near(v, -4);
+  assert.equal(through(1, -1), 0); assert.ok(through(2, 1) > 0);
+  for (const dt of [1 / 144, 1 / 60, 0.1]) { const s = new Spring(0); for (let t = 0; t < 3; t += dt) s.to(1, 34, 0.6, dt); assert.ok(Math.abs(s.x - 1) < 0.01); }
+});
