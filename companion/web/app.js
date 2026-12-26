@@ -7,7 +7,7 @@ import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
 import { Mind, explain } from './mind.js';
 import { Voice, Reply, Ears, VOICES, explainMic } from './voice.js';
 
-const CHARACTER_BYTES = 16962835;
+const CHARACTER_BYTES = 16962143;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind();
 let body = null, sending = false, voice = null, ears = null;

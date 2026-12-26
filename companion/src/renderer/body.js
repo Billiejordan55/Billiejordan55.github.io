@@ -160,7 +160,7 @@ export class Body {
   }
 
   update(dt) {
-    dt = Math.min(dt, 0.1); this.time += dt; const T = this.time;
+    dt = Math.max(0, Math.min(dt, 0.1)); this.time += dt; const T = this.time;
     this.advance(dt);
     const v = this.v, B = this.bones;
     // Walking: the legs and arms swing whenever her spot on the floor is changing.

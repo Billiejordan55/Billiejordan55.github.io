@@ -237,14 +237,15 @@ me = bpy.data.meshes.new('collar'); bm.normal_update(); bm.to_mesh(me); bm.free(
 bm = bmesh.new(); bm.from_mesh(shell.data); uvl = bm.loops.layers.uv.verify()
 def uv_body(co, a0):  # wrapped round the waist, then laid flat over the chest and back with a seam along the shoulder
     a = math.atan2(co.x, -(co.y - .03)); a += 2 * math.pi * round((a0 - a) / (2 * math.pi)); front = math.cos(a0) > 0; turn = 0 if front else math.copysign(math.pi, a0)
-    k = min(1, max(0, (co.z - 1.18) / .16)); k = k * k * (3 - 2 * k); flat = co.x * 1.12 if front else turn * .15 - co.x * 1.12
-    return ((a * .15 * (1 - k) + flat * k) / .34 + .5, (co.z + k * max(0, (co.y + .07) if front else (.12 - co.y))) / .34)
+    k = min(1, max(0, (co.z - 1.18) / .16)); k = k * k * (3 - 2 * k); side = min(1, max(-1, co.x / .1)); depth = (co.y + .07) if front else (.12 - co.y)
+    flat = (co.x + .7 * side * depth) * (1 if front else -1) + turn * .15  # leaning the pattern keeps it from smearing where cloth faces sideways or up
+    return ((a * .15 * (1 - k) + flat * k) / .34 + .5, (co.z + .7 * k * depth) / .34)
 def uv_arm(co, S, a0):
     p, q = A[S]; d = (q - p).normalized(); r = co - p; up = Vector((0, 0, 1)); up = (up - d * up.dot(d)).normalized(); fw = d.cross(up)
     a = math.atan2(r.dot(fw), r.dot(up)); a += 2 * math.pi * round((a0 - a) / (2 * math.pi)); return a, (a * .052 / .34, r.dot(d) / .34)
 for f in bm.faces:
     f.smooth = True; c = f.calc_center_median(); S = 'Left' if c.x > 0 else 'Right'
-    sleeve = (abs(c.x) - .155) + (1.42 - c.z) * .12 > 0 and abs(c.x) > .13 and along(c) > .03
+    sleeve = (abs(c.x) - .155) + (1.42 - c.z) * .12 > 0 and abs(c.x) > .13 and along(c) > .20
     f.material_index = 0
     if sleeve: a0 = uv_arm(c, S, 0)[0]
     else: a0 = math.atan2(c.x, -(c.y - .03))
