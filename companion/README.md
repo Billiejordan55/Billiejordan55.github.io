@@ -16,7 +16,7 @@ Shortcuts taken for the first version: built-in moves written by hand, no voice 
 
 Her personality belongs to the user. On a first visit she asks what they'd like her to be. When they tell her in chat, her reply ends with a hidden `[[be: …]]` or `[[name: …]]` tag, which `web/mind.js` saves to the same place as Settings, along with the version before it for "go back". The Windows app changes personality only in Settings.
 
-`web/voice.js` is her voice (browser version only). claude.ai speaks and listens (the `tts` and `dictation` page capabilities) and never gives the page any sound, so the mouth shapes are timed from the text and the playback position. `body.mouthShape` carries them to the face. One press of Talk is one turn: listening can only start from a click or key press.
+`web/voice.js` is her voice (browser version only). claude.ai speaks and listens (the `tts` and `dictation` page capabilities) and never gives the page any sound, so the mouth shapes are timed from the text and the playback position. `body.mouthShape` carries them to the face. `web/talk.js` keeps the conversation going: one press of Talk turns it on, and she listens again after each answer. That uses the browser's own speech recognition (the `speech` capability, Chrome or Edge). Where that is refused, such as in the Claude desktop app, it falls back to `dictation`, which needs a press for each turn.
 
 ## Her look
 

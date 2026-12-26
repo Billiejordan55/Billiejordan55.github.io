@@ -132,7 +132,7 @@ export function browserDictation(Recognition, lang) {
         };
         rec.onerror = e => { reason = { 'no-speech': 'ended', aborted: 'stopped', 'not-allowed': 'not_granted', 'service-not-allowed': 'not_granted', 'language-not-supported': 'unavailable' }[e.error] ?? 'upstream_error'; };
         rec.onend = () => { rec = null; if (state === 'finishing') reason = 'stopped'; set('idle', reason); finish(); reject({ code: reason }); }; // ignored once started
-        try { rec.start(); } catch { rec.onend(); }
+        try { rec.start(); } catch { reason = 'upstream_error'; rec.onend(); }
       });
     },
     async stop() { if (!rec) return; set('finishing'); rec.stop(); await Promise.race([ended, new Promise(r => setTimeout(r, 3000))]); if (rec && state === 'finishing') { rec.abort(); await ended; } },
@@ -149,10 +149,9 @@ export class Ears {
     dictation.onFinal(({ text }) => { this.settled += text; this.guess = ''; this.heard(); });
     dictation.onState(({ state, reason }) => {
       this.state = state; if (state === 'listening') this.wait(this.patience);
-      const heard = this.words;
-      if (state === 'idle') { clearTimeout(this.timer); this.guess = ''; }
+      if (state === 'idle') clearTimeout(this.timer);
       this.onState(state, reason);
-      if (state === 'idle' && ['ended', 'time_limit'].includes(reason) && !this.ending && !this.cancelled) this.onDone(heard); // it closed by itself
+      if (state === 'idle' && ['ended', 'time_limit'].includes(reason) && !this.ending && !this.cancelled) this.onDone(this.words); // it closed by itself
     });
   }
   get words() { return (this.settled + (this.guess && this.settled && !/^\s/.test(this.guess) ? ' ' : '') + this.guess).trim(); }
@@ -164,7 +163,7 @@ export class Ears {
   async finish() {
     clearTimeout(this.timer); if (this.ending) return; this.ending = true;
     try { await this.d.stop(); } catch { /* the words so far still count */ }
-    this.ending = false; if (!this.cancelled) this.onDone(this.settled.trim());
+    this.ending = false; if (!this.cancelled) this.onDone(this.words); // with any last guess that never settled
   }
   cancel() { this.cancelled = true; clearTimeout(this.timer); return this.d.stop().catch(() => {}); }
 }

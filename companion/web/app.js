@@ -5,13 +5,13 @@ import { Body } from './renderer/body.js';
 import { dress, setTheScene } from './renderer/look.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
 import { Mind, explain, opening } from './mind.js';
-import { Voice, Reply, Ears, browserDictation, VOICES, explainMic } from './voice.js';
+import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
+import { Talk } from './talk.js';
 
 const CHARACTER_BYTES = 16962143;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind();
-let body = null, sending = false, voice = null, ears = null;
-let talking = false, replying = false, turns = 0; // talking: the Talk button is on, so she listens again after each answer
+let body = null, sending = false, voice = null, talk = null;
 
 // ---- 3D ----
 const canvas = $('view');
@@ -58,7 +58,7 @@ async function start3D() {
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
 function frame(dt) { controls.update(); body.mouthShape = voice?.lips() ?? null; body.viewer = camera.position; body.update(dt); renderer.render(scene, camera); }
-window.__test = { frame, setView, get body() { return body; }, get voice() { return voice; }, camera: () => camera, controls: () => controls, perform };
+window.__test = { frame, setView, get body() { return body; }, get voice() { return voice; }, get talk() { return talk; }, camera: () => camera, controls: () => controls, perform };
 document.querySelectorAll('#views button').forEach(b => b.onclick = () => body && setView(b.dataset.view));
 
 function perform(action, opts) {
@@ -111,10 +111,10 @@ async function send(spoken = false) {
   $('input').value = ''; grow(); add('me', text); note('');
   const speech = voice && mind.person.speaks !== false ? new Reply(voice) : null;
   if (voice && voice.state !== 'idle') voice.stop();
-  const turn = ++turns, over = () => { if (turn === turns) { replying = false; resume(); } };
+  const answered = talk?.sent() ?? (() => {}); let speaking = null;
   const quick = quickMatch(text);
   if (quick) perform(quick);
-  sending = replying = true; $('send').disabled = true; showTalk(); mind.aloud = !!speech;
+  sending = true; $('send').disabled = true; mind.aloud = !!speech;
   const bubble = add('them waiting', '…'); let started = false, commanded = !!quick;
   if (!quick) mind.readCommand(text).then(c => {
     if (!c) return;
@@ -132,17 +132,16 @@ async function send(spoken = false) {
   });
   try {
     await mind.reply(text, d => read(d, false)); read('', true);
-    if (started) { bubble.textContent = bubble.textContent.trimEnd(); if (speech) speech.end().then(r => { spoke(r, bubble); over(); }); } else bubble.remove();
-    if (!started || !speech) queueMicrotask(over);
+    if (started) { bubble.textContent = bubble.textContent.trimEnd(); if (speech) speaking = speech.end().then(r => spoke(r, bubble)); } else bubble.remove();
     const to = mind.changeFrom(changes); if (to) change(to);
   } catch (e) {
-    bubble.remove(); talking = false; replying = false; add('note', explain(e)); if (!$('input').value) { $('input').value = text; grow(); }
+    bubble.remove(); talk?.off(); add('note', explain(e)); if (!$('input').value) { $('input').value = text; grow(); }
   }
-  sending = false; $('send').disabled = false; showTalk();
-  $(spoken ? 'mic' : 'input').focus({ preventScroll: true });
+  sending = false; $('send').disabled = false; Promise.resolve(speaking).then(answered);
+  $(spoken && !talk?.on ? 'mic' : 'input').focus({ preventScroll: true });
 }
 function grow() { const i = $('input'); i.style.height = 'auto'; i.style.height = `${i.scrollHeight + 2}px`; }
-$('input').oninput = () => { grow(); clearTimeout(resuming); if (ears && ears.state !== 'idle') ears.cancel(); };
+$('input').oninput = () => { grow(); talk?.typed(); };
 $('input').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
 $('form').onsubmit = e => { e.preventDefault(); send(); };
 
@@ -150,8 +149,8 @@ $('form').onsubmit = e => { e.preventDefault(); send(); };
 const note = t => { $('voice-status').textContent = t; };
 function spoke(result, bubble) {
   if (result === true || result === 'stopped') return;
-  if (result === 'not_granted' || result === 'unavailable') { note('Her voice isn’t available right now.'); return; }
-  if (result === 'rate_limited') note('She has talked a lot. Her voice will be back in a while.');
+  if (result === 'not_granted' || result === 'unavailable') { add('note', 'Her voice isn’t available right now.'); return; }
+  if (result === 'rate_limited') add('note', 'She has talked a lot. Her voice will be back in a while.');
   const text = bubble.textContent, b = Object.assign(document.createElement('button'), { className: 'replay', textContent: 'Hear it' });
   b.onclick = () => { b.remove(); voice.say(text).then(r => spoke(r, bubble)); }; bubble.append(b);
 }
@@ -161,61 +160,29 @@ async function startVoice() {
   use('tts')?.then(tts => {
     if (!tts) return;
     voice = new Voice(tts); if (mind.person.voice in VOICES) voice.voice = mind.person.voice;
-    voice.onState = s => { $('hush').hidden = s === 'idle'; showTalk(); if (s === 'idle') resume(); };
+    voice.onState = s => { $('hush').hidden = s === 'idle'; showTalk(); if (s === 'idle') talk?.resume(); };
     $('set-voice').replaceChildren(...Object.entries(VOICES).map(([value, name]) => Object.assign(document.createElement('option'), { value, textContent: name })));
     showSpeaks(); $('speaks').hidden = $('voice').hidden = $('voice-settings').hidden = false;
   });
-  // The browser's recognition can keep a conversation going. Dictation needs a press for each turn, so it is the fallback.
-  const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+  // The browser's recognition can stay on for a whole conversation. Dictation needs a press for each turn, so it comes second.
+  const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition, engines = [];
   const [d, allowed] = await Promise.all([use('dictation'), use('permissions')?.then(p => p?.state?.('speech')).catch(() => null)]);
   if (window.claude && Recognition && allowed !== 'unavailable') engines.push(new Ears(browserDictation(Recognition, navigator.language), { patience: 60000 }));
   if (d) engines.push(new Ears(d));
-  engines.forEach(connect); useEngine();
+  if (!engines.length) return;
+  talk = new Talk(engines, {
+    voice: () => voice, blocked: () => sending || document.hidden || $('settings').open || !!$('input').value.trim(),
+    draft: w => { $('input').value = w; grow(); }, send: w => { $('input').value = w; send(true); }, show: showTalk,
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) talk.pause(); else talk.resume(); });
+  $('settings').addEventListener('close', () => talk.resume());
+  $('voice').hidden = false; $('speaks').hidden = !voice; showTalk();
 }
-
-// ---- conversation ----
-const engines = [], QUIET_LIMIT = 10 * 60 * 1000;
-let resuming = 0, lastWords = 0, pressedAt = 0;
-const paused = () => sending || replying || document.hidden || $('settings').open || (voice && voice.state !== 'idle') || !!$('input').value.trim();
-function useEngine() { ears = engines[0] ?? null; $('mic').hidden = !ears; if (ears) { $('voice').hidden = false; $('speaks').hidden = !voice; } }
 function showTalk() {
-  if (!ears) return;
-  $('mic').setAttribute('aria-pressed', talking); $('mic').textContent = talking ? 'Stop talking' : 'Talk';
-  if (talking) note(ears.state === 'listening' ? 'Listening…' : ears.state === 'starting' ? 'Starting the microphone…' : sending ? 'Thinking…' : voice && voice.state !== 'idle' ? 'Speaking…' : '');
+  if (!talk) return;
+  $('mic').hidden = !talk.ears; $('mic').setAttribute('aria-pressed', talk.on); $('mic').textContent = talk.on ? 'End talk' : 'Talk'; note(talk.status);
 }
-function connect(e) {
-  e.onWords = w => { lastWords = Date.now(); if (talking && !e.cancelled) { $('input').value = w; grow(); } };
-  e.onDone = w => {
-    if (w) { $('input').value = w; send(true); return; }
-    if (talking && Date.now() - lastWords > QUIET_LIMIT) { talking = false; showTalk(); note('The microphone turned off after ten quiet minutes.'); } else resume();
-  };
-  e.onState = (s, reason) => { if (e !== ears) return; if (reason === 'viewer_stopped') talking = false; showTalk(); };
-}
-async function listen() {
-  const using = ears, began = Date.now();
-  try { await using.start(); } catch (e) {
-    if (!talking || e?.code === 'stopped' || e?.code === 'ended') return;
-    if (e?.code === 'no_gesture') { talking = false; showTalk(); note('Press Talk to answer.'); $('mic').focus({ preventScroll: true }); return; }
-    if (using.d.handsFree && engines.length > 1) {
-      engines.shift(); useEngine();
-      if (Date.now() - began < 1500 && Date.now() - pressedAt < 3000) { listen(); return; } // refused at once, with nothing asked: use the other way in the same press
-      talking = false; showTalk(); note('Keeping the microphone on isn’t available here. Press Talk for each turn.'); return;
-    }
-    talking = false; if (e?.code === 'unavailable') { engines.shift(); useEngine(); } showTalk(); note(explainMic(e?.code));
-  }
-}
-// Listens again once nothing is in the way. Called whenever something that was in the way ends.
-function resume() { clearTimeout(resuming); if (talking) resuming = setTimeout(() => { if (talking && ears?.state === 'idle' && !paused()) listen(); }, 250); }
-const hold = () => { if (ears && ears.state !== 'idle') { ears.cancel(); $('input').value = ''; grow(); } };
-document.addEventListener('visibilitychange', () => { if (!talking) return; if (document.hidden) hold(); else resume(); });
-$('settings').addEventListener('close', resume);
-$('mic').onclick = () => {
-  if (talking) { talking = false; clearTimeout(resuming); if (ears.state !== 'idle') ears.finish(); showTalk(); note(''); return; }
-  talking = true; pressedAt = lastWords = Date.now();
-  if (sending) { showTalk(); return; }
-  if (voice && voice.state !== 'idle') voice.stop(); // talking over her stops her
-  turns++; replying = false; showTalk(); listen();
-};
+$('mic').onclick = () => talk.press();
 $('hush').onclick = () => voice.stop();
 $('speaks').onclick = () => { const on = mind.person.speaks === false; if (!on) voice.stop(); mind.savePerson({ speaks: on }); showSpeaks(); };
 $('try-voice').onclick = () => {
@@ -239,7 +206,7 @@ function syncSettings() {
   for (const [k, el] of Object.entries(FIELDS)) if (el.value === shown[k]) { el.value = mind.person[k]; shown[k] = el.value; }
 }
 function openSettings(saved) {
-  hold();
+  talk?.pause();
   $('set-name').value = saved?.name ?? mind.person.name; $('set-personality').value = saved?.personality ?? mind.person.personality;
   shown = {}; for (const [k, el] of Object.entries(FIELDS)) { const typed = el.value; el.value = mind.person[k]; shown[k] = el.value; el.value = typed; }
   if (voice) $('set-voice').value = saved?.voice ?? voice.voice;
