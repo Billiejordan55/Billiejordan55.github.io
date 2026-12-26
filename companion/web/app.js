@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Body } from './renderer/body.js';
 import { dress, setTheScene } from './renderer/look.js';
+import { FollowCamera } from './renderer/camera.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
 import { Mind, explain, opening } from './mind.js';
 import { Voice, Reply, Ears, VOICES, explainMic } from './voice.js';
@@ -14,13 +14,7 @@ let body = null, sending = false, voice = null, ears = null;
 
 // ---- 3D ----
 const canvas = $('view');
-const VIEWS = { face: [1.565, 0.78], half: [1.31, 1.85], full: [0.87, 3.8] };
-let renderer, camera, controls, scene;
-function setView(name) {
-  const [y, d] = VIEWS[name], dx = body?.v['body.x'] ?? 0, dz = body?.v['body.z'] ?? 0;
-  controls.target.set(dx, y, dz); camera.position.set(dx, y + 0.04, dz + d); controls.update();
-  document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === name));
-}
+let renderer, camera, follow, scene;
 async function download(url, progress) {
   const res = await fetch(url); if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const total = CHARACTER_BYTES, parts = []; let got = 0;
@@ -42,23 +36,22 @@ async function start3D() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   scene = new THREE.Scene(); setTheScene(scene, renderer);
   camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
-  controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.minDistance = 0.45; controls.maxDistance = 6; controls.maxPolarAngle = 1.62;
+  follow = new FollowCamera(camera, canvas);
 
   const loader = new GLTFLoader();
   // Load textures through <img>, because the page's security policy may refuse the default route.
   loader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'image-textures' }; });
   const { scene: model } = await loader.parseAsync(toGLB(JSON.parse(await download('character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; }))), '');
   dress(model, renderer);
-  scene.add(model); body = new Body(model); body.mood = 'warm';
-  setView('half'); $('loading').hidden = true;
-  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  scene.add(model); body = new Body(model); body.mood = 'warm'; follow.body = body;
+  $('loading').hidden = true;
+  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); follow.resize(w, h); };
   new ResizeObserver(size).observe(canvas); size();
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { controls.update(); body.mouthShape = voice?.lips() ?? null; body.viewer = camera.position; body.update(dt); renderer.render(scene, camera); }
-window.__test = { frame, setView, get body() { return body; }, get voice() { return voice; }, camera: () => camera, controls: () => controls, perform };
-document.querySelectorAll('#views button').forEach(b => b.onclick = () => body && setView(b.dataset.view));
+function frame(dt) { body.mouthShape = voice?.lips() ?? null; body.viewer = camera.position; body.update(dt); follow.update(dt); renderer.render(scene, camera); }
+window.__test = { frame, get body() { return body; }, get voice() { return voice; }, camera: () => camera, follow: () => follow, perform };
 
 function perform(action, opts) {
   if (!body) return;

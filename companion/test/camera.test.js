@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PerspectiveCamera, Object3D, Vector3 } from 'three';
+import { FollowCamera } from '../src/renderer/camera.js';
+
+globalThis.matchMedia = () => ({ matches: false });
+function make() {
+  const on = {}, canvas = { style: {}, addEventListener: (n, f) => { on[n] = f; }, setPointerCapture() {} };
+  const bone = (y, z = 0) => { const o = new Object3D(); o.position.set(0, y, z); return o; };
+  const bones = { Head: bone(1.5), LeftEye: bone(1.6, 0.08), RightEye: bone(1.6, 0.08), Hips: bone(0.95) };
+  const body = { bones, v: { 'body.x': 0, 'body.z': 0, 'body.pitch': 0 } }, cam = new FollowCamera(new PerspectiveCamera(30, 1, 0.05, 40), canvas);
+  cam.body = body; cam.resize(1000, 640);
+  const run = (n = 120) => { let step = 0; const last = new Vector3(); for (let i = 0; i < n; i++) { last.copy(cam.camera.position); cam.update(1 / 60); step = Math.max(step, last.distanceTo(cam.camera.position)); } return step; };
+  const wheel = deltaY => on.wheel({ deltaY, deltaMode: 0, preventDefault() {} });
+  const walk = z => { for (const b of Object.values(bones)) b.position.z += z - body.v['body.z']; body.v['body.z'] = z; };
+  cam.update(1 / 60); return { cam, body, on, run, wheel, walk, at: cam.camera.position };
+}
+test('scrolling in settles on her face, and one notch never jumps', () => {
+  const { cam, run, wheel, at } = make(); run(); wheel(-100); assert.ok(run() < 0.06);
+  for (let i = 0; i < 30; i++) wheel(-100); run(240); assert.ok(Math.abs(cam.focus.y - 1.565) < 0.01); assert.ok(at.distanceTo(new Vector3(0, 1.565, 0.08)) > 0.5);
+});
+test('it stays above the floor and inside the room however it is dragged', () => {
+  const { cam, wheel, at } = make(); for (let i = 0; i < 30; i++) wheel(100);
+  for (let i = 0; i < 600; i++) { cam.orbit(40, Math.sin(i / 20) * 40); cam.update(1 / 60); assert.ok(at.y >= 0.149 && Math.hypot(at.x, at.z) < 5.2); }
+});
+test('when she walks up to the viewer she gets closer instead of the camera backing away', () => {
+  const { run, walk, at } = make(); run(); const z = at.z; for (let i = 1; i <= 60; i++) { walk(i / 100); run(1); } run(); assert.ok(Math.abs(at.z - z) < 0.1);
+});
+test('the view resets to the front the short way round', () => {
+  const { cam, on, run } = make(); cam.orbit(-1300, 0); run(); on.dblclick(); assert.ok(Math.abs(cam.goal.yaw - cam.now.yaw) <= Math.PI); run(300); assert.ok(Math.abs(Math.sin(cam.now.yaw)) < 0.01);
+});
