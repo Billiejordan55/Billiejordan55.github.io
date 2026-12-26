@@ -5,6 +5,7 @@ A Windows desktop app: a 3D character you chat with by text. She remembers you b
 - `npm install`, then `npm start` to run, `npm test` to test, `npm run dist` to build the Windows zip.
 - `src/moves.js`: every joint she can move, the built-in moves, and the plain commands answered without a model call.
 - `src/renderer/body.js`: turns joint values into a pose: reaching, balance, walking, face, gaze.
+- `src/renderer/camera.js`: the one camera. Drag orbits, scroll or pinch zooms from her whole body to her face, double-click resets. Set `inset` to the pixels that panels cover and she stays centred in the rest.
 - `src/brain.js`: chat, plain English to movement, and memory.
 - Chat, memories and the encrypted key live in the app's data folder on the PC, not here.
 
@@ -12,7 +13,7 @@ Shortcuts taken for the first version: built-in moves written by hand, no voice 
 
 ## Browser version
 
-`web/` is the page published as the Claude artifact "Companion". `sh build-web.sh` copies the shared files (`moves.js`, `prompts.js`, `body.js`) into it before publishing. `web/mind.js` does chat, movement commands and memory with the viewer's own Claude account and their private storage, so no API key is needed.
+`web/` is the page published as the Claude artifact "Companion". `sh build-web.sh` copies the shared files (`moves.js`, `prompts.js`, `body.js`, `look.js`, `camera.js`) into it before publishing. `web/mind.js` does chat, movement commands and memory with the viewer's own Claude account and their private storage, so no API key is needed.
 
 Her personality belongs to the user. On a first visit she asks what they'd like her to be. When they tell her in chat, her reply ends with a hidden `[[be: …]]` or `[[name: …]]` tag, which `web/mind.js` saves to the same place as Settings, along with the version before it for "go back". The Windows app changes personality only in Settings.
 

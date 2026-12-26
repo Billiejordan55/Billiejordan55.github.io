@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Body } from './body.js';
 import { dress, setTheScene, keepPace } from './look.js';
+import { FollowCamera } from './camera.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from '../moves.js';
 
 const $ = id => document.getElementById(id), api = window.companion;
@@ -10,32 +10,25 @@ let body = null, st = null, sending = false;
 
 // ---- 3D ----
 const canvas = $('view');
-const VIEWS = { face: [1.565, 0.78], half: [1.31, 1.85], full: [0.87, 3.8] };
-let renderer, camera, controls, scene;
-function setView(name) {
-  const [y, d] = VIEWS[name], dx = body?.v['body.x'] ?? 0, dz = body?.v['body.z'] ?? 0;
-  controls.target.set(dx, y, dz); camera.position.set(dx, y + 0.04, dz + d); controls.update();
-  document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === name));
-}
+let renderer, camera, follow, scene;
 async function start3D() {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   scene = new THREE.Scene(); setTheScene(scene, renderer);
   camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
-  controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.minDistance = 0.45; controls.maxDistance = 6; controls.maxPolarAngle = 1.62;
+  follow = new FollowCamera(camera, canvas);
 
   const { scene: model } = await new GLTFLoader().loadAsync('character.glb');
   dress(model, renderer);
-  scene.add(model); body = new Body(model); body.mood = 'warm';
-  setView('half'); $('loading').hidden = true;
-  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  scene.add(model); body = new Body(model); body.mood = 'warm'; follow.body = body;
+  $('loading').hidden = true;
+  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); follow.resize(w, h); };
   new ResizeObserver(size).observe(canvas); size();
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); controls.update(); body.viewer = camera.position; body.update(dt); renderer.render(scene, camera); }
-window.__test = { frame, setView, get body() { return body; }, camera: () => camera, controls: () => controls, perform, LIBRARY, info: () => renderer.info };
-document.querySelectorAll('#views button').forEach(b => b.onclick = () => body && setView(b.dataset.view));
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.viewer = camera.position; body.update(dt); follow.update(dt); renderer.render(scene, camera); }
+window.__test = { frame, get body() { return body; }, camera: () => camera, follow: () => follow, perform, LIBRARY, info: () => renderer.info };
 
 function perform(action, opts) {
   if (!body) return;
