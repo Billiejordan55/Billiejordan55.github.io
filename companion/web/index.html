@@ -71,7 +71,15 @@
   <p>What <span class="her">Mira</span> knows about you. She adds to this as you talk, and uses it when it fits.</p>
   <form id="add-memory"><input id="new-memory" maxlength="300" aria-label="Something to remember" placeholder="Something she should know"><button>Add</button></form>
   <p id="memory-status" role="status"></p>
-  <ul id="memory-list"></ul>
+  <ul id="memory-list" class="rows"></ul>
+  <h2>Wants to ask you about</h2>
+  <p>Things you mentioned that she may bring up herself.</p>
+  <ul id="ahead-list" class="rows"></ul>
+  <button type="button" id="opens" aria-pressed="true">Speaks first: on</button>
+  <p class="hint">When you come back after a few hours, she greets you and picks up where you left off. Each time counts as about one message of your Claude usage.</p>
+  <h2>Past chats</h2>
+  <p>Her own short notes. She can also look up older messages when you mention them. Forgetting one deletes that chat too.</p>
+  <ul id="past-list" class="rows"></ul>
 </section>
 
 <section id="profile-page" class="sheet" aria-labelledby="profile-title" hidden>
