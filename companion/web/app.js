@@ -7,12 +7,13 @@ import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
 import { Mind, explain, opening } from './mind.js';
 import { DEFAULTS } from './prompts.js';
 import { ROOMS, buildStore, paintRoom } from './shop.js';
-import { Voice, Reply, Ears, VOICES, explainMic } from './voice.js';
+import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
+import { Talk } from './talk.js';
 
 const CHARACTER_BYTES = 16962143;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind();
-let body = null, sending = false, voice = null, ears = null;
+let body = null, sending = false, voice = null, talk = null;
 
 // ---- screens ----
 // Screen names double as address hashes, so no element may have one as its id, or the browser scrolls the page to it.
@@ -23,6 +24,7 @@ let screen = 'welcome', entered; const inside = new Promise(r => { entered = r; 
 function go(to) {
   if (!SCREENS[to] && to !== 'welcome') to = 'chat';
   screen = document.body.dataset.view = to;
+  if (to !== 'chat' && talk?.on) talk.press(); // the conversation ends when they leave it
   for (const id of ['store-page', 'memories-page', 'profile-page']) $(id).hidden = SCREENS[to] !== id;
   document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.go === to) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if (to === 'chat') { document.querySelector('[data-go=chat]').classList.remove('new'); $('log').scrollTop = $('log').scrollHeight; }
@@ -90,7 +92,7 @@ async function start3D() {
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
 function frame(dt) { body.mouthShape = voice?.lips() ?? null; body.viewer = camera.position; body.update(dt); follow.update(dt); renderer.render(scene, camera); }
-window.__test = { frame, go, fold, get body() { return body; }, get voice() { return voice; }, camera: () => camera, follow: () => follow, perform };
+window.__test = { frame, go, fold, get body() { return body; }, get voice() { return voice; }, get talk() { return talk; }, camera: () => camera, follow: () => follow, perform };
 $('reset-view').onclick = () => follow?.view('half');
 const showRoom = buildStore($('shelves'), {
   onRoom: id => { mind.savePerson({ room: id }); if (scene) paintRoom(scene, id); showRoom(id); },
@@ -150,9 +152,10 @@ async function send(spoken = false) {
   $('input').value = ''; grow(); add('me', text); note('');
   const speech = voice && mind.person.speaks !== false ? new Reply(voice) : null;
   if (voice && voice.state !== 'idle') voice.stop();
+  const answered = talk?.sent() ?? (() => {}); let speaking = null;
   const quick = quickMatch(text);
   if (quick) perform(quick);
-  sending = true; $('send').disabled = $('mic').disabled = true; mind.aloud = !!speech;
+  sending = true; $('send').disabled = true; mind.aloud = !!speech;
   const bubble = add('them waiting', '…'); let started = false, commanded = !!quick;
   if (!quick) mind.readCommand(text).then(c => {
     if (!c) return;
@@ -170,16 +173,16 @@ async function send(spoken = false) {
   });
   try {
     await mind.reply(text, d => read(d, false)); read('', true); if (started && screen !== 'chat') document.querySelector('[data-go=chat]').classList.add('new');
-    if (started) { bubble.textContent = bubble.textContent.trimEnd(); if (speech) speech.end().then(r => spoke(r, bubble)); } else bubble.remove();
+    if (started) { bubble.textContent = bubble.textContent.trimEnd(); if (speech) speaking = speech.end().then(r => spoke(r, bubble)); } else bubble.remove();
     const to = mind.changeFrom(changes); if (to) change(to);
   } catch (e) {
-    bubble.remove(); add('note', explain(e)); if (!$('input').value) { $('input').value = text; grow(); }
+    bubble.remove(); talk?.off(); add('note', explain(e)); if (!$('input').value) { $('input').value = text; grow(); }
   }
-  sending = false; $('send').disabled = $('mic').disabled = false;
-  $(spoken ? 'mic' : 'input').focus({ preventScroll: true }); // after talking, the space bar starts the next turn
+  sending = false; $('send').disabled = false; Promise.resolve(speaking).then(answered);
+  $(spoken && !talk?.on ? 'mic' : 'input').focus({ preventScroll: true });
 }
 function grow() { const i = $('input'); i.style.height = 'auto'; i.style.height = `${i.scrollHeight + 2}px`; }
-$('input').oninput = () => { grow(); if (ears && ears.state !== 'idle') ears.cancel(); };
+$('input').oninput = () => { grow(); talk?.typed(); };
 $('input').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
 $('form').onsubmit = e => { e.preventDefault(); send(); };
 
@@ -187,8 +190,8 @@ $('form').onsubmit = e => { e.preventDefault(); send(); };
 const note = t => { $('voice-status').textContent = t; };
 function spoke(result, bubble) {
   if (result === true || result === 'stopped') return;
-  if (result === 'not_granted' || result === 'unavailable') { note('Her voice isn’t available right now.'); return; }
-  if (result === 'rate_limited') note('She has talked a lot. Her voice will be back in a while.');
+  if (result === 'not_granted' || result === 'unavailable') { add('note', 'Her voice isn’t available right now.'); return; }
+  if (result === 'rate_limited') add('note', 'She has talked a lot. Her voice will be back in a while.');
   const text = bubble.textContent, b = Object.assign(document.createElement('button'), { className: 'replay', textContent: 'Hear it' });
   b.onclick = () => { b.remove(); voice.say(text).then(r => spoke(r, bubble)); }; bubble.append(b);
 }
@@ -199,29 +202,29 @@ async function startVoice() {
   use('tts')?.then(tts => {
     if (!tts) return;
     voice = new Voice(tts); if (mind.person.voice in VOICES) voice.voice = mind.person.voice;
-    voice.onState = s => { $('hush').hidden = s === 'idle'; };
+    voice.onState = s => { $('hush').hidden = s === 'idle'; showTalk(); if (s === 'idle') talk?.resume(); };
     $('set-voice').replaceChildren(...Object.entries(VOICES).map(([value, name]) => Object.assign(document.createElement('option'), { value, textContent: name })));
     $('set-voice').value = shownVoice = voice.voice; if (restoreVoice) $('set-voice').value = restoreVoice;
     showSpeaks(); showEdits(); $('speaks').hidden = $('voice').hidden = $('voice-settings').hidden = false;
   });
-  use('dictation')?.then(d => {
-    if (!d) return;
-    ears = new Ears(d);
-    ears.onWords = w => { if (!ears.cancelled) { $('input').value = w; grow(); } };
-    ears.onDone = w => { if (w) { $('input').value = w; send(true); } else note('I didn’t hear anything.'); };
-    ears.onState = (s, reason) => {
-      $('mic').setAttribute('aria-pressed', s !== 'idle'); $('mic-label').textContent = s === 'idle' ? 'Talk' : 'Done';
-      note({ starting: 'Starting the microphone…', listening: 'Listening…', finishing: '' }[s] ?? (reason === 'stopped' ? '' : explainMic(reason)));
-      if (reason === 'unavailable') $('mic').hidden = true;
-    };
-    $('voice').hidden = $('mic').hidden = false;
+  // The browser's recognition can stay on for a whole conversation. Dictation needs a press for each turn, so it comes second.
+  const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition, engines = [];
+  const [d, allowed] = await Promise.all([use('dictation'), use('permissions')?.then(p => p?.state?.('speech')).catch(() => null)]);
+  if (window.claude && Recognition && allowed !== 'unavailable') engines.push(new Ears(browserDictation(Recognition, navigator.language), { patience: 60000 }));
+  if (d) engines.push(new Ears(d));
+  if (!engines.length) return;
+  talk = new Talk(engines, {
+    voice: () => voice, blocked: () => sending || document.hidden || screen !== 'chat' || !!$('input').value.trim(),
+    draft: w => { $('input').value = w; grow(); }, send: w => { $('input').value = w; send(true); }, show: showTalk,
   });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) talk.pause(); else talk.resume(); });
+  $('voice').hidden = false; showTalk();
 }
-$('mic').onclick = () => {
-  if (ears.state !== 'idle') { ears.finish(); return; }
-  if (voice && voice.state !== 'idle') voice.stop(); // talking over her stops her
-  ears.start().catch(e => note(explainMic(e?.code)));
-};
+function showTalk() {
+  if (!talk) return;
+  $('mic').hidden = !talk.ears; $('mic').setAttribute('aria-pressed', talk.on); $('mic-label').textContent = talk.on ? 'End talk' : 'Talk'; note(talk.status);
+}
+$('mic').onclick = () => talk.press();
 $('hush').onclick = () => voice.stop();
 $('speaks').onclick = () => { const on = mind.person.speaks === false; if (!on) voice.stop(); mind.savePerson({ speaks: on }); showSpeaks(); };
 $('try-voice').onclick = () => {
