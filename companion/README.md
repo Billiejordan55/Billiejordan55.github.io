@@ -8,8 +8,14 @@ A Windows desktop app: a 3D character you chat with by text. She remembers you b
 - `src/brain.js`: chat, plain English to movement, and memory.
 - Chat, memories and the encrypted key live in the app's data folder on the PC, not here.
 
-Shortcuts taken for the first version: a ready-made character, built-in moves written by hand, no voice, unsigned app.
+Shortcuts taken for the first version: built-in moves written by hand, no voice in the Windows app, unsigned app.
 
 ## Browser version
 
 `web/` is the page published as the Claude artifact "Companion". `sh build-web.sh` copies the shared files (`moves.js`, `prompts.js`, `body.js`) into it before publishing. `web/mind.js` does chat, movement commands and memory with the viewer's own Claude account and their private storage, so no API key is needed.
+
+`web/voice.js` is her voice (browser version only). claude.ai speaks and listens (the `tts` and `dictation` page capabilities) and never gives the page any sound, so the mouth shapes are timed from the text and the playback position. `body.mouthShape` carries them to the face. One press of Talk is one turn: listening can only start from a click or key press.
+
+## Her look
+
+`avatar/` builds the character in Blender from the Microsoft Rocketbox avatars plus hair, eyes and a jacket made here: run `textures.py`, then `build.py`, then `pack.py`, then `node glb-to-gltf.mjs`. After that, set `CHARACTER_BYTES` in `web/app.js` to the size of `web/character.json`. `src/renderer/look.js` holds her materials and the lighting. The face uses ARKit shape names plus `viseme_*`.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Companion</title>
-<meta name="claude:search" content="A 3D companion to chat with by text. She stands in a softly lit room, remembers what you tell her between visits, and moves when told to in plain English: wave, sit down, touch your nose. Name and personality can be changed. Also known as an AI companion, virtual character or avatar chat.">
+<meta name="claude:search" content="A 3D companion to talk with by voice or text. A realistic woman with tied-up brown hair and a gold brocade jacket stands in a dim, cinematic room. She remembers what you tell her between visits, and moves when told to in plain English: wave, sit down, touch your nose. Name and personality can be changed. Also known as an AI companion, virtual character or avatar chat.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }</script>
@@ -17,12 +17,14 @@
 <main id="chat">
   <header><h1 id="name">Mira</h1><claude-share></claude-share><button id="open-settings">Settings</button></header>
   <div id="log" role="log" aria-live="polite"></div>
-  <form id="form"><textarea id="input" rows="1" aria-label="Message" placeholder="Message Mira"></textarea><button id="send">Send</button></form>
+  <div id="voice" hidden><button id="speaks" aria-pressed="true">Voice on</button><span id="voice-status" role="status"></span><button id="hush" hidden>Stop</button></div>
+  <form id="form"><textarea id="input" rows="1" aria-label="Message" placeholder="Message Mira"></textarea><button type="button" id="mic" hidden aria-pressed="false">Talk</button><button id="send">Send</button></form>
 </main>
 <dialog id="settings" aria-labelledby="settings-title"><form method="dialog" id="settings-form">
   <h2 id="settings-title">Settings</h2>
   <label>Name <input id="set-name" maxlength="40"></label>
   <label>Personality <textarea id="set-personality" rows="6" maxlength="4000"></textarea></label>
+  <div id="voice-settings" hidden><label for="set-voice">Voice</label><div class="pick"><select id="set-voice"></select><button type="button" id="try-voice">Listen</button></div></div>
   <h3>What she remembers</h3><ul id="memories"></ul>
   <button type="button" class="danger" id="clear">Erase chat and memories</button>
   <p id="settings-error" role="alert"></p>
