@@ -1,4 +1,5 @@
 #!/bin/sh
 # Puts the shared files beside the web page, ready to publish the web/ folder.
 set -e; cd "$(dirname "$0")"
-cp src/moves.js src/prompts.js web/; cp src/renderer/body.js web/renderer/body.js
+cp src/moves.js src/prompts.js web/; cp src/renderer/body.js src/renderer/look.js web/renderer/
+cp CREDITS.txt web/CREDITS.txt

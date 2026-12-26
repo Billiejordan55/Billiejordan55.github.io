@@ -1,20 +1,20 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Body } from './renderer/body.js';
+import { dress, setTheScene } from './renderer/look.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
 import { Mind, explain } from './mind.js';
 import { Voice, Reply, Ears, VOICES, explainMic } from './voice.js';
 
-const CHARACTER_BYTES = 16806607;
+const CHARACTER_BYTES = 16962835;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind();
 let body = null, sending = false, voice = null, ears = null;
 
 // ---- 3D ----
 const canvas = $('view');
-const VIEWS = { face: [1.6, 0.75], half: [1.36, 1.95], full: [0.9, 3.9] };
+const VIEWS = { face: [1.565, 0.78], half: [1.31, 1.85], full: [0.87, 3.8] };
 let renderer, camera, controls, scene;
 function setView(name) {
   const [y, d] = VIEWS[name], dx = body?.v['body.x'] ?? 0, dz = body?.v['body.z'] ?? 0;
@@ -39,34 +39,16 @@ function toGLB(gltf) {
 }
 async function start3D() {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  scene = new THREE.Scene(); scene.background = new THREE.Color('#1d2027'); scene.fog = new THREE.Fog('#1d2027', 5, 11);
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.3;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  scene = new THREE.Scene(); setTheScene(scene, renderer);
   camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
   controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.minDistance = 0.45; controls.maxDistance = 6; controls.maxPolarAngle = 1.62;
-  const light = (color, power, x, y, z, shadow) => {
-    const l = new THREE.SpotLight(color, power, 0, 0.6, 0.7); l.position.set(x, y, z); l.target.position.set(0, 1, 0); scene.add(l, l.target);
-    if (shadow) { l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.bias = -0.0002; l.shadow.normalBias = 0.012; l.shadow.camera.near = 1; l.shadow.camera.far = 8; l.shadow.radius = 5; }
-  };
-  light('#ffe2c8', 27, 1.7, 2.7, 2.7, true); light('#a9c4ff', 9, -2.6, 1.8, 1.8); light('#ffb27d', 36, -1.6, 2.6, -2.4); light('#8fb0ff', 26, 2, 2.4, -2.4);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(12, 64), new THREE.MeshStandardMaterial({ color: '#3a3532', roughness: 0.75 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(24, 9), new THREE.MeshStandardMaterial({ color: '#4a4e5a', roughness: 0.95 })); wall.position.set(0, 4.5, -3.2);
-  scene.add(floor, wall);
 
   const loader = new GLTFLoader();
   // Load textures through <img>, because the page's security policy may refuse the default route.
   loader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'image-textures' }; });
   const { scene: model } = await loader.parseAsync(toGLB(JSON.parse(await download('character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; }))), '');
-  model.traverse(o => {
-    if (!o.isMesh) return;
-    o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
-    for (const t of ['map', 'normalMap']) if (o.material[t]) o.material[t].anisotropy = 8;
-    const n = o.material.name;
-    if (n.includes('body')) { o.material = Object.assign(new THREE.MeshPhysicalMaterial(), { map: o.material.map, name: n, roughness: 0.52, specularIntensity: 0.55, sheen: 0.35, sheenRoughness: 0.5, sheenColor: new THREE.Color('#c4694e') }); }
-    if (n.includes('high-poly')) { o.material.roughness = 0.12; o.material.color.set('#c9d2cf'); o.castShadow = false; }
-    if (n.includes('eyebrow') || n.includes('eyelash')) { o.material.color.set('#20130d'); o.material.roughness = 0.9; o.castShadow = false; }
-  });
+  dress(model, renderer);
   scene.add(model); body = new Body(model); body.mood = 'warm';
   setView('half'); $('loading').hidden = true;
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };

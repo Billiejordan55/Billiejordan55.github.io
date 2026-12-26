@@ -7,6 +7,7 @@ const X = new V3(1, 0, 0), Y = new V3(0, 1, 0), Z = new V3(0, 0, 1), DOWN = new 
 const rot = (axis, deg) => new Q4().setFromAxisAngle(axis, deg * Math.PI / 180);
 const chain = (...qs) => qs.reduce((a, b) => a.multiply(b), new Q4());
 const SPINE = ['Spine', 'Spine1', 'Spine2'];
+const HAND = 0.184; // wrist to fingertip, in metres
 const FINGERS = { thumb: 'Thumb', index: 'Index', middle: 'Middle', ring: 'Ring', pinky: 'Pinky' };
 const ease = t => t * t * (3 - 2 * t);
 const deg = MathUtils.radToDeg, clamp = MathUtils.clamp;
@@ -129,15 +130,15 @@ export class Body {
     const chest = (x, y, z) => new V3(x * s, y, z).sub(this.rest.Spine2.pos).applyQuaternion(this.dChest).add(this.pos('Spine2'));
     const hips = (x, y, z) => new V3(x * s, y, z).sub(this.rest.Hips.pos).applyQuaternion(this.dHips).add(this.pos('Hips'));
     switch (name) { // [point, how much of the hand's length lies before it]
-      case 'nose': return [head(-0.005, 1.662, 0.185), 1]; case 'mouth': return [head(0, 1.605, 0.185), 0.95];
-      case 'chin': return [head(0.02, 1.535, 0.165), 0.7]; case 'cheek': return [head(0.07, 1.6, 0.135), 0.85];
-      case 'ear': return [head(0.098, 1.635, 0.05), 0.9]; case 'eye': return [head(0.03, 1.685, 0.17), 1];
-      case 'forehead': return [head(0.02, 1.7, 0.175), 0.65]; case 'top_of_head': return [head(0.03, 1.81, 0.06), 0.6];
-      case 'back_of_head': return [head(0.05, 1.68, -0.1), 0.6]; case 'neck': return [head(0.07, 1.5, 0.06), 0.8];
-      case 'heart': return [chest(-0.05, 1.34, 0.16), 0.55]; case 'stomach': return [chest(-0.01, 1.12, 0.17), 0.55];
-      case 'hip': return [hips(0.185, 1.02, 0.06), 0.35]; case 'other_shoulder': return [chest(-0.17, 1.41, 0.1), 0.7];
-      case 'other_elbow': return [chest(-0.1, s > 0 ? 1.21 : 1.16, s > 0 ? 0.21 : 0.17), 0.6];
-      case 'other_hand': return [hips(0.0, 1.0, 0.2), 0.45]; case 'behind_back': return [hips(-0.02, 1.02, -0.17), 0.3];
+      case 'nose': return [head(-0.004, 1.578, 0.086), 1]; case 'mouth': return [head(0, 1.543, 0.074), 0.95];
+      case 'chin': return [head(0.02, 1.503, 0.056), 0.7]; case 'cheek': return [head(0.06, 1.558, 0.045), 0.85];
+      case 'ear': return [head(0.086, 1.59, -0.03), 0.9]; case 'eye': return [head(0.03, 1.613, 0.062), 1];
+      case 'forehead': return [head(0.02, 1.652, 0.082), 0.65]; case 'top_of_head': return [head(0.025, 1.745, -0.03), 0.6];
+      case 'back_of_head': return [head(0.06, 1.62, -0.155), 0.6]; case 'neck': return [head(0.06, 1.475, -0.02), 0.8];
+      case 'heart': return [chest(-0.05, 1.29, 0.115), 0.55]; case 'stomach': return [chest(-0.01, 1.09, 0.12), 0.55];
+      case 'hip': return [hips(0.185, 0.97, 0.03), 0.35]; case 'other_shoulder': return [chest(-0.16, 1.37, 0.05), 0.7];
+      case 'other_elbow': return [chest(-0.1, s > 0 ? 1.19 : 1.14, s > 0 ? 0.17 : 0.13), 0.6];
+      case 'other_hand': return [hips(0.0, 0.96, 0.165), 0.45]; case 'behind_back': return [hips(-0.02, 0.98, -0.19), 0.3];
       case 'knee': return [this.pos(`${S}Leg`).add(new V3(0, 0.05, 0.05).applyQuaternion(this.dHips)), 0.45];
       case 'toes': return [this.pos(`${S}ToeBase`).add(new V3(0, 0.05, 0.03)), 0.95];
       default: return null;
@@ -146,7 +147,7 @@ export class Body {
 
   // Upper-arm swing and elbow angle that put the hand on a point, with the elbow kept low and out.
   reach(side, point, handPart) {
-    const { U, L, s, S } = this.arm[side], F = L + 0.187 * handPart;
+    const { U, L, s, S } = this.arm[side], F = L + HAND * handPart;
     const t = point.sub(this.pos(`${S}Arm`)).applyQuaternion(this.dShoulder[side].clone().invert());
     const d = clamp(t.length(), Math.abs(U - F) + 0.02, U + F - 0.002); t.normalize();
     const elbow = 180 - deg(Math.acos(clamp((U * U + F * F - d * d) / (2 * U * F), -1, 1)));
@@ -253,7 +254,7 @@ export class Body {
     this.blink = Math.max(0, this.blink - dt / 0.2);
     const lid = Math.sin(this.blink * Math.PI);
     this.eyesClosed += ((this.gazeName === 'closed' ? 1 : 0) - this.eyesClosed) * Math.min(1, dt * 10);
-    for (const s of ['Left', 'Right']) out[`eyeBlink${s}`] = clamp(Math.max(out[`eyeBlink${s}`] ?? 0, lid, this.eyesClosed), 0, 1);
+    for (const s of ['Left', 'Right']) out[`eyeBlink${s}`] = clamp(Math.max(out[`eyeBlink${s}`] ?? 0, 0.1 + lid * 0.9, this.eyesClosed), 0, 1);
     if (T > this.saccadeAt) { this.saccade = [(Math.random() - 0.5) * 7, (Math.random() - 0.5) * 4]; this.saccadeAt = T + 0.8 + Math.random() * 2.2; }
 
     // Looking at the viewer: turn the eyes back by however far the head has turned from the camera.
@@ -268,14 +269,26 @@ export class Body {
     Object.assign(out, { eyeLookOutLeft: Math.max(0, l), eyeLookInRight: Math.max(0, l), eyeLookInLeft: Math.max(0, -l), eyeLookOutRight: Math.max(0, -l),
       eyeLookUpLeft: Math.max(0, u), eyeLookUpRight: Math.max(0, u), eyeLookDownLeft: Math.max(0, -u), eyeLookDownRight: Math.max(0, -u) });
 
-    // Real speech sets `mouthShape` (weights) every frame; without it the mouth follows the text from say().
-    this.mouthT = (this.mouthT ?? 0) + dt; let shape = this.shape ?? null;
-    if (this.mouthT > 0.058) { this.mouthT = 0; shape = this.shape = this.mouth.length ? visemeOf(this.mouth.shift()) : null; }
-    for (const n of VISEMES) { const w = this.viseme[n] ?? 0; this.viseme[n] = w + ((this.mouthShape ? this.mouthShape[n] ?? 0 : n === shape ? 0.6 : 0) - w) * Math.min(1, dt * (this.mouthShape ? 30 : 15)); out[`viseme_${n}`] = this.viseme[n]; }
+    // The eyeballs turn in their sockets; the shapes above move the lids with them.
+    for (const S of ['LeftEye', 'RightEye']) if (this.bones[S]) this.set(S, chain(rot(Y, this.gaze[0]), rot(X, -this.gaze[1] * 0.8)));
 
-    for (const m of this.meshes) for (const [n, i] of Object.entries(m.morphTargetDictionary)) m.morphTargetInfluences[i] = clamp((out[n] ?? 0) * (/lash/.test(m.name) && n.includes('Squint') ? 0.3 : 1), 0, 1);
+    this.mouthT = (this.mouthT ?? 0) + dt; let shape = this.shape ?? null;
+    // While she speaks, `mouthShape` holds weights by mouth shape, set every frame by voice.js; otherwise the text itself drives the mouth.
+    const lips = this.mouthShape; if (lips) { this.mouth.length = 0; shape = this.shape = null; }
+    this.speaking = (this.speaking ?? 0) + ((lips ? 1 : 0) - (this.speaking ?? 0)) * Math.min(1, dt * 10);
+    if (this.speaking > 0.01) for (const m in out) if (/^(mouth|jaw)/.test(m)) out[m] *= 1 - this.speaking * (/Smile|Frown/.test(m) ? 0.45 : 0.8);
+    if (!lips && this.mouthT > 0.058) { this.mouthT = 0; shape = this.shape = this.mouth.length ? visemeOf(this.mouth.shift()) : null; }
+    for (const n of VISEMES) { if (lips) { const w = this.viseme[n] ?? 0; out[`viseme_${n}`] = this.viseme[n] = w + (clamp(lips[n] ?? 0, 0, 1) - w) * Math.min(1, dt * 30); continue; } const w = this.viseme[n] ?? 0; this.viseme[n] = w + ((n === shape ? 0.6 : 0) - w) * Math.min(1, dt * 15); out[`viseme_${n}`] = this.viseme[n]; }
+
+    const open = Math.max(out.jawOpen ?? 0, ...VISEMES.map(n => this.viseme[n]), out.mouthPucker ?? 0);
+    out.mouthClose = Math.max(out.mouthClose ?? 0, 0.16 * (1 - clamp(open * 5, 0, 1)));
+    out.mouthClose = Math.max(out.mouthClose, this.viseme.PP * 0.28); // m, b and p meet
+    for (const m of this.meshes) for (const [n, i] of Object.entries(m.morphTargetDictionary)) m.morphTargetInfluences[i] = clamp(out[n] ?? 0, 0, 1) * gain(n);
   }
 }
+// This face's shapes are gentle, so some are pushed past their usual limit, and her lips rest just closed.
+const GAIN = { mouthSmile: 1.9, mouthFrown: 1.2, cheekSquint: 1.4, browDown: 1.3, browOuterUp: 1.2, noseSneer: 1.2, mouthPucker: 1.6 };
+const gain = n => GAIN[n.replace(/(Left|Right)$/, '')] ?? 1;
 const VISEMES = ['aa', 'E', 'I', 'O', 'U', 'PP', 'FF', 'TH', 'DD', 'kk', 'CH', 'SS', 'nn', 'RR'];
 const LETTER = { a: 'aa', e: 'E', i: 'I', y: 'I', o: 'O', u: 'U', w: 'U', p: 'PP', b: 'PP', m: 'PP', f: 'FF', v: 'FF', t: 'DD', d: 'DD', k: 'kk', g: 'kk', c: 'kk', q: 'kk', x: 'kk', j: 'CH', s: 'SS', z: 'SS', n: 'nn', l: 'nn', r: 'RR' };
 const visemeOf = c => LETTER[c] ?? null;
