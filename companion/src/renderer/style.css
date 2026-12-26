@@ -8,8 +8,6 @@ button:hover { background: #353b48; } button:disabled { opacity: .5; cursor: def
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #view { position: fixed; inset: 0 var(--width) 0 0; width: calc(100vw - var(--width)); height: 100vh; display: block; }
 #loading { position: fixed; left: calc((100vw - var(--width)) / 2); top: 50%; transform: translate(-50%, -50%); color: var(--quiet); max-width: 40ch; text-align: center; }
-#views { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 4px; }
-#views button[aria-pressed=true] { border-color: var(--accent); }
 #chat { position: fixed; inset: 0 0 0 auto; width: var(--width); background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
 header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 h1 { font-size: 18px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } h2 { margin: 0 0 12px; font-size: 20px; } h3 { margin: 16px 0 4px; font-size: 15px; }

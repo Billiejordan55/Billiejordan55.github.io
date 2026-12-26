@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Body } from './renderer/body.js';
 import { dress, setTheScene } from './renderer/look.js';
+import { FollowCamera } from './renderer/camera.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
 import { Mind, explain, opening } from './mind.js';
 import { DEFAULTS } from './prompts.js';
@@ -18,7 +18,7 @@ let body = null, sending = false, voice = null, talk = null;
 // ---- screens ----
 // Screen names double as address hashes, so no element may have one as its id, or the browser scrolls the page to it.
 const SCREENS = { chat: 'chat-page', store: 'store-page', memories: 'memories-page', profile: 'profile-page' };
-const upright = matchMedia('(max-width: 640px), (max-width: 860px) and (orientation: portrait)'), still = matchMedia('(prefers-reduced-motion: reduce)');
+const upright = matchMedia('(max-width: 640px), (max-width: 860px) and (orientation: portrait)');
 const kept = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* it just won't be remembered */ } } };
 let screen = 'welcome', entered; const inside = new Promise(r => { entered = r; });
 function go(to) {
@@ -39,7 +39,7 @@ function fold(on) { document.body.classList.toggle('folded', on); $('fold').text
 $('fold').onclick = () => fold(!document.body.classList.contains('folded'));
 
 // The canvas fills the window, and she is framed in whatever part of it the current screen leaves clear.
-let goal = null, clear = null;
+let follow = null;
 function aim() {
   const w = innerWidth, h = innerHeight, box = id => $(id).getBoundingClientRect(), folded = document.body.classList.contains('folded');
   let [left, right, top, bottom] = [0, w, 0, h];
@@ -49,25 +49,13 @@ function aim() {
     if (upright.matches) { top = screen === 'chat' ? box('views').bottom : 0; bottom = screen === 'chat' ? (folded ? box('form').top - 40 : b.top + 40) : b.top; }
     else { left = box('nav').right; if (screen !== 'chat' || !folded) right = b.left; }
   }
-  goal = [left, top, Math.max(80, right - left), Math.max(80, bottom - top)];
-  document.body.style.setProperty('--mid-x', `${left + goal[2] / 2}px`); document.body.style.setProperty('--mid-y', `${top + goal[3] / 2}px`);
-}
-function frameHer(dt) {
-  if (clear && goal.every((v, i) => v === clear[i])) return;
-  const k = clear && !still.matches ? 1 - Math.exp(-dt * 9) : 1;
-  clear = goal.map((v, i) => { const now = clear?.[i] ?? v; return Math.abs(v - now) < 0.5 ? v : now + (v - now) * k; });
-  const [x, y, w, h] = clear; camera.aspect = w / h; camera.setViewOffset(w, h, -x, -y, canvas.clientWidth, canvas.clientHeight);
+  if (follow) follow.inset = { left, top, right: w - right, bottom: h - bottom };
+  document.body.style.setProperty('--mid-x', `${(left + right) / 2}px`); document.body.style.setProperty('--mid-y', `${(top + bottom) / 2}px`);
 }
 
 // ---- 3D ----
 const canvas = $('view');
-const VIEWS = { face: [1.565, 0.78], half: [1.31, 1.85], full: [0.87, 3.8] };
-let renderer, camera, controls, scene;
-function setView(name) {
-  const [y, d] = VIEWS[name], dx = body?.v['body.x'] ?? 0, dz = body?.v['body.z'] ?? 0;
-  controls.target.set(dx, y, dz); camera.position.set(dx, y + 0.04, dz + d); controls.update();
-  document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === name));
-}
+let renderer, camera, scene;
 async function download(url, progress) {
   const res = await fetch(url); if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const total = CHARACTER_BYTES, parts = []; let got = 0;
@@ -89,23 +77,23 @@ async function start3D() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   scene = new THREE.Scene(); setTheScene(scene, renderer);
   camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
-  controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.minDistance = 0.45; controls.maxDistance = 6; controls.maxPolarAngle = 1.62;
+  follow = new FollowCamera(camera, canvas);
 
   const loader = new GLTFLoader();
   // Load textures through <img>, because the page's security policy may refuse the default route.
   loader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'image-textures' }; });
   const { scene: model } = await loader.parseAsync(toGLB(JSON.parse(await download('character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; }))), '');
   dress(model, renderer); paintRoom(scene, mind.person.room);
-  scene.add(model); body = new Body(model); body.mood = 'warm';
-  setView('half'); $('loading').hidden = true;
-  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); aim(); clear = null; };
+  scene.add(model); body = new Body(model); body.mood = 'warm'; follow.body = body;
+  $('loading').hidden = true;
+  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); aim(); follow.resize(w, h); };
   new ResizeObserver(size).observe(canvas); size();
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { frameHer(dt); controls.update(); body.mouthShape = voice?.lips() ?? null; body.viewer = camera.position; body.update(dt); renderer.render(scene, camera); }
-window.__test = { frame, go, fold, setView, get body() { return body; }, get voice() { return voice; }, get talk() { return talk; }, camera: () => camera, controls: () => controls, perform };
-document.querySelectorAll('#views button').forEach(b => b.onclick = () => body && setView(b.dataset.view));
+function frame(dt) { body.mouthShape = voice?.lips() ?? null; body.viewer = camera.position; body.update(dt); follow.update(dt); renderer.render(scene, camera); }
+window.__test = { frame, go, fold, get body() { return body; }, get voice() { return voice; }, get talk() { return talk; }, camera: () => camera, follow: () => follow, perform };
+$('reset-view').onclick = () => follow?.view('half');
 const showRoom = buildStore($('shelves'), {
   onRoom: id => { mind.savePerson({ room: id }); if (scene) paintRoom(scene, id); showRoom(id); },
   onItem: (item, art) => { $('item-art').replaceChildren(art); $('item-name').textContent = item.name; $('item-about').textContent = item.about; $('item-buy').textContent = item.on ? 'Wearing now' : `Buy for ${item.price}`; $('item').showModal(); },
