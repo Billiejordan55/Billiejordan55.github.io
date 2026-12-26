@@ -29,3 +29,11 @@ test('when she walks up to the viewer she gets closer instead of the camera back
 test('the view resets to the front the short way round', () => {
   const { cam, on, run } = make(); cam.orbit(-1300, 0); run(); on.dblclick(); assert.ok(Math.abs(cam.goal.yaw - cam.now.yaw) <= Math.PI); run(300); assert.ok(Math.abs(Math.sin(cam.now.yaw)) < 0.01);
 });
+test('her head and feet both fit in the clear part of the screen, on a wide or a narrow one', () => {
+  for (const [w, h, inset] of [[1280, 720, { left: 80, right: 420, top: 0, bottom: 0 }], [390, 844, { left: 0, right: 0, top: 64, bottom: 330 }], [300, 900, { left: 0, right: 0, top: 0, bottom: 0 }]]) {
+    const { cam, wheel, run } = make(); cam.inset = inset; cam.resize(w, h); for (let i = 0; i < 30; i++) wheel(100); run(240); cam.camera.updateMatrixWorld();
+    const px = (x, y) => { const p = new Vector3(x, y, 0).project(cam.camera); return [(p.x + 1) / 2 * w, (1 - p.y) / 2 * h]; };
+    const [x, top] = px(0, 1.75), [, bottom] = px(0, 0), [left] = px(-0.35, 1); assert.ok(top > inset.top && bottom < h - inset.bottom && left > inset.left, `${w}: ${top} ${bottom} ${left}`);
+    assert.ok(Math.abs(x - (inset.left + w - inset.right) / 2) < 2);
+  }
+});

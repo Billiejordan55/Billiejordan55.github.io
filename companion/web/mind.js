@@ -17,7 +17,7 @@ const BECOME_RULES = `Who you are is up to the user, and they can change you jus
 - If they give you a new name, end with [[name: the name]].
 - Only when they ask for it, never because a mood or topic changed. If they want something just for the moment ("talk like a pirate for a minute"), do it without a tag. If you say you have changed, the tag must be there.
 - Keep the words around it natural and short, and show the change instead of announcing it. Always write some words as well as the tag. Don't also remember it as a fact about them.
-- This changes your personality, not your looks. Your voice can be picked in Settings.
+- This changes your personality, not your looks. Your voice can be picked in your profile page.
 These tags are never shown.`;
 
 export const opening = name => `Hi, I’m ${name}. It’s good to meet you. Before anything else, what would you like me to be? A friend, a partner, someone to think out loud with, or something else entirely. Tell me in your own words. You can change your mind whenever you like.`;
@@ -80,7 +80,7 @@ export class Mind {
   async reply(text, onText) {
     if (!this.sample) throw { code: 'sampling_disabled' };
     const today = new Date().toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const known = this.memory.length ? this.memory.map(m => `[${m.id}] ${m.text} (${m.when})`).join('\n') : 'Nothing yet. You have only just met.';
+    const known = this.memory.length ? this.memory.map(m => `[${m.id}] ${m.typed ? `In their own words: “${m.text}”` : m.text} (${m.when})`).join('\n') : 'Nothing yet. You have only just met.';
     const rules = `${system(this.person)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}\n\nIt is ${today}.\n\nWhat you remember about the user:\n${known}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
     const turn = { role: 'user', content: text.slice(0, 8000) };
     const { text: full } = await this.sample([{ role: 'user', content: rules }, ...this.history.slice(-KEEP), turn],
@@ -97,13 +97,15 @@ export class Mind {
     this.write = (this.write ?? Promise.resolve()).then(() => c.ref.set({ at: c.at, messages: c.messages })).catch(e => console.warn('save', e.code, e.message));
   }
 
-  memoryTag(tag) {
+  // Resolves to what happened: saved, visit (kept until the page closes), known or failed. `typed` marks the user's own words.
+  async memoryTag(tag, typed = false) {
     const i = tag.indexOf(':'), body = tag.slice(i + 1).trim(); if (!body) return;
     if (tag.startsWith('forget')) { const id = body.replace(/[[\]]/g, ''); if (this.memory.some(m => m.id === id)) this.forget(id); return; }
-    if (this.memory.some(m => m.text.toLowerCase() === body.toLowerCase())) return;
+    if (this.memory.some(m => m.text.toLowerCase() === body.toLowerCase())) return 'known';
     const at = Date.now(), n = Math.max(0, ...this.memory.map(m => +m.id.match(/^m(\d+)$/)?.[1] || 0)) + 1;
-    const fact = { text: body.slice(0, 300), when: new Date().toLocaleDateString('en-CA'), at };
-    if (this.db) this.db.memory.doc(`m${n}`).set(fact).catch(e => console.warn('remember', e.code)); else { this.memory.push({ id: `m${n}`, ...fact }); this.onChange(); }
+    const fact = { text: body.slice(0, 300), when: new Date().toLocaleDateString('en-CA'), at, ...(typed && { typed }) };
+    if (this.db) return this.db.memory.doc(`m${n}`).set(fact).then(() => 'saved', e => { console.warn('remember', e.code); return 'failed'; });
+    this.memory.push({ id: `m${n}`, ...fact }); this.onChange(); return 'visit';
   }
   forget(id) {
     if (this.db) return this.db.memory.doc(id).delete().catch(e => console.warn('forget', e.code));
@@ -131,7 +133,7 @@ export class Mind {
     const { name, personality } = this.person;
     for (const k of ['name', 'personality']) if (p[k]?.trim()) this.person[k] = p[k].trim();
     if (this.person.name !== name || this.person.personality !== personality) this.person.before = { name, personality };
-    for (const k of ['voice', 'speaks']) if (p[k] !== undefined) this.person[k] = p[k];
+    for (const k of ['voice', 'speaks', 'room']) if (p[k] !== undefined) this.person[k] = p[k];
     if (!this.db) return false;
     this.saving++;
     const write = (this.personWrite ?? Promise.resolve()).then(() => this.db.person.set({ ...this.person }));

@@ -18,11 +18,11 @@ export class FollowCamera {
     this.camera = camera; this.canvas = canvas; this.body = null;
     this.goal = { ...HOME }; this.now = { ...HOME };
     this.inset = { left: 0, right: 0, top: 0, bottom: 0 }; // pixels of the canvas covered by panels; she is centred in what is left
-    this.shown = null; this.focus = null; this.walked = null; this.push = 0; this.w = this.h = 1;
+    this.shown = null; this.focus = null; this.walked = null; this.push = 0; this.w = this.h = 1; this.key = '';
     this.eye = new V3(); this.tmp = [new V3(), new V3(), new V3(), new V3()];
     this.listen();
   }
-  resize(w, h) { this.w = Math.max(1, w); this.h = Math.max(1, h); }
+  resize(w, h) { this.w = Math.max(1, w); this.h = Math.max(1, h); this.shown = null; }
 
   // ---- what the user does ----
   orbit(dx, dy) {
@@ -75,8 +75,8 @@ export class FollowCamera {
     if (first) this.focus = want.clone(); else this.focus.lerp(want, near(5));
     const at = this.tmp[1].copy(this.focus); at.x += this.walked?.x ?? 0; at.z += this.walked?.z ?? 0;
 
-    const free = this.frame(near(8));
-    let far = Math.min(now.zoom * free, this.toWall(at, this.aim(now.yaw, now.pitch)));
+    this.frame(near(9));
+    let far = Math.min(now.zoom, this.toWall(at, this.aim(now.yaw, now.pitch)));
     const lying = clamp((Math.abs(this.body?.v['body.pitch'] ?? 0) - 30) / 60, 0, 1); // seen from above, not from her feet
     const pitch = Math.max(now.pitch, lying * 0.85, Math.asin(clamp((FLOOR - at.y) / far, -1, 1)));
     const dir = this.aim(now.yaw, pitch); far = Math.min(far, this.toWall(at, dir)); // the lift above can meet the ceiling sooner
@@ -130,12 +130,12 @@ export class FollowCamera {
     return extra;
   }
 
-  // Centres her in the part of the canvas that no panel covers, and steps back if that part is small. Returns how far back.
+  // Fits the view into the part of the canvas that no panel covers, with her in its middle. A narrow part shows more above and below, so she still fits across.
   frame(ease) {
-    const { w, h, inset } = this;
-    this.shown ??= { ...inset }; for (const k in this.shown) this.shown[k] += (inset[k] - this.shown[k]) * ease;
-    const s = this.shown, x = Math.round((s.right - s.left) / 2), y = Math.round((s.bottom - s.top) / 2), key = `${w} ${h} ${x} ${y}`;
-    if (key !== this.key) { this.key = key; this.camera.aspect = w / h; if (x || y) this.camera.setViewOffset(w, h, x, y, w, h); else { this.camera.clearViewOffset(); this.camera.updateProjectionMatrix(); } }
-    return clamp(Math.max(h / Math.max(1, h - s.top - s.bottom), 0.55 * h / Math.max(1, w - s.left - s.right)), 1, 2);
+    const { w, h, inset } = this; this.shown ??= { ...inset };
+    for (const k in this.shown) { const by = inset[k] - this.shown[k]; this.shown[k] = Math.abs(by) < 0.5 ? inset[k] : this.shown[k] + by * ease; }
+    const s = this.shown, key = [w, h, s.left, s.right, s.top, s.bottom].join(); if (key === this.key) return; this.key = key;
+    const wide = Math.max(80, w - s.left - s.right), clear = Math.max(80, h - s.top - s.bottom), tall = Math.min(clear, wide / 0.55);
+    this.camera.setViewOffset(wide, tall, -s.left, (tall - clear) / 2 - s.top, w, h); // also sets the shape of the view
   }
 }
