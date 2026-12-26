@@ -12,8 +12,10 @@ The face joints are ${FACE.map(f => `face.${f}`).join(', ')}.`;
 
 const MEMORY_RULES = `Memory: when the user tells you something about themselves worth knowing next week (people in their life, plans, preferences, something you two agreed), end your reply with [[remember: one short sentence in the third person]], using "they" unless they have said otherwise. Only what they actually said, never a guess, and nothing already listed below. Most replies add nothing. If a listed fact is now wrong or they ask you to forget it, end with [[forget: its id]]. These tags are never shown.`;
 
+const ALOUD_RULES = `Your replies are being spoken aloud to the user, and they may be speaking to you. Write for the ear: short natural sentences, no emoji, symbols or abbreviations that sound odd read out. Their words may have been transcribed slightly wrong, so go with the likely meaning.`;
+
 export class Mind {
-  constructor() { this.person = { ...DEFAULTS }; this.history = []; this.memory = []; this.onChange = () => {}; this.chunk = null; }
+  constructor() { this.person = { ...DEFAULTS }; this.history = []; this.memory = []; this.aloud = false; this.onChange = () => {}; this.chunk = null; }
 
   async start() {
     const claude = window.claude;
@@ -64,7 +66,7 @@ export class Mind {
     if (!this.sample) throw { code: 'sampling_disabled' };
     const today = new Date().toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
     const known = this.memory.length ? this.memory.map(m => `[${m.id}] ${m.text} (${m.when})`).join('\n') : 'Nothing yet. You have only just met.';
-    const rules = `${system(this.person)}\n\n${MEMORY_RULES}\n\nIt is ${today}.\n\nWhat you remember about the user:\n${known}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
+    const rules = `${system(this.person)}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}\n\nIt is ${today}.\n\nWhat you remember about the user:\n${known}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
     const turn = { role: 'user', content: text.slice(0, 8000) };
     const { text: full } = await this.sample([{ role: 'user', content: rules }, ...this.history.slice(-KEEP), turn],
       { cache: false, effort: 'low', onText: ({ delta }) => onText(delta) });
@@ -95,6 +97,7 @@ export class Mind {
 
   async savePerson(p) {
     for (const k of ['name', 'personality']) if (p[k]?.trim()) this.person[k] = p[k].trim();
+    for (const k of ['voice', 'speaks']) if (p[k] !== undefined) this.person[k] = p[k];
     if (!this.db) return false;
     try { await this.db.person.set({ ...this.person }); return true; } catch { return false; }
   }

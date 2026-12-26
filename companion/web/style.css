@@ -20,6 +20,10 @@ h1 { font-size: 18px; margin: 0; flex: 1; overflow: hidden; text-overflow: ellip
 #log .note { color: var(--quiet); padding: 0; max-width: 100%; font-size: 14px; } #log .waiting { color: var(--quiet); }
 #form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); align-items: flex-end; }
 textarea, input, select { background: #12141a; border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; width: 100%; }
+#voice { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--line); } #voice-status { flex: 1; color: var(--quiet); font-size: 14px; }
+#voice:not([hidden]) + #form { border-top: 0; padding-top: 4px; }
+#speaks[aria-pressed=false] { color: var(--quiet); } #mic[aria-pressed=true] { background: #a4524c; border-color: #a4524c; }
+.pick { display: flex; gap: 8px; } .replay { display: block; margin-top: 6px; }
 #input { resize: none; max-height: 140px; }
 #send, .primary { background: var(--accent); color: #23150c; border-color: var(--accent); font-weight: 600; } #send:hover, .primary:hover { background: #ecb48f; }
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 20px; width: min(520px, 92vw); max-height: 90vh; overflow-y: auto; }

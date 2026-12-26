@@ -268,9 +268,10 @@ export class Body {
     Object.assign(out, { eyeLookOutLeft: Math.max(0, l), eyeLookInRight: Math.max(0, l), eyeLookInLeft: Math.max(0, -l), eyeLookOutRight: Math.max(0, -l),
       eyeLookUpLeft: Math.max(0, u), eyeLookUpRight: Math.max(0, u), eyeLookDownLeft: Math.max(0, -u), eyeLookDownRight: Math.max(0, -u) });
 
+    // Real speech sets `mouthShape` (weights) every frame; without it the mouth follows the text from say().
     this.mouthT = (this.mouthT ?? 0) + dt; let shape = this.shape ?? null;
     if (this.mouthT > 0.058) { this.mouthT = 0; shape = this.shape = this.mouth.length ? visemeOf(this.mouth.shift()) : null; }
-    for (const n of VISEMES) { const w = this.viseme[n] ?? 0; this.viseme[n] = w + ((n === shape ? 0.6 : 0) - w) * Math.min(1, dt * 15); out[`viseme_${n}`] = this.viseme[n]; }
+    for (const n of VISEMES) { const w = this.viseme[n] ?? 0; this.viseme[n] = w + ((this.mouthShape ? this.mouthShape[n] ?? 0 : n === shape ? 0.6 : 0) - w) * Math.min(1, dt * (this.mouthShape ? 30 : 15)); out[`viseme_${n}`] = this.viseme[n]; }
 
     for (const m of this.meshes) for (const [n, i] of Object.entries(m.morphTargetDictionary)) m.morphTargetInfluences[i] = clamp((out[n] ?? 0) * (/lash/.test(m.name) && n.includes('Squint') ? 0.3 : 1), 0, 1);
   }
