@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Body } from './renderer/body.js';
-import { dress, setTheScene } from './renderer/look.js';
+import { dress, setTheScene, keepPace } from './renderer/look.js';
 import { FollowCamera } from './renderer/camera.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
 import { Mind, explain, opening } from './mind.js';
@@ -91,14 +91,14 @@ async function start3D() {
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { body.mouthShape = voice?.lips() ?? null; body.viewer = camera.position; body.update(dt); follow.update(dt); renderer.render(scene, camera); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.viewer = camera.position; body.update(dt); follow.update(dt); renderer.render(scene, camera); }
 window.__test = { frame, go, fold, get body() { return body; }, get voice() { return voice; }, get talk() { return talk; }, camera: () => camera, follow: () => follow, perform };
 $('reset-view').onclick = () => follow?.view('half');
 const showRoom = buildStore($('shelves'), {
   onRoom: id => { mind.savePerson({ room: id }); if (scene) paintRoom(scene, id); showRoom(id); },
   onItem: (item, art) => { $('item-art').replaceChildren(art); $('item-name').textContent = item.name; $('item-about').textContent = item.about; $('item-buy').textContent = item.on ? 'Wearing now' : `Buy for ${item.price}`; $('item').showModal(); },
 });
-const MOVES = { wave: 'Wave', face_smile: 'Smile', face_wink: 'Wink', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', dance: 'Dance', spin: 'Spin', bow: 'Bow', sit: 'Sit', REST: 'Stand normally' };
+const MOVES = { wave: 'Wave', face_smile: 'Smile', face_wink: 'Wink', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', hug: 'Hug', giggle: 'Giggle', tuck_hair: 'Tuck hair', look_around: 'Look around', stretch: 'Stretch', dance: 'Dance', spin: 'Spin', bow: 'Bow', sit: 'Sit', lie_down: 'Lie down', REST: 'Stand normally' };
 $('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRARY[m]).map(([m, name]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => perform(m) })));
 $('open-moves').onclick = () => { const open = $('moves').hidden; $('moves').hidden = !open; $('open-moves').setAttribute('aria-expanded', open); $('log').scrollTop = $('log').scrollHeight; aim(); };
 
@@ -172,10 +172,10 @@ async function send(spoken = false) {
   if (voice && voice.state !== 'idle') voice.stop();
   const answered = talk?.sent() ?? (() => {}); let speaking = null;
   const quick = quickMatch(text);
-  if (quick) perform(quick);
+  if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
   sending = true; $('send').disabled = true; mind.aloud = !!speech;
   const bubble = add('them waiting', '…'); let started = false, commanded = !!quick;
-  if (!quick) mind.readCommand(text).then(c => {
+  if (!quick) mind.readCommand(text, body?.describe()).then(c => {
     if (!c) return;
     commanded = true; perform(c.action === 'stop' ? 'STOP' : c.action === 'rest' ? 'REST' : c.move);
   });

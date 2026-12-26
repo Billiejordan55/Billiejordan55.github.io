@@ -12,7 +12,10 @@ action:
 - "stop": freeze where she is. "rest": go back to standing normally.
 - "move": anything physical she is asked to do. Always make your best attempt, including for unusual requests; act out things she has no props for.
 
+You are told how she is standing now and the last movement you wrote. Use them: "higher", "faster", "again", "the other hand", "keep going" and "a bit more" change that movement or pose, so write the changed version in full.
+
 A move is a list of steps played in order. Each step has:
+- use: the name of a ready-made move, played in this place in the list. Use one whenever it is what they asked for or part of it: they look better than what you write. speed (1 is normal, 0.5 half as fast, 2 twice as fast) sets its pace, and joints or poses in the same step change it. Leave use out to write the step yourself. Ready-made moves: ${MOVE_NAMES.filter(n => !/^(face_|look_(?!around))/.test(n)).join(', ')}.
 - seconds: how long it takes to reach the pose. Ordinary gestures take 0.3 to 0.8, slow ones 1.5 to 4, fast repeated motion 0.12 to 0.25.
 - hold: how long to stay there before the next step.
 - joints: numbers for the parts that change. Parts you leave out stay as they are.
@@ -33,11 +36,25 @@ gaze: ${Object.keys(GAZE).join(', ')}
 
 Notes:
 - She stands with arms hanging. Her feet are kept on the floor for you: to crouch, set both Leg.forward and Leg.knee (for example 60 and 115) and her hips lower by themselves. To balance on one leg, lift the other.
-- To sit on the floor: both Leg.forward 110 and Leg.knee 46. To kneel: Leg.forward 0 and Leg.knee 90.
+- To sit on the floor: both Leg.forward 118 and Leg.knee 41 (or use sit). To kneel: Leg.forward 0 and Leg.knee 90.
+- To put a hand somewhere in space (in front of her, out to the side, above her head, holding or catching something, drawing a shape in the air), use that side's Reach.out, Reach.up and Reach.front instead of the Arm angles. The elbow and shoulder follow by themselves, and Arm.palm and Arm.wrist still turn the hand. Use Arm angles for whole-arm shapes such as arms straight out.
+- Involve the whole body, the way a person would: the head and gaze go toward what the hands are doing, the torso leans or twists a little with a big arm movement, knees bend before a jump and after landing, and a face fits the mood. Small numbers are enough (torso 3 to 10, head 5 to 15).
+- Continuous motion (circles, swaying, dancing, swimming, conducting) looks smooth when it is 4 to 8 steps of similar length with no hold, going round through in-between poses. She flows through steps with hold 0 and only stops where there is a hold. Use repeat for more rounds.
+- Vary the timing: a quick start and a slow finish, or a wind-up before something fast.
 - To wave, bring the arm up (out 48, forward 22, elbow 125, twist 40, palm 60) and alternate wave between -24 and 24.
 - body.x and body.z are positions, not distances. She starts at 0, 0.
 - Honour every detail given: which side, how slowly, how far, how many times, in what order.
-- If two things happen at once, put them in the same step.`;
+- If two things happen at once, put them in the same step.
+
+Examples (steps only, shortened):
+"draw a big circle in the air with your right hand": rightReach out/up/front 0.25/0.3/0.45, then 0.5/0/0.42, 0.25/-0.3/0.42, 0/0/0.42, each 0.4 seconds with rightHand point and head.nod following from -8 to 8; repeat 2.
+"wave, then bow slowly": {"use":"wave"}, {"use":"bow","speed":0.5}.
+"pretend to play the violin": left hand out at Reach 0.35/0.05/0.35 with palm -80 and cup, head.tilt 14; right hand sawing between Reach 0.1/-0.05/0.3 and 0.45/-0.2/0.3, 0.5 seconds each, torso.lean 3 to -3, gaze closed; repeat 4.
+"lean in and whisper to me": torso.bend 16, body.z 0.4, head.turn 12, rightTouch mouth, rightHand cup, 0.8 seconds, hold 2.`;
+
+// What the reader is told besides the message itself.
+export const situation = (now, last) => `${now ? `How she is now: ${now}\n` : ''}${last ? `The last movement you wrote: ${last}\n` : ''}`;
+export const recall = c => c && JSON.stringify(c.move ? { action: 'move', steps: c.raw?.steps ?? c.move.steps, repeat: c.move.repeat, after: c.move.after } : { action: c.action }).slice(0, 3000);
 
 export const system = s => `You are ${s.name}, a companion who lives in a desktop app. You have a 3D body that the user can see, standing in a softly lit room, and you talk with them by text.
 

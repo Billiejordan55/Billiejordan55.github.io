@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Body } from './body.js';
-import { dress, setTheScene } from './look.js';
+import { dress, setTheScene, keepPace } from './look.js';
 import { FollowCamera } from './camera.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from '../moves.js';
 
@@ -27,7 +27,7 @@ async function start3D() {
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { body.viewer = camera.position; body.update(dt); follow.update(dt); renderer.render(scene, camera); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.viewer = camera.position; body.update(dt); follow.update(dt); renderer.render(scene, camera); }
 window.__test = { frame, get body() { return body; }, camera: () => camera, follow: () => follow, perform, LIBRARY, info: () => renderer.info };
 
 function perform(action, opts) {
@@ -69,7 +69,7 @@ async function send() {
   if (!st.hasKey) { if (!quick) add('note', 'Add a Claude API key in Settings to chat. Simple commands such as “wave” or “sit down” work without one.'); return; }
   sending = true; $('send').disabled = true;
   const bubble = add('them waiting', '…'); let started = false, commanded = !!quick;
-  if (!quick) api.command(text).then(c => {
+  if (!quick) api.command(text, body?.describe()).then(c => {
     if (!c) return;
     commanded = true; perform(c.action === 'stop' ? 'STOP' : c.action === 'rest' ? 'REST' : c.move);
   });
