@@ -1,6 +1,6 @@
 // Her voice and the viewer's microphone. The page never receives any sound: the platform speaks and listens,
 // so the mouth is timed from the words and from how much of each line has been heard.
-export const VOICES = { buttery: 'Buttery', airy: 'Airy', glassy: 'Glassy', rounded: 'Rounded' };
+export const VOICES = { airy: 'Airy', buttery: 'Buttery', glassy: 'Glassy', rounded: 'Rounded' };
 
 // ---- words to mouth shapes ----
 const DIGITS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
@@ -57,7 +57,7 @@ export function lines(text, min = 70, max = 1500) {
 let lineId = 0;
 export class Voice {
   constructor(tts, now = () => performance.now()) {
-    this.tts = tts; this.now = now; this.state = 'idle'; this.voice = 'buttery'; this.pace = 1; this.tracks = new Map(); this.at = null;
+    this.tts = tts; this.now = now; this.state = 'idle'; this.voice = 'airy'; this.pace = 1; this.tracks = new Map(); this.at = null;
     this.onState = () => {};
     tts.onState(({ state, reason }) => { this.state = state; if (state === 'idle') { if (reason === 'completed' && this.at) this.learn(this.at); this.at = null; } this.onState(state, reason); });
     tts.onPosition(({ ms, id }) => {
