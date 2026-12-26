@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { track, shapesAt, lines, firstSentence, Voice, Reply, Ears } from '../web/voice.js';
+import { track, shapesAt, lines, firstSentence, Voice, Reply, Ears, browserDictation } from '../web/voice.js';
 
 function fakeTts({ fail } = {}) {
   const on = { state: [], pos: [] }, calls = [];
@@ -47,4 +47,14 @@ test('a spoken turn ends by itself after a pause', async () => {
   await e.start(); d.on.partial({ text: 'can you' }); await sleep(10); assert.equal(e.words, 'can you'); d.on.final({ text: 'Can you wave' }); d.on.partial({ text: 'at me' }); assert.equal(e.words, 'Can you wave at me');
   d.on.final({ text: ' at me?' }); await sleep(40); assert.deepEqual(got, ['Can you wave at me?']);
   await e.start(); d.on.final({ text: 'never mind' }); await e.cancel(); await sleep(40); assert.equal(got.length, 1);
+});
+
+test('browser recognition: words arrive once, it can start again, and a refusal is reported', async () => {
+  let r; class Rec { constructor() { r = this; } start() { queueMicrotask(() => Rec.refuse ? (this.onerror({ error: 'not-allowed' }), this.onend()) : this.onstart()); } stop() { queueMicrotask(() => this.onend()); } abort() { this.onend(); } }
+  const say = (text, isFinal, i = 0) => { const all = []; all[i] = Object.assign([{ transcript: text }], { isFinal }); r.onresult({ resultIndex: i, results: all }); };
+  const e = new Ears(browserDictation(Rec, 'en-AU'), { quiet: 20 }), got = []; e.onDone = w => got.push(w);
+  await e.start(); assert.equal(e.state, 'listening'); say('hello', false); say('Hello Mira.', true); await sleep(40); assert.deepEqual(got, ['Hello Mira.']);
+  await e.start(); say('Still', false); r.onend(); assert.deepEqual(got, ['Hello Mira.', 'Still']); // closed by itself, part way through
+  await e.start(); r.onerror({ error: 'no-speech' }); r.onend(); assert.equal(got.at(-1), '');
+  Rec.refuse = true; await assert.rejects(e.start(), { code: 'not_granted' }); assert.equal(got.length, 3);
 });
