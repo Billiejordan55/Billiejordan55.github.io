@@ -12,10 +12,24 @@ The face joints are ${FACE.map(f => `face.${f}`).join(', ')}.`;
 
 const MEMORY_RULES = `Memory: when the user tells you something about themselves worth knowing next week (people in their life, plans, preferences, something you two agreed), end your reply with [[remember: one short sentence in the third person]], using "they" unless they have said otherwise. Only what they actually said, never a guess, and nothing already listed below. Most replies add nothing. If a listed fact is now wrong or they ask you to forget it, end with [[forget: its id]]. These tags are never shown.`;
 
+const BECOME_RULES = `Who you are is up to the user, and they can change you just by telling you. When they say how they want you to be, or what you should be to them (more playful, less chatty, a friend, a partner, a strict coach, a whole new character), be that from this reply on, and end the reply with [[be: your whole new personality]]. It replaces the personality above, so write all of it: keep everything they didn't ask to change, word for word where you can, and work in what they asked for. Address it to yourself as "you", in plain sentences with no square brackets, usually under 120 words, and include what you are to them if they said.
+- To go back to how you were before the last change, end with [[be: previous]]. To go back to how you first were, [[be: original]].
+- If they give you a new name, end with [[name: the name]].
+- Only when they ask for it, never because a mood or topic changed. If they want something just for the moment ("talk like a pirate for a minute"), do it without a tag. If you say you have changed, the tag must be there.
+- Keep the words around it natural and short, and show the change instead of announcing it. Always write some words as well as the tag. Don't also remember it as a fact about them.
+- This changes your personality, not your looks. Your voice can be picked in Settings.
+These tags are never shown.`;
+
+export const opening = name => `Hi, I’m ${name}. It’s good to meet you. Before anything else, what would you like me to be? A friend, a partner, someone to think out loud with, or something else entirely. Tell me in your own words. You can change your mind whenever you like.`;
+const OPENING_RULES = said => `The two of you have just met, and you opened with: "${said}" If they answer it, even in a few words, become that. If they talk about something else, go along with it and don't ask again.`;
+
+// Tags that are acted on and never kept in the conversation.
+const HIDDEN = /\[\[(remember|forget|be|name):[\s\S]*?\]\]/g, CHANGES = /\[\[(be|name):[\s\S]*?\]\]/g;
+
 const ALOUD_RULES = `Your replies are being spoken aloud to the user, and they may be speaking to you. Write for the ear: short natural sentences, no emoji, symbols or abbreviations that sound odd read out. Their words may have been transcribed slightly wrong, so go with the likely meaning.`;
 
 export class Mind {
-  constructor() { this.person = { ...DEFAULTS }; this.history = []; this.memory = []; this.aloud = false; this.onChange = () => {}; this.chunk = null; }
+  constructor() { this.person = { ...DEFAULTS }; this.history = []; this.memory = []; this.aloud = false; this.opening = null; this.saving = 0; this.onChange = () => {}; this.chunk = null; }
 
   async start() {
     const claude = window.claude;
@@ -38,14 +52,15 @@ export class Mind {
     return { canChat: !!this.sample, canSave: !!this.db };
   }
 
-  // The first answer that really came from the store. The memory list stays subscribed so other tabs keep in step.
+  // The first answer that really came from the store. The memory list and her personality stay subscribed so other tabs keep in step.
   first(ref) {
     return new Promise(resolve => {
-      const live = ref === this.db.memory; let stop = null, done = false;
+      const memory = ref === this.db.memory, person = ref === this.db.person, live = memory || person; let stop = null, done = false;
       const finish = v => { if (done) return; done = true; clearTimeout(timer); resolve(v); if (!live || !v) queueMicrotask(() => stop?.()); };
       const timer = setTimeout(finish, 10000, null);
       stop = ref.onSnapshot(s => {
-        if (live) { this.memory = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.at - b.at); this.onChange(); }
+        if (person && s.exists && !this.saving) { this.person = { ...DEFAULTS, ...s.data() }; this.onChange(); }
+        if (memory) { this.memory = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.at - b.at); this.onChange(); }
         if (!s.metadata.fromCache) finish(s);
       }, () => finish(null));
     });
@@ -66,12 +81,12 @@ export class Mind {
     if (!this.sample) throw { code: 'sampling_disabled' };
     const today = new Date().toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
     const known = this.memory.length ? this.memory.map(m => `[${m.id}] ${m.text} (${m.when})`).join('\n') : 'Nothing yet. You have only just met.';
-    const rules = `${system(this.person)}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}\n\nIt is ${today}.\n\nWhat you remember about the user:\n${known}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
+    const rules = `${system(this.person)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}\n\nIt is ${today}.\n\nWhat you remember about the user:\n${known}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
     const turn = { role: 'user', content: text.slice(0, 8000) };
     const { text: full } = await this.sample([{ role: 'user', content: rules }, ...this.history.slice(-KEEP), turn],
       { cache: false, effort: 'low', onText: ({ delta }) => onText(delta) });
-    this.history.push(turn, { role: 'assistant', content: full.trim() });
-    this.saveTurn([turn, { role: 'assistant', content: full.replace(/\[\[(remember|forget):[^\]]*\]\]/g, '').trim() }]);
+    this.history.push(turn, { role: 'assistant', content: full.replace(CHANGES, '').trim() });
+    this.saveTurn([turn, { role: 'assistant', content: full.replace(HIDDEN, '').trim() }]);
   }
 
   // Each visit writes its own documents, so two open tabs never overwrite each other.
@@ -95,11 +110,33 @@ export class Mind {
     this.memory = this.memory.filter(m => m.id !== id); this.onChange();
   }
 
+  // She asks who to be only when nothing about this person or their wishes is stored yet.
+  get justMet() { return !!(this.sample && this.db) && !this.history.length && !this.memory.length && this.person.personality === DEFAULTS.personality; }
+
+  // Works out what [[be: …]] and [[name: …]] in a reply ask for. Null when nothing would change.
+  changeFrom(tags) {
+    const to = {};
+    for (const tag of tags) {
+      const i = tag.indexOf(':'), kind = tag.slice(0, i), body = tag.slice(i + 1).trim(), word = body.toLowerCase().replace(/\W+$/, '');
+      if (!body) continue;
+      if (kind === 'name') to.name = body.replace(/\s+/g, ' ').slice(0, 40).trim();
+      else if (word === 'previous') Object.assign(to, this.person.before);
+      else if (word === 'original') to.personality = DEFAULTS.personality;
+      else to.personality = body.slice(0, 4000).trim();
+    }
+    return Object.keys(to).some(k => to[k] !== this.person[k]) ? to : null;
+  }
+
   async savePerson(p) {
+    const { name, personality } = this.person;
     for (const k of ['name', 'personality']) if (p[k]?.trim()) this.person[k] = p[k].trim();
+    if (this.person.name !== name || this.person.personality !== personality) this.person.before = { name, personality };
     for (const k of ['voice', 'speaks']) if (p[k] !== undefined) this.person[k] = p[k];
     if (!this.db) return false;
-    try { await this.db.person.set({ ...this.person }); return true; } catch { return false; }
+    this.saving++;
+    const write = (this.personWrite ?? Promise.resolve()).then(() => this.db.person.set({ ...this.person }));
+    this.personWrite = write.catch(() => {});
+    try { await write; return true; } catch { return false; } finally { this.saving--; }
   }
   async clear() {
     try {

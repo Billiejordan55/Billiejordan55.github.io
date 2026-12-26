@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Body } from './renderer/body.js';
 import { dress, setTheScene } from './renderer/look.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
-import { Mind, explain } from './mind.js';
+import { Mind, explain, opening } from './mind.js';
 import { Voice, Reply, Ears, VOICES, explainMic } from './voice.js';
 
 const CHARACTER_BYTES = 16962143;
@@ -70,6 +70,7 @@ const log = $('log');
 function add(cls, text) { const p = document.createElement('p'); p.className = cls; p.textContent = text; log.append(p); log.scrollTop = log.scrollHeight; return p; }
 
 // Splits streamed text into words to show and [[tags]] to act on, even when a tag arrives in pieces.
+const LONG_TAG = /^\[\[(be|name|remember|forget):/;
 function tagReader(onWords, onTag) {
   let buf = '';
   return (d, end) => {
@@ -79,13 +80,29 @@ function tagReader(onWords, onTag) {
       if (i < 0) { const keep = !end && buf.endsWith('[') ? 1 : 0; onWords(buf.slice(0, buf.length - keep)); buf = buf.slice(buf.length - keep); return; }
       onWords(buf.slice(0, i)); buf = buf.slice(i);
       const j = buf.indexOf(']]');
-      if (j < 0) { if (end || buf.length > 500) { onWords(buf.slice(2)); buf = ''; } return; }
+      if (j < 0) {
+        if (LONG_TAG.test(buf) && buf.length < 8000) { if (end) buf = ''; return; } // cut off part way: drop it rather than read it out
+        if (end || buf.length > 500) { onWords(buf.slice(2)); buf = ''; } return;
+      }
       onTag(buf.slice(2, j).trim()); buf = buf.slice(j + 2).replace(/^ /, '');
     }
   };
 }
-const strip = t => t.replace(/\[\[[^\]]*\]\] ?/g, '').trim();
+const strip = t => t.replace(/\[\[[\s\S]*?\]\] ?/g, '').trim();
 
+// She has just met this person, so she speaks first and asks who they'd like her to be.
+function greet() { mind.opening = mind.justMet ? opening(mind.person.name) : null; if (mind.opening) add('them', mind.opening); }
+
+// Puts a change asked for in chat into use, says so, and lets it be undone.
+function change(to) {
+  const { name, personality } = mind.person, saved = mind.savePerson(to); showPerson(); syncSettings();
+  document.querySelectorAll('#log .undo').forEach(b => b.remove());
+  const line = add('note', mind.person.personality === personality ? `Her name is now ${mind.person.name}. ` : 'Her personality has changed. You can see it in Settings. ');
+  const b = Object.assign(document.createElement('button'), { className: 'link undo', textContent: 'Undo' });
+  b.onclick = async () => { const back = mind.savePerson({ name, personality }); showPerson(); syncSettings(); line.textContent = 'Changed back.'; if (!await back) line.textContent += ' This couldn’t be saved for your next visit.'; };
+  line.append(b); log.scrollTop = log.scrollHeight;
+  saved.then(ok => { if (!ok && b.isConnected) b.before('This couldn’t be saved for your next visit. '); });
+}
 
 async function send(spoken = false) {
   const text = $('input').value.trim();
@@ -101,18 +118,20 @@ async function send(spoken = false) {
     if (!c) return;
     commanded = true; perform(c.action === 'stop' ? 'STOP' : c.action === 'rest' ? 'REST' : c.move);
   });
-  const read = tagReader(w => {
+  const changes = [], read = tagReader(w => {
     if (!w || (!started && !w.trim())) return;
     if (!started) { started = true; bubble.className = 'them'; bubble.textContent = ''; w = w.trimStart(); }
     bubble.textContent += w; if (speech) speech.feed(w); else body?.say(w);
     if (log.scrollHeight - log.scrollTop - log.clientHeight < 160) log.scrollTop = log.scrollHeight;
   }, tag => {
     if (/^(remember|forget):/.test(tag)) { mind.memoryTag(tag); return; }
+    if (/^(be|name):/.test(tag)) { changes.push(tag); return; } // applied once the whole reply has arrived
     if (LIBRARY[tag] && body && !commanded && !body.busy) perform(tag); // never cuts across something the user asked for
   });
   try {
     await mind.reply(text, d => read(d, false)); read('', true);
     if (started) { bubble.textContent = bubble.textContent.trimEnd(); if (speech) speech.end().then(r => spoke(r, bubble)); } else bubble.remove();
+    const to = mind.changeFrom(changes); if (to) change(to);
   } catch (e) {
     bubble.remove(); add('note', explain(e)); if (!$('input').value) { $('input').value = text; grow(); }
   }
@@ -177,8 +196,15 @@ function showMemories() {
     b.onclick = () => mind.forget(m.id); li.append(t, b); return li;
   }) : [Object.assign(document.createElement('li'), { className: 'none', textContent: 'Nothing yet.' })]));
 }
+// What each field held when it was filled in, so a change made in chat or another tab is never overwritten by a stale field.
+const FIELDS = { name: $('set-name'), personality: $('set-personality') }; let shown = {};
+function syncSettings() {
+  if (!$('settings').open) return;
+  for (const [k, el] of Object.entries(FIELDS)) if (el.value === shown[k]) { el.value = mind.person[k]; shown[k] = el.value; }
+}
 function openSettings(saved) {
   $('set-name').value = saved?.name ?? mind.person.name; $('set-personality').value = saved?.personality ?? mind.person.personality;
+  shown = {}; for (const [k, el] of Object.entries(FIELDS)) { const typed = el.value; el.value = mind.person[k]; shown[k] = el.value; el.value = typed; }
   if (voice) $('set-voice').value = saved?.voice ?? voice.voice;
   $('settings-error').textContent = ''; $('clear').textContent = 'Erase chat and memories'; showMemories(); $('settings').showModal();
 }
@@ -187,19 +213,21 @@ $('open-settings').onclick = () => openSettings(); $('cancel').onclick = () => $
 $('settings-form').onsubmit = async e => {
   e.preventDefault();
   if (voice) voice.voice = $('set-voice').value;
-  const kept = await mind.savePerson({ name: $('set-name').value, personality: $('set-personality').value, voice: voice?.voice }); showPerson();
+  const edited = { voice: voice?.voice };
+  for (const [k, el] of Object.entries(FIELDS)) if (el.value !== shown[k]) edited[k] = el.value;
+  const kept = await mind.savePerson(edited); showPerson();
   if (kept) $('settings').close(); else $('settings-error').textContent = 'This is in use now, but it could not be saved for your next visit.';
 };
 $('clear').onclick = async () => {
   const b = $('clear');
   if (b.textContent !== 'Click again to erase everything') { b.textContent = 'Click again to erase everything'; return; }
-  if (await mind.clear()) { log.replaceChildren(); showMemories(); b.textContent = 'Erased'; } else $('settings-error').textContent = 'Not everything could be erased. Try again.';
+  if (await mind.clear()) { log.replaceChildren(); showMemories(); greet(); b.textContent = 'Erased'; } else $('settings-error').textContent = 'Not everything could be erased. Try again.';
 };
 
 // ---- start ----
 async function start(saved) {
   if (saved?.draft) { $('input').value = saved.draft; grow(); }
-  mind.onChange = () => { showPerson(); if ($('settings').open) showMemories(); };
+  mind.onChange = () => { showPerson(); syncSettings(); if ($('settings').open) showMemories(); };
   hot?.snapshot?.(() => ({ draft: $('input').value, settings: $('settings').open ? { name: $('set-name').value, personality: $('set-personality').value, voice: $('set-voice').value } : null }));
   const scene3D = start3D().catch(e => { console.error(e); $('loading').textContent = 'The 3D view could not start in this browser. Text chat still works.'; });
   $('send').disabled = true; const ready = await mind.start(); $('send').disabled = false;
@@ -207,6 +235,7 @@ async function start(saved) {
   for (const m of earlier) add(...m);
   if (!ready.canChat) add('note', 'Chat needs a signed-in Claude account. Simple commands such as “wave” or “sit down” still work.');
   else if (!ready.canSave) add('note', 'Saved chats can’t be reached, so she won’t remember this visit.');
+  greet();
   if (saved?.settings) openSettings(saved.settings);
   await scene3D; if (body && !earlier.length) perform('wave');
 }
