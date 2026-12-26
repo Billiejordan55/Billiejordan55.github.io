@@ -1,0 +1,26 @@
+{
+  "name": "companion",
+  "version": "0.1.0",
+  "description": "A 3D companion you can talk to",
+  "main": "src/main.js",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "build": "esbuild src/renderer/app.js --bundle --format=iife --minify --outfile=build/web/app.js && cp src/renderer/index.html src/renderer/style.css assets/character.glb build/web/",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --win zip --x64"
+  },
+  "author": "Jordan",
+  "license": "ISC",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "three": "^0.188.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1"
+  },
+  "type": "module"
+}

@@ -1,0 +1,2 @@
+Character: mpfb.glb from github.com/met4citizen/TalkingHead, made with MPFB / MakeHuman. Licence: CC0 (public domain).
+Software: Electron (MIT), three.js (MIT), Anthropic SDK (MIT), Zod (MIT).

@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "",
+	"Description": "Look and frame-rate test for the companion character",
+	"Plugins": [
+		{ "Name": "MetaHumanCharacter", "Enabled": true },
+		{ "Name": "HairStrands", "Enabled": true },
+		{ "Name": "RigLogic", "Enabled": true },
+		{ "Name": "LiveLink", "Enabled": true },
+		{ "Name": "PythonScriptPlugin", "Enabled": true }
+	]
+}

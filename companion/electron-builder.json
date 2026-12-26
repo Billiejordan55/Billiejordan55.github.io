@@ -1,0 +1,4 @@
+{ "appId": "app.companion.desktop", "productName": "Companion", "directories": { "output": "release" }, "npmRebuild": false,
+  "files": ["src/*.js", "src/preload.cjs", "build/web/**", "package.json", "!node_modules/three/**"],
+  "extraResources": [{ "from": "CREDITS.txt", "to": "CREDITS.txt" }],
+  "win": { "target": ["zip"], "signAndEditExecutable": false, "artifactName": "Companion-${version}-windows.zip" } }

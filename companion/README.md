@@ -1,0 +1,15 @@
+# Companion
+
+A Windows desktop app: a 3D character you chat with by text. She remembers you between sessions and moves when you tell her to.
+
+- `npm install`, then `npm start` to run, `npm test` to test, `npm run dist` to build the Windows zip.
+- `src/moves.js`: every joint she can move, the built-in moves, and the plain commands answered without a model call.
+- `src/renderer/body.js`: turns joint values into a pose: reaching, balance, walking, face, gaze.
+- `src/brain.js`: chat, plain English to movement, and memory.
+- Chat, memories and the encrypted key live in the app's data folder on the PC, not here.
+
+Shortcuts taken for the first version: a ready-made character, built-in moves written by hand, no voice, unsigned app.
+
+## Browser version
+
+`web/` is the page published as the Claude artifact "Companion". `sh build-web.sh` copies the shared files (`moves.js`, `prompts.js`, `body.js`) into it before publishing. `web/mind.js` does chat, movement commands and memory with the viewer's own Claude account and their private storage, so no API key is needed.

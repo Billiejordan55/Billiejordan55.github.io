@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Companion</title>
+<meta name="claude:search" content="A 3D companion to chat with by text. She stands in a softly lit room, remembers what you tell her between visits, and moves when told to in plain English: wave, sit down, touch your nose. Name and personality can be changed. Also known as an AI companion, virtual character or avatar chat.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }</script>
+</head>
+<body>
+<div id="stage">
+  <canvas id="view" aria-label="Your companion, in 3D"></canvas>
+  <p id="loading" role="status">Loading her…</p>
+  <div id="views" role="group" aria-label="Camera"><button data-view="face">Face</button><button data-view="half" aria-pressed="true">Half</button><button data-view="full">Full</button></div>
+</div>
+<main id="chat">
+  <header><h1 id="name">Mira</h1><claude-share></claude-share><button id="open-settings">Settings</button></header>
+  <div id="log" role="log" aria-live="polite"></div>
+  <form id="form"><textarea id="input" rows="1" aria-label="Message" placeholder="Message Mira"></textarea><button id="send">Send</button></form>
+</main>
+<dialog id="settings" aria-labelledby="settings-title"><form method="dialog" id="settings-form">
+  <h2 id="settings-title">Settings</h2>
+  <label>Name <input id="set-name" maxlength="40"></label>
+  <label>Personality <textarea id="set-personality" rows="6" maxlength="4000"></textarea></label>
+  <h3>What she remembers</h3><ul id="memories"></ul>
+  <button type="button" class="danger" id="clear">Erase chat and memories</button>
+  <p id="settings-error" role="alert"></p>
+  <div class="row"><button type="button" id="cancel">Cancel</button><button type="submit" class="primary">Save</button></div>
+</form></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
