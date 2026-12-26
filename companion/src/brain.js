@@ -3,8 +3,8 @@ import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
-import { JOINTS, SLOTS, ALL_VALUES, cleanMove } from './moves.js';
-import { DEFAULTS as PERSON, READER_PROMPT, system } from './prompts.js';
+import { JOINTS, SLOTS, ALL_VALUES, MOVE_NAMES, cleanMove } from './moves.js';
+import { DEFAULTS as PERSON, READER_PROMPT, system, situation, recall } from './prompts.js';
 
 export const DEFAULTS = { ...PERSON, chatModel: 'claude-opus-5-6' };
 const FAST = 'claude-haiku-5-5';
@@ -13,7 +13,7 @@ const HISTORY = 60, TRIM = 20; // send up to 60 messages, dropping 20 at a time 
 const MoveSchema = z.object({
   action: z.enum(['none', 'move', 'stop', 'rest']),
   steps: z.array(z.object({
-    seconds: z.number(), hold: z.number(),
+    use: z.enum(MOVE_NAMES).optional(), speed: z.number().optional(), seconds: z.number(), hold: z.number(),
     joints: z.array(z.object({ joint: z.enum(Object.keys(JOINTS)), value: z.number() })),
     poses: z.array(z.object({ slot: z.enum(SLOTS), value: z.enum(ALL_VALUES) })),
   })),
@@ -40,17 +40,17 @@ export class Brain {
   clear() { this.history = []; this.memory = []; this.start = 0; this.write('history.json', []); this.write('memory.json', []); }
 
   // Plain English to a movement. Separate from the chat so the body doesn't wait for the reply.
-  async readCommand(text) {
+  async readCommand(text, now) {
     const recent = this.history.slice(-4).map(m => `${m.role === 'user' ? 'User' : 'Her'}: ${m.content}`).join('\n');
     const r = await this.client.messages.parse({
       model: FAST, max_tokens: 8000, output_config: { effort: 'low', format: zodOutputFormat(MoveSchema) },
       system: [{ type: 'text', text: READER_PROMPT, cache_control: { type: 'ephemeral' } }],
-      messages: [{ role: 'user', content: `${recent ? `Earlier:\n${recent}\n\n` : ''}Latest message from the user:\n${text}` }],
+      messages: [{ role: 'user', content: `${recent ? `Earlier:\n${recent}\n\n` : ''}${situation(now, this.lastMove)}Latest message from the user:\n${text}` }],
     });
     const m = r.stop_reason === 'end_turn' ? r.parsed_output : null;
     if (!m || m.action === 'none') return null;
     if (m.action !== 'move') return { action: m.action };
-    const move = cleanMove(m); return move && { action: 'move', move };
+    const move = cleanMove(m); if (move) this.lastMove = recall({ move, raw: m }); return move && { action: 'move', move };
   }
 
   async reply(text, onText) {

@@ -37,7 +37,7 @@ app.whenReady().then(() => {
   ipcMain.handle('forget', (_, id) => { brain.forget(id); return state(); });
   ipcMain.handle('clear', () => { brain.clear(); return state(); });
   ipcMain.handle('open-keys', () => shell.openExternal('https://platform.claude.com/settings/keys'));
-  ipcMain.handle('command', async (_, text) => { try { return await brain.readCommand(String(text).slice(0, 4000)); } catch (e) { console.error('command', e.message); return null; } });
+  ipcMain.handle('command', async (_, text, now) => { try { return await brain.readCommand(String(text).slice(0, 4000), String(now ?? '').slice(0, 2000)); } catch (e) { console.error('command', e.message); return null; } });
   ipcMain.handle('chat', async (ev, text) => {
     try {
       const full = await brain.reply(String(text).slice(0, 8000), d => ev.sender.send('chat-text', d));

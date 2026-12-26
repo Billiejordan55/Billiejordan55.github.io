@@ -98,3 +98,14 @@ export function setTheScene(scene, renderer) {
   const floor = new THREE.Mesh(new THREE.CircleGeometry(5.6, 64), new THREE.MeshStandardMaterial({ color: '#14181a', roughness: 0.6 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
   scene.add(wall, floor);
 }
+
+// Lowers the sharpness a step when the graphics card can't keep up, and raises it again when there is room. Smooth motion matters more than extra pixels.
+let slow = 0, quick = 0, wait = 2, cap = 9;
+export function keepPace(renderer, dt) {
+  if ((wait -= dt) > 0 || dt <= 0 || dt > 0.09) return; // still starting up, or the tab was hidden
+  slow = dt > 1 / 45 ? slow + dt : Math.max(0, slow - dt * 2); quick = dt < 1 / 55 ? quick + dt : 0;
+  const now = renderer.getPixelRatio(), most = Math.min(devicePixelRatio, 2, cap);
+  if (slow > 1 && now > 0.75) { cap = Math.max(0.75, now * 0.85); renderer.setPixelRatio(cap); slow = quick = 0; wait = 1; }
+  else if (quick > 60 && cap < 2) { cap = Math.min(2, cap * 1.1); quick = 0; wait = 1; renderer.setPixelRatio(Math.min(devicePixelRatio, cap)); }
+  else if (now > most) renderer.setPixelRatio(most);
+}
