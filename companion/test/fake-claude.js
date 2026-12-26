@@ -1,7 +1,7 @@
 // A stand-in for window.claude: a small in-memory store and scripted replies. Works in Node and in a page.
-export function fakeClaude({ docs = {}, replies = [], failWrites = false } = {}) {
+export function fakeClaude({ docs = {}, replies = [], failWrites = false, notes = [] } = {}) {
   const store = new Map(Object.entries(docs)), subs = new Set(), prompts = [], me = 'data/users/u1';
-  const state = { store, prompts, replies, failWrites, writes: [] };
+  const state = { store, prompts, replies, failWrites, writes: [], asked: [] };
   const snap = p => ({ id: p.split('/').pop(), exists: store.has(p), data: () => structuredClone(store.get(p)), metadata: { fromCache: false } });
   const changed = p => { for (const s of [...subs]) if (s.path === p || p.startsWith(`${s.path}/`)) s.send(); };
   const watch = (path, read) => f => { const s = { path, send: () => queueMicrotask(() => subs.has(s) && f(read())) }; subs.add(s); s.send(); return () => subs.delete(s); };
@@ -19,7 +19,7 @@ export function fakeClaude({ docs = {}, replies = [], failWrites = false } = {})
     for (const delta of text.match(/[\s\S]{1,7}/g)) { onText?.({ delta, text }); await null; }
     return { text, truncated: false };
   };
-  sample.json = async () => ({ action: 'none' });
+  sample.json = async text => { if (!text.includes('"recap"')) return { action: 'none' }; state.asked.push(text); await null; return notes.shift() ?? {}; };
   const caps = { sample, db: { collection: p => list(p), doc }, user: { id: async () => 'u1' } };
   return { claude: { use: async n => caps[n] ?? null }, state, me };
 }

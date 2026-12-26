@@ -112,7 +112,7 @@ const log = $('log');
 function add(cls, text) { const p = document.createElement('p'); p.className = cls; p.textContent = text; log.append(p); log.scrollTop = log.scrollHeight; return p; }
 
 // Splits streamed text into words to show and [[tags]] to act on, even when a tag arrives in pieces.
-const LONG_TAG = /^\[\[(be|name|remember|forget):/;
+const LONG_TAG = /^\[\[(be|name|remember|forget|done):/;
 function tagReader(onWords, onTag) {
   let buf = '';
   return (d, end) => {
@@ -134,6 +134,24 @@ const strip = t => t.replace(/\[\[[\s\S]*?\]\] ?/g, '').trim();
 
 // She has just met this person, so she speaks first and asks who they'd like her to be.
 function greet() { mind.opening = mind.justMet ? opening(mind.person.name) : null; if (mind.opening) add('them', mind.opening); }
+
+// They have been away a while, so she speaks first and picks up where they left off.
+async function comeBack() {
+  if (sending || !mind.cameBack || mind.looking) return;
+  const bubble = add('them waiting', '…'), line = await mind.welcomeBack();
+  if (!line) { bubble.remove(); return; }
+  bubble.className = 'them'; bubble.textContent = line; log.scrollTop = log.scrollHeight;
+  if (screen !== 'chat') document.querySelector('[data-go=chat]').classList.add('new');
+  // A browser stays silent until the page has been clicked, so before that the line is only shown.
+  if (!voice || voice.state !== 'idle' || mind.person.speaks === false || !navigator.userActivation?.hasBeenActive) { body?.say(line); return; }
+  const answered = talk?.sent() ?? (() => {}), speech = new Reply(voice); speech.feed(line);
+  speech.end().then(r => spoke(r, bubble)).finally(answered);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && screen !== 'welcome') comeBack(); });
+function drawLog() {
+  const earlier = mind.history.map(m => [m.role === 'user' ? 'me' : 'them', strip(m.content)]).filter(m => m[1]);
+  log.replaceChildren(); for (const m of earlier) add(...m); return earlier;
+}
 
 // Puts a change asked for in chat into use, says so, and lets it be undone.
 function change(to) {
@@ -167,7 +185,7 @@ async function send(spoken = false) {
     bubble.textContent += w; if (speech) speech.feed(w); else body?.say(w);
     if (log.scrollHeight - log.scrollTop - log.clientHeight < 160) log.scrollTop = log.scrollHeight;
   }, tag => {
-    if (/^(remember|forget):/.test(tag)) { mind.memoryTag(tag); return; }
+    if (/^(remember|forget|done):/.test(tag)) return; // memory, which mind.reply() deals with
     if (/^(be|name):/.test(tag)) { changes.push(tag); return; } // applied once the whole reply has arrived
     if (LIBRARY[tag] && body && !commanded && !body.busy) perform(tag); // never cuts across something the user asked for
   });
@@ -234,14 +252,23 @@ $('try-voice').onclick = () => {
 };
 
 // ---- memories and profile ----
-function showMemories() {
-  $('memory-list').replaceChildren(...(mind.memory.length ? [...mind.memory].reverse().map(m => {
-    const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button'), d = new Date(m.at);
-    t.textContent = m.text; b.type = 'button'; b.textContent = 'Forget'; b.setAttribute('aria-label', `Forget: ${m.text}`);
-    if (!isNaN(d)) t.append(Object.assign(document.createElement('small'), { textContent: d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) }));
-    b.onclick = () => mind.forget(m.id); li.append(t, b); return li;
-  }) : [Object.assign(document.createElement('li'), { className: 'none', textContent: 'Nothing yet. Tell her about yourself, or add something here.' })]));
+const longDate = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+function rows(id, items, none) {
+  $(id).replaceChildren(...(items.length ? items.map(({ text, small, forget, sure }) => {
+    const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button');
+    t.textContent = text; if (small) t.append(Object.assign(document.createElement('small'), { textContent: small }));
+    b.type = 'button'; b.textContent = 'Forget'; b.setAttribute('aria-label', `Forget: ${text}`);
+    b.onclick = () => { if (sure && b.textContent === 'Forget') { b.textContent = sure; b.setAttribute('aria-label', `${sure}: ${text}`); return; } forget(); };
+    li.append(t, b); return li;
+  }) : [Object.assign(document.createElement('li'), { className: 'none', textContent: none })]));
 }
+function showMemories() {
+  rows('memory-list', [...mind.memory].reverse().map(m => ({ text: m.text, small: isNaN(new Date(m.at)) ? '' : longDate(m.at), forget: () => mind.forget(m.id) })), 'Nothing yet. Tell her about yourself, or add something here.');
+  rows('ahead-list', mind.coming.map(a => ({ text: a.text, small: a.on ? longDate(`${a.on}T00:00`) : '', forget: () => mind.drop('ahead', a.id) })), 'Nothing right now.');
+  rows('past-list', [...mind.past].reverse().map(p => ({ text: p.text, small: longDate(p.at), sure: 'Delete this chat?', forget: () => mind.forgetPast(p.id).then(drawLog) })), 'Nothing yet. She writes a short note once a chat is over.');
+  const on = mind.person.opens !== false; $('opens').setAttribute('aria-pressed', on); $('opens').textContent = on ? 'Speaks first: on' : 'Speaks first: off';
+}
+$('opens').onclick = () => { mind.savePerson({ opens: mind.person.opens === false }); showMemories(); };
 $('add-memory').onsubmit = async e => {
   e.preventDefault(); const text = $('new-memory').value.trim(); if (!text) return;
   const how = await mind.memoryTag(`remember: ${text}`, true);
@@ -298,11 +325,11 @@ async function start(saved) {
   $('send').disabled = true; const ready = await mind.start(); $('send').disabled = false;
   showPerson(); syncSettings(); showMemories();
   if (saved?.settings) { $('set-name').value = saved.settings.name; $('set-personality').value = saved.settings.personality; restoreVoice = saved.settings.voice; showEdits(); }
-  startVoice(); const earlier = mind.history.map(m => [m.role === 'user' ? 'me' : 'them', strip(m.content)]).filter(m => m[1]);
-  for (const m of earlier) add(...m);
+  startVoice(); const earlier = drawLog();
   if (!ready.canChat) add('note', 'Chat needs a signed-in Claude account. Simple commands such as “wave” or “sit down” still work.');
   else if (!ready.canSave) add('note', 'Saved chats can’t be reached, so she won’t remember this visit.');
   greet();
+  inside.then(comeBack);
   await Promise.all([scene3D, inside]); if (body && !earlier.length) perform('wave');
 }
 if (hot?.ready) hot.ready(start); else start(hot?.data);

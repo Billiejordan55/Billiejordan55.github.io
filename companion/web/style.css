@@ -73,7 +73,8 @@ body:not([data-view=chat]) #chat-page { display: none; }
 
 /* Store, memories and profile open beside her. */
 .sheet { position: fixed; inset: 0 0 0 auto; width: var(--sheet); overflow-y: auto; padding: 32px clamp(18px, 3vw, 36px) 48px; background: var(--panel); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-.sheet > h1 { margin-bottom: 8px; } .sheet h2 { margin: 36px 0 6px; } .sheet > p { color: var(--quiet); max-width: 60ch; } .sheet > p.sample { color: var(--gold); }
+.sheet > h1 { margin-bottom: 8px; } .sheet h2 { margin: 36px 0 6px; } .sheet > p { color: var(--quiet); max-width: 60ch; } .sheet > p.hint { font-size: 14px; } #opens { margin-top: 14px; font-size: 15px; } #opens[aria-pressed=false] { color: var(--quiet); }
+.sheet > p.sample { color: var(--gold); }
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(108px, 44%), 1fr)); gap: 18px 14px; margin-top: 12px; }
 .shelf button { display: block; padding: 0; background: none; border: 0; border-radius: 16px; text-align: start; font-weight: 500; }
 .art { display: block; aspect-ratio: 1; margin-bottom: 8px; border-radius: 16px; overflow: hidden; background: #0f181b; outline: 2px solid transparent; outline-offset: 2px; }
@@ -83,8 +84,8 @@ body:not([data-view=chat]) #chat-page { display: none; }
 .plans h3 { margin: 0; font: 400 21px/1.2 var(--display); } .plans ul { margin: 12px 0 0; padding-left: 18px; }
 
 #add-memory { display: flex; gap: 8px; margin-top: 22px; } #add-memory button { flex: none; } #memory-status { min-height: 24px; font-size: 14px; margin-top: 6px; }
-#memory-list { list-style: none; margin: 8px 0 0; padding: 0; } #memory-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #2a393f; } #memory-list li > span { flex: 1; overflow-wrap: anywhere; }
-#memory-list small { display: block; color: var(--quiet); font-size: 14px; } #memory-list button { flex: none; font-size: 14px; padding: 6px 14px; } #memory-list .none { color: var(--quiet); }
+ul.rows { list-style: none; margin: 8px 0 0; padding: 0; } ul.rows li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #2a393f; } ul.rows li > span { flex: 1; overflow-wrap: anywhere; }
+ul.rows small { display: block; color: var(--quiet); font-size: 14px; } ul.rows button { flex: none; font-size: 14px; padding: 6px 14px; } ul.rows .none { color: var(--quiet); }
 
 .sheet label, .label { display: block; margin: 16px 0 6px; font-weight: 500; } #set-personality { resize: vertical; } .hint, #settings-error, #clear-status { color: var(--quiet); font-size: 14px; margin-top: 6px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; } .chips button { padding: 6px 16px; } .chips [aria-pressed=true] { border-color: var(--gold); color: var(--gold); }
