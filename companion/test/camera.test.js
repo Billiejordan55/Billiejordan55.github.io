@@ -43,3 +43,11 @@ test('her head and feet both fit in the clear part of the screen, on a wide or a
     assert.ok(Math.abs(x - (inset.left + w - inset.right) / 2) < 2);
   }
 });
+test('following their own character, zooming right in looks through their eyes and zooming out goes back behind them', () => {
+  const { cam, body, run, wheel, walk, at } = make(), look = () => cam.camera.getWorldDirection(new Vector3()); body.v['body.turn'] = 180; cam.watch(body, { side: 0.3 }); run(240);
+  assert.equal(cam.within, 0); assert.ok(at.z > 3); const before = look();
+  for (let i = 0; i < 14; i++) { wheel(-100); assert.ok(run(4) < 0.5); } run(240);
+  assert.equal(cam.within, 1); assert.ok(at.distanceTo(new Vector3(0, 1.59, 0)) < 0.01); assert.ok(cam.camera.fov > 55); assert.ok(look().distanceTo(before) < 0.02);
+  cam.orbit(200, 0); run(); assert.ok(look().x > 0.5 && at.distanceTo(new Vector3(0, 1.59, 0)) < 0.01); // dragging turns the head, not the place
+  walk(-1); run(); assert.ok(Math.abs(at.z + 1) < 0.01); wheel(100); run(240); assert.equal(cam.within, 0); assert.equal(cam.camera.fov, 30); assert.ok(at.distanceTo(new Vector3(0, 1.59, -1)) > 1);
+});

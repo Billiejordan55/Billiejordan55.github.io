@@ -37,6 +37,12 @@ She fills the window, and `aim()` in `web/app.js` frames her in whatever the cur
 
 Mira sits at a table and deals, for the same play money as the store (`web/wallet.js`), never real money. `web/blackjack.js` holds the rules, `web/renderer/cards.js` draws the table, cards and chips, and `web/table.js` runs the game: buttons, spoken or typed moves (`heard()`), her hands, and what her chat is told about the hand. The code shuffles, deals and scores; her chat replies never decide a card. A bet is taken when cards are dealt and paid before the hand is acted out, and an unfinished hand is kept in the browser. `PLACE` in `cards.js` says where the table and the player's stool stand. She is moved only through `Body` (its reach joints), so another character with the same body class can deal too.
 
+## The user's own character
+
+The user can have a body and walk round the apartment, with Mira as someone else in the room. `src/renderer/you.js` holds all of it: `You` (keys, clicks, sitting, emotes, what Mira does about it, and `describe()`, which tells the chat where they both are), `Walker` (walking for either of them) and a `Body` with its own seat and a run. `src/renderer/floor.js` knows where people fit and finds ways round the furniture; `setFloor()` swaps it for another place. `FollowCamera.watch()` moves the camera between them. Zoomed right in, the same camera sees through their eyes (`within`). The choice is saved as `you` in the person document: man, woman or none. Until they choose, it is the man.
+
+To rebuild the two characters: `python avatar/you.py <Rocketbox checkout> web/you man`, then `python motion/you.py read …` and `write …` (its first lines explain how), and the same for `woman`. `motion/you.txt` lists their recordings.
+
 ## Her look
 
 `avatar/` builds the character in Blender from the Microsoft Rocketbox avatars plus hair, eyes and a jacket made here: run `textures.py`, `face.py` (the close-up face pictures), `build.py`, then `pack.py`, then `node glb-to-gltf.mjs`. After that, set `CHARACTER_BYTES` in `web/app.js` to the size of `web/character.json`. `src/renderer/look.js` holds the lighting, `skin.js` how light behaves on her skin, eyes and hair, and `film.js` the camera finish. The face uses ARKit shape names plus `viseme_*`.

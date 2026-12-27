@@ -28,9 +28,9 @@ export function heard(text, open) {
 
 export class Table {
   // wallet: the one Wallet the whole app shares. speak(text): says a line aloud if her voice is on. remark(what): a line of her own, or null.
-  // move(name): plays one of her gestures. kept: small storage in this browser. changed(): the table opened or closed.
-  constructor({ wallet, speak, remark, move, kept, changed, name }) {
-    Object.assign(this, { wallet, speak, remark, move, kept, changed, name }); this.open = false; this.busy = false; this.onOpen = this.onClose = null;
+  // move(name): plays one of her gestures. sit(): takes her to the sofa and sits her down. kept: small storage in this browser. changed(): the table opened or closed.
+  constructor({ wallet, speak, remark, move, sit, kept, changed, name }) {
+    Object.assign(this, { wallet, speak, remark, move, take: sit, kept, changed, name }); this.open = false; this.busy = false; this.onOpen = this.onClose = null;
     this.body = this.cards = this.follow = null; this.clock = 0; this.waits = []; this.run = 0; this.since = 0; this.streak = 0; this.hush = 0;
     this.arms = { left: this.arm('left'), right: this.arm('right') }; this.lean = 0; this.leanTo = 0; this.eyes = 0; this.eyesTo = 0; this.eyesAt = new Vector3(0, TOP, PLACE.table.z); this.dealing = false;
     let saved = null; try { saved = JSON.parse(kept.get('blackjack')); } catch { /* start fresh */ }
@@ -60,13 +60,13 @@ export class Table {
   }
   async sit() {
     const b = this.body; if (!b) return; const seated = () => b.acting ? b.acting.posture === 'sit' : b.base['leftLeg.knee'] > 60;
-    if (!seated()) { this.cards.show(false); b.play('sit'); await this.until(() => seated() && !b.busy, 14); }
+    if (!seated()) { this.cards.show(false); if (this.take) this.take(); else b.play('sit'); await this.until(() => seated() && !b.busy, 14); }
     this.seated = seated; if (this.open) this.cards.show(true);
   }
   leave() {
     if (!this.open) return; this.open = false; this.run++; this.busy = false; this.dealing = false; this.hush++; this.keep(); this.cards?.show(false); this.line('');
     if (this.view && this.follow) { const f = this.follow; f.goal = { ...this.view.goal }; f.slide.copy(this.view.slide); f.held = this.view.held; } this.view = null;
-    for (const [, r] of this.waits.splice(0)) r(); this.onClose?.(); this.changed(false);
+    for (const [, r] of this.waits.splice(0)) r(); this.onClose?.(); this.changed(false); this.draw();
   }
   // Sits the camera in the player's seat. From there it is as free as ever.
   look() {

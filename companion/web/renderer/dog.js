@@ -145,6 +145,7 @@ export class Dog {
   toRoom(v) { const c = Math.cos(this.turn), s = Math.sin(this.turn); return new V3(this.x + v.x * c + v.z * s, v.y, this.z - v.x * s + v.z * c); }
   toHer(v) { const c = Math.cos(this.turn), s = Math.sin(this.turn), x = v.x - this.x, z = v.z - this.z; return new V3(x * c - z * s, v.y ?? 0, x * s + z * c); }
   homeOf(k, ahead = 0, side = 0) { const l = this.legs[k], p = this.p, f = l.front, v = new V3(l.home.x + l.s * (f ? p.fo.x : p.ho.x), 0, l.home.z - this.bodyMid + (f ? p.ff.x : p.hf.x) + ahead); if (!f) { const a = p.skew.x * RAD; v.x += Math.sin(a) * 0.32 * (p.skew.x ? 1 : 0); } v.x += side; const r = this.toRoom(v); return { x: r.x, z: r.z, turn: this.turn }; }
+  get r() { return WIDE - 0.04; }
   get spot() { return { x: this.x, z: this.z, r: WIDE }; }
   headAt() { this.root.updateMatrixWorld(true); return new V3(0, 0.055, -0.02).applyMatrix4(this.bones.skull.matrixWorld); }
 
