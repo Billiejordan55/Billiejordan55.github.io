@@ -277,12 +277,13 @@ def main():
                 if src is not None: target = carried(target, src, UV, lp, lt, len(P))
             # fold the joints, keep the four strongest
             W = np.zeros((len(P), len(names))); np.add.at(W, (np.repeat(np.arange(len(P)), J.shape[1]), fold[J].ravel()), w.ravel()); top = np.argsort(-W, 1)[:, :4]; tw = np.take_along_axis(W, top, 1); tw /= tw.sum(1, keepdims=True)
+            every = lp[tri]  # an outfit can show faces that the jacket hides, so every point keeps its normal
             if a.clothes and kind in ('skin', 'hands'): tri = seen(a.clothes, name, len(lp))
             elif a.under_clothes and kind in ('skin', 'hands'):
                 show = [i for i, n in enumerate(names) if any(k in n for k in (('Hand', 'ForeArm') if kind == 'hands' else ('Head', 'Neck', 'Eye')))]; tri = tri[(W[:, show].sum(1) > .5)[lp[tri]].all(1)]
             if kind == 'eyes': tight = .0775 / spec.get(kind, {}).get('iris', .155); UV = .5 + (UV - .5) * tight  # Epic's iris fills twice as much of its picture as the page's eye expects, see `picture`; "iris" is its radius, as a share of the picture
             X = P * rig.scale; move = lambda v, rel: np.einsum('vk,vkij,vkj->vi', tw, turn[top], v[:, None] - have[top]) + np.einsum('vk,vki->vi', tw, at[top]) if rel else np.einsum('vk,vkij,vj->vi', tw, turn[top], v)
-            Y = move(X, True); pt = lp[tri]; N = normals(Y, pt)
+            Y = move(X, True); pt = every; N = normals(Y, pt)
             nx = {n: (move(d * rig.scale, False)) for n, d in target.items()}; dn = {n: normals(Y + d, pt) - N for n, d in nx.items()}
             prim = {'attributes': {'POSITION': out.acc(Y[lp].astype('f4'), 'VEC3', 34962), 'NORMAL': out.acc(N[lp].astype('f4'), 'VEC3', 34962), 'TEXCOORD_0': out.acc(np.c_[UV[lt, 0], 1 - UV[lt, 1]].astype('f4'), 'VEC2', 34962),
                     'JOINTS_0': out.acc(np.where(tw > 0, top, 0)[lp].astype('u1'), 'VEC4', 34962), 'WEIGHTS_0': out.acc(tw[lp].astype('f4'), 'VEC4', 34962)}, 'indices': out.acc(tri.ravel().astype('u2' if len(lp) < 65535 else 'u4'), 'SCALAR', 34963)}
