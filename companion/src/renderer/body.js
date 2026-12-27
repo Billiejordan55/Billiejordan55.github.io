@@ -1,7 +1,7 @@
 import { Vector3 as V3, Quaternion as Q4, Matrix4, MathUtils } from 'three';
 import { JOINTS, HANDS, EXPRESSIONS, GAZE, LIBRARY, rest, isRecorded, recorded, unrecorded } from '../moves.js';
 import { SCENES, TONE, STILL_HANDS } from '../scenes.js';
-import { Clips } from './clips.js';
+import { Clips, plain } from './clips.js';
 import { Acting } from './acting.js';
 import { keepTime } from './rhythm.js';
 import { Spring, glide, through, wander, smooth, turnBy } from './motion.js';
@@ -99,6 +99,7 @@ export class Body {
     if (!move) return;
     if (!queue) this.interrupt();
     const missing = s => s.clip && LIBRARY[s.clip] && !this.acting?.can(s.clip); if (move.steps.some(missing)) move = { ...move, steps: move.steps.flatMap(s => missing(s) ? unrecorded(s) : [s]) };
+    move = { ...move, steps: move.steps.flatMap(s => SCENES[s.clip]?.from && !missing(s) ? [{ seconds: 0.6, hold: 0, joints: Object.entries(SCENES[s.clip].from).map(([joint, value]) => ({ joint, value })), poses: [] }, s] : [s]) };
     this.frozen = false;
     const used = new Set(), slots = new Set();
     move.steps.forEach(s => { s.joints.forEach(j => used.add(j.joint)); s.poses.forEach(q => slots.add(q.slot)); });
@@ -484,9 +485,9 @@ export class Body {
     let sx = 0, sz = 0, sw = 0;
     for (const p of support) { const w = Math.exp(-(p.y - this.ankle - low) / 0.05); sx += p.x * w; sz += p.z * w; sw += w; }
     const h = B.Hips.position, hips = this.acting?.main.pose.hips, off = new V3(v['body.x'], -low + v['body.jump'], v['body.z']), slid = new V3();
-    if (W) { off.y += (hips[1] - this.rest.Hips.pos.y + v['body.jump'] - off.y) * W; off.add(new V3(hips[0], 0, hips[2]).applyQuaternion(rot(Y, v['body.turn'])).multiplyScalar(W)); }
+    if (W) { off.y += (hips[1] - this.rest.Hips.pos.y + v['body.jump'] - off.y) * W; off.add(new V3(hips[0] + (this.path?.[0] ?? 0), 0, hips[2] + (this.path?.[1] ?? 0)).applyQuaternion(rot(Y, v['body.turn'])).multiplyScalar(W)); }
     const centred = 1 - smooth(20, 50, over); if (centred && sw > 1e-3) { off.x -= sx / sw * (1 - g) * (1 - plant) * centred; off.z -= (sz / sw - this.rest.LeftFoot.pos.z) * (1 - g) * (1 - plant) * centred; }
-    this.flatten(low, over); this.pivot(off, low, smooth(12, 35, over) * (1 - smooth(0.01, 0.05, v['body.jump']))); off.x += this.drift.x; off.z += this.drift.z;
+    this.flatten(low, this.path ? deg(Y.angleTo(Y.clone().applyQuaternion(this.C.Hips))) * W : over); this.pivot(off, low, smooth(12, 35, over) * (1 - smooth(0.01, 0.05, v['body.jump']))); off.x += this.drift.x; off.z += this.drift.z;
     if (plant > 0) { // hips slide over the standing leg, and go back as she bends forward
       const slide = new V3(shift * 0.034 - v['torso.lean'] / 40 * 0.05, 0, -v['torso.bend'] / 90 * 0.17 + w(9, 0.3) * 0.004).applyQuaternion(rot(Y, v['body.turn'])).multiplyScalar(plant); off.add(slide); slid.copy(slide);
     }
@@ -523,7 +524,7 @@ export class Body {
   // Back on her feet, she stands where the move took her, and walks home once she has nothing else to do.
   settle() {
     const d = this.drift; if (this.plant > 0.6 && (d.x || d.z)) {
-      if (Math.hypot(d.x, d.z) > 0.05) this.origin ??= { x: this.base['body.x'], z: this.base['body.z'] };
+      if (Math.hypot(d.x, d.z) > 0.05) { const to = this.active?.to ?? {}; this.origin ??= { x: to['body.x'] ?? this.base['body.x'], z: to['body.z'] ?? this.base['body.z'] }; }
       for (const k of ['x', 'z']) { const j = `body.${k}`, a = this.active; this.base[j] += d[k]; this.last[k] += d[k]; this.v[j] += d[k]; if (a && j in a.to) { a.from[j] += d[k]; } d[k] = 0; }
     }
     if (this.origin && !this.busy && !this.frozen && this.plant > 0.95 && this.tilt(this.base) < 1) { const o = this.origin; this.origin = null; this.queue.push({ seconds: 1, hold: 0, home: true, joints: [{ joint: 'body.x', value: o.x }, { joint: 'body.z', value: o.z }], poses: [] }); }
@@ -570,6 +571,8 @@ export class Body {
     const A = this.acting, S = this.s, v = this.v; if (!A) return 0;
     const yaw = v['body.turn'] * Math.PI / 180, mood = this.exprTarget === 'neutral' ? this.mood : this.exprTarget;
     A.update(dt, { talking: S.talk.x > 0.3, listening: this.listening, tone: TONE[mood] ?? 'calm', ahead: vx * Math.sin(yaw) + vz * Math.cos(yaw), moving: Math.hypot(vx, vz), still: this.frozen, music: this.active?.beat ? { bpm: 120 * this.beatPace, beat: this.danceT * 2 } : this.music, held: this.busy || S.leftFree.x < 0.5 || S.rightFree.x < 0.5 });
+    // Once a recording that took her somewhere is over, or broken off, she stays where it left her.
+    const path = A.main.path; if (this.path && !path) { const g = new V3(this.path[0], 0, this.path[1]).applyQuaternion(rot(Y, v['body.turn'])); this.drift.x += g.x; this.drift.z += g.z; } this.path = path;
     const m = A.main.pose.turns, o = A.over.pose.turns, C = this.C, to = this.active?.to ?? {}, touch = this.active?.touch ?? {};
     for (const b in m) C[b].fromArray(m[b]);
     this.legSpine = C.Spine.clone(); this.shoulder = {}; this.shoulderNeck = {};
@@ -588,7 +591,7 @@ export class Body {
     }
     if (A.overW > 0.01) for (const [b, k] of [['Neck', 1], ['Head', 1], ['Spine1', 0.5], ['Spine2', 0.5]]) C[b].slerp(new Q4().fromArray(o[b]), A.overW * k);
     const f = Z.clone().applyQuaternion(C.Head).applyQuaternion(C.Neck); S.headYaw.to(deg(Math.atan2(f.x, f.z)), 3, 1, dt); S.headPitch.to(deg(Math.asin(clamp(f.y, -1, 1))), 3, 1, dt);
-    S.fingers.to(STILL_HANDS.includes((A.overW > 0.5 ? A.over : A.main).current.name) ? 0 : 1, 4, 1, dt);
+    S.fingers.to(STILL_HANDS.includes(plain((A.overW > 0.5 ? A.over : A.main).current.name)) ? 0 : 1, 4, 1, dt);
     return S.clips.to(1, 6, 1, dt) * plant;
   }
 
