@@ -3,7 +3,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Body } from './renderer/body.js';
 import { dress, setTheScene, keepPace } from './renderer/look.js';
 import { Film } from './renderer/film.js';
-import { alsoHere } from './renderer/room.js';
+import { loadDog, Petting, askOfDog, DOG_ACTS } from './renderer/dog.js';
+import { alsoHere, touchRoom } from './renderer/room.js';
+import { setBlock } from './renderer/floor.js';
 import { PLACE } from './renderer/cards.js';
 import { FollowCamera } from './renderer/camera.js';
 import { You, EMOTES, askedToWalk } from './renderer/you.js';
@@ -111,6 +113,7 @@ async function start3D() {
   you.stepAside(table.open); wiring.picture({ renderer, scene, film, follow, you });
   // Her recorded movement arrives after she does. Until then she moves with computed motion.
   fetch('motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
+  loadDog(scene, renderer).then(d => { dog = d; petting = new Petting(d, body); you.others.push(d); const before = you.first; you.first = e => before?.(e) || overDog(e); $('see-dog').hidden = false; }).catch(e => console.warn('Ruby could not be loaded.', e));
   $('loading').hidden = true;
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); aim(); follow.resize(w, h); };
   new ResizeObserver(size).observe(canvas); size();
@@ -118,14 +121,51 @@ async function start3D() {
   renderer.setAnimationLoop(t => { if (window.__manual || wiring.skips(t)) return; timer.update(t); const dt = timer.getDelta(); frame(dt); wiring.drew(dt); });
 }
 const STOOL = { ...PLACE.seat, z: PLACE.seat.z - 0.42, high: PLACE.seat.y, id: 'stool', by: 'at the card table' }; // where they stand before sitting down on it
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' && !talk.speaking || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; if (you.aside && table.cards?.shown > 0.98) you.sitAt(STOOL); you.update(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.music = music.now(dt); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); follow.update(dt); draw(); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' && !talk.speaking || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; if (you.aside && table.cards?.shown > 0.98) you.sitAt(STOOL); you.update(dt); if (dog) dogFrame(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.music = music.now(dt); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); follow.update(dt); draw(); }
+// Ruby, her dog. She arrives after everything else, and the page works without her.
+let dog = null, petting = null, glance = { at: 9, until: 0 }; const PAWS = [['finger_L', 0.07], ['finger_R', 0.07], ['toe_L', 0.07], ['toe_R', 0.07], ['torso', 0.17]], spotAt = new THREE.Vector3();
+function dogWorld() {
+  const hips = body.bones.Hips.getWorldPosition(new THREE.Vector3()), eyes = camera.position, dx = eyes.x - hips.x, dz = eyes.z - hips.z, far = Math.hypot(dx, dz) || 1, u = [dx / far, dz / far];
+  const mira = { x: hips.x, z: hips.z, y: body.bones.Head.getWorldPosition(spotAt).y, turn: body.v['body.turn'] * Math.PI / 180 };
+  if (you.spot) {
+    const s = you.spot, t = s.turn * Math.PI / 180, fx = Math.sin(t), fz = Math.cos(t), them = { x: s.x, z: s.z, turn: t, y: you.eyes?.y ?? 1.6 }; if (follow.within > 0.5) return { mira, you: them, caller: them };
+    // Seen from behind them, she sits ahead and to the side that Mira isn't on, not hidden by their legs.
+    const by = (mira.x - s.x) * -fz + (mira.z - s.z) * fx > 0 ? -1 : 1; return { mira, you: them, caller: { ...them, spot: [s.x + fx * 0.75 - fz * by * 0.72, s.z + fz * 0.75 + fx * by * 0.72] } };
+  }
+  // Someone without a body here is looking in through the camera, so "come here" means beside Mira, where they can see her.
+  const beside = s => [hips.x + u[0] * 0.4 + u[1] * 0.68 * s, hips.z + u[1] * 0.4 - u[0] * 0.68 * s], side = dog.x * u[1] - dog.z * u[0] >= hips.x * u[1] - hips.z * u[0] ? 1 : -1;
+  return { mira, caller: { x: eyes.x, z: eyes.z, y: eyes.y, spot: beside(side) } };
+}
+function dogFrame(dt) {
+  dog.update(dt, dogWorld()); dog.seenFrom(camera.position); petting.update(dt); touchRoom(PAWS.map(([n, r]) => { dog.bones[n].getWorldPosition(spotAt); return [spotAt.x, spotAt.y, spotAt.z, r]; }));
+  // Mira looks at her now and then, and all the while she pets her.
+  const near = Math.hypot(dog.x - body.v['body.x'], dog.z - body.v['body.z']) < 2.2; glance.at -= dt; glance.until -= dt; if (glance.at < 0) { glance.at = 14 + Math.random() * 20; if (near && !voice?.lips()) glance.until = 2.2; }
+  if (!met && screen !== 'welcome') { const p = dog.headAt().project(camera); if (Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1) { met = true; didWith('met'); } }
+  if (petting.on || glance.until > 0) body.viewer = dog.headAt();
+}
+// A click on her: they go over and make a fuss of her.
+function overDog(e) {
+  const box = canvas.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((e.clientX - box.left) / box.width * 2 - 1, 1 - (e.clientY - box.top) / box.height * 2), camera);
+  if (ray.ray.distanceToPoint(dog.headAt()) > 0.2 && ray.ray.distanceToPoint(spotAt.set(dog.x, 0.32, dog.z)) > 0.3) return false;
+  const s = you.spot, d = Math.hypot(s.x - dog.x, s.z - dog.z) || 1, fuss = () => { you.walker.face = Math.atan2(dog.x - you.spot.x, dog.z - you.spot.z) * 180 / Math.PI; tellDog('praise'); };
+  if (d < 1.1) fuss(); else you.walk(dog.x + (s.x - dog.x) / d * 0.85, dog.z + (s.z - dog.z) / d * 0.85, fuss);
+  return true;
+}
+const didWith = id => dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'ruby', id } })); let met = false;
+function tellDog(what) { if (!dog) return; didWith(what); if (what === 'pet') { if (table?.open) dog.do('praise'); else if (!petting.on) petting.start(); } else { petting.stop(); dog.do(what); } }
 const faceAt = new THREE.Vector3();
 function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, Math.max(faceAt.distanceTo(camera.position), you.body ? follow.now.zoom : 0)); photo?.drawn(); }
 photo = new Photo({ body: () => body, you: () => window.__test.you, follow: () => follow, film: () => film, renderer: () => renderer, camera: () => camera, draw, name: () => mind.person.name, reframe: aim });
 $('open-photo').onclick = () => { if (talk?.on) talk.press(); photo.open(); };
-window.__test = { photo, get music() { return music; }, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform };
+window.__test = { photo, get music() { return music; }, get dog() { return dog; }, get petting() { return petting; }, tellDog, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform };
 $('reset-view').onclick = () => { if (you?.body && !table.open) you.follow(you.watching); else follow?.view('half'); };
 $('look-at').onclick = () => { you.follow(!you.watching); showYou(); };
+$('see-dog').onclick = () => {
+  follow.peek(() => dog.headAt().lerp(spotAt.set(dog.x, 0.3, dog.z), 0.55));
+  // From where the view is now, or as near to that as it can be without anyone standing in front of her.
+  const people = [you.spot, { x: body.v['body.x'], z: body.v['body.z'] }].filter(Boolean), clear = yaw => people.every(p => { const x = p.x - dog.x, z = p.z - dog.z, along = x * Math.sin(yaw) + z * Math.cos(yaw); return along < 0 || along > 3.2 || Math.abs(x * Math.cos(yaw) - z * Math.sin(yaw)) > 0.55; });
+  const g = follow.goal, turn = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.5, -2.5, 3.1].find(a => clear(g.yaw + a)); g.yaw += turn ?? 0;
+};
 const showRoom = buildStore($('shelves'), {
   onRoom: id => { mind.savePerson({ room: id }); if (scene) paintRoom(scene, id); showRoom(id); },
   onItem: (item, art) => { $('item-art').replaceChildren(art); $('item-name').textContent = item.name; $('item-about').textContent = item.about; $('item-buy').textContent = item.on ? 'Wearing now' : `Buy for ${item.price}`; $('item').showModal(); },
@@ -135,23 +175,24 @@ $('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRA
 $('open-moves').onclick = () => { const open = $('moves').hidden; $('moves').hidden = !open; $('open-moves').setAttribute('aria-expanded', open); $('log').scrollTop = $('log').scrollHeight; aim(); };
 
 // ---- music ----
-music = new Music(new Audio(), { kept, busy: () => voice && voice.state !== 'idle' ? 'speaking' : talk?.on && ['starting', 'listening'].includes(talk.ears?.state) ? (talk.ears.words ? 'heard' : 'listening') : null });
+music = new Music(new Audio(), { kept, busy: () => talk?.on && talk.ears?.state === 'listening' && talk.ears.words ? 'heard' : voice && voice.state !== 'idle' ? 'speaking' : talk?.on ? 'listening' : null });
 musicPanel(music, $('open-music')); mind.music = () => music.describe();
 const groove = new Groove(), record = new Record(), dance = () => { if (body?.danceTo) body.danceTo(); else perform('dance'); };
 
 function perform(action, opts) {
-  if (!body) return;
+  if (!body) return; petting?.stop();
   if (opts) body.play(action, opts); else you.perform(action);
 }
 
 const wallet = new Wallet({ slotOf });
 // ---- blackjack ----
+const CARDS = [PLACE.table.x - PLACE.table.width / 2, PLACE.table.x + PLACE.table.width / 2, PLACE.table.z - PLACE.table.depth / 2, PLACE.seat.z + 0.18]; // the floor the card table and its stool cover
 table = new Table({
   wallet, sit: () => perform('sit'), move: name => { if (body && !body.busy) perform(name); }, kept, name: () => mind.person.name,
   // Her calls at the table are heard but not kept as chat. She never talks over a reply.
   speak: text => { if (!voice || voice.state !== 'idle' || sending || mind.person.speaks === false || screen !== 'chat') return; const said = talk?.sent() ?? (() => {}); voice.say(text).finally(said); },
   remark: what => sending ? null : mind.remark(what),
-  changed: on => { mind.table = on ? () => table.describe() : null; $('play').setAttribute('aria-pressed', on); if (on && upright.matches) fold(true); aim(); },
+  changed: on => { setBlock('cards', on ? CARDS : null); mind.table = on ? () => table.describe() : null; $('play').setAttribute('aria-pressed', on); if (on && upright.matches) fold(true); aim(); },
 });
 new ResizeObserver(aim).observe($('table'));
 table.onOpen = () => you?.stepAside(true); table.onClose = () => you?.stepAside(false);
@@ -248,14 +289,16 @@ async function send(spoken = false) {
   if (voice && voice.state !== 'idle') voice.stop();
   const answered = talk?.sent() ?? (() => {}); let speaking = null;
   if (wiring.hears(text, t => add('note', t))) { answered(); return; } // “open settings”, “reset everything”: opens the screen, nothing more
-  if (table.hear(text)) { answered(); return; } // “hit me”, “stand”, “let’s play blackjack”
-  const tune = musicCommand(text, music.on), quick = tune ? null : (you?.body && askedToWalk(text)) || quickMatch(text);
+  const toDog = dog && askOfDog(text); mind.dog = dog?.describe() ?? null;
+  if (!toDog && table.hear(text)) { answered(); return; } // “hit me”, “stand”, “let’s play blackjack”
+  const tune = toDog ? null : musicCommand(text, music.on), quick = toDog || tune ? null : (you?.body && askedToWalk(text)) || quickMatch(text);
+  if (toDog) tellDog(toDog); else if (dog && /\bruby\b/i.test(text)) dog.do('look');
   if (tune) { const ready = tune.do === 'dance' && (music.playing || music.play('second-floor')); // she starts once the beat is there to follow, and stops with it
     if (ready) { Promise.resolve(ready).then(() => { if (body) body.music = music.now(); dance(); }); mind.lastMove = 'the ready-made move dance'; } else music.act(tune); }
   if (quick === 'dance' && music.on) { dance(); mind.lastMove = 'the ready-made move dance'; }
   else if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
   sending = true; $('send').disabled = true; mind.aloud = !!speech; mind.calling = !!talk?.call;
-  const bubble = add('them waiting', '…'); let started = false, commanded = !!(quick || tune);
+  const bubble = add('them waiting', '…'); let started = false, commanded = !!(quick || tune || toDog);
   if (!commanded) mind.readCommand(text, body && (you.body ? body.describe().replace(/(, )?body\.(x|z|turn) -?[\d.]+/g, '').replace(/^, /, '') || 'standing normally, facing the user' : body.describe())).then(c => {
     if (!c) return;
     commanded = true; perform(c.action === 'stop' ? 'STOP' : c.action === 'rest' ? 'REST' : c.move);
@@ -270,6 +313,7 @@ async function send(spoken = false) {
     if (/^language:/.test(tag)) return; // mind.reply() keeps it
     if (/^in:/.test(tag)) { const l = code(tag.slice(3)); if (l) { bubble.lang = l; if (speech) speech.language = l; } return; }
     if (/^(be|name):/.test(tag)) { changes.push(tag); return; } // applied once the whole reply has arrived
+    if (/^ruby:/.test(tag)) { const what = tag.slice(5).trim(); if (!toDog && DOG_ACTS.includes(what)) tellDog(what); return; }
     if (speech) speech.mood = moodOf(tag) ?? speech.mood;
     if (/^face_/.test(tag) && body) { body.feel(tag.slice(5), 0.85, 30); return; } // her mood while she talks
     if (tag === 'play') { table.start(); return; }
