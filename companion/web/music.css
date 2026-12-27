@@ -1,0 +1,11 @@
+/* The music panel, which opens from the buttons over the 3D view. */
+#open-music { display: inline-flex; align-items: center; gap: 8px; }
+#open-music.playing { color: var(--gold); } #open-music.playing::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
+#views #music-panel { position: fixed; z-index: 3; width: min(340px, calc(100vw - 24px)); padding: 20px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#music-about { margin-top: 6px; color: var(--quiet); font-size: 14px; } #music-status { margin-top: 8px; color: var(--gold); font-size: 14px; }
+#views #music-panel button { min-height: 44px; color: var(--silk); background: var(--raised); } #views #music-panel .primary { background: var(--red); min-width: 88px; }
+#music-panel .row { flex-wrap: nowrap; } #music-panel label { flex: 1; margin: 0; font-size: 13px; color: var(--quiet); }
+#music-volume { display: block; min-height: 24px; padding: 0; border: 0; background: none; accent-color: var(--gold); }
+#music-panel ul { list-style: none; margin: 14px 0 0; padding: 0; }
+#views #music-panel li button { display: block; width: 100%; padding: 8px 12px; border-radius: 12px; background: none; text-align: start; } #views #music-panel li button:hover { background: var(--raised); }
+#music-panel li small { display: block; color: var(--quiet); font-size: 13px; font-weight: 400; } #views #music-panel li [aria-pressed=true] { color: var(--gold); }
