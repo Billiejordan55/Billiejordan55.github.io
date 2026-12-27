@@ -429,6 +429,7 @@ export class Body {
     const turn = v['head.turn'] + S.lookYaw.x + w(6, 0.5) * 1.6 + clamp(rate * 0.11, -28, 28) - (counterTwist + arms * 12) * 0.8 - S.beatTwist.x * 0.6;
     const nod = v['head.nod'] - S.lookPitch.x + breath * 0.55 + w(7, 0.43) * 1.1 + S.beatNod.x - upright - talk * 0.6, tilt = v['head.tilt'] - shift * 1.6 - counterLean * 0.6 + w(8, 0.33) * 1.5 + S.beatTilt.x;
     const neck = chain(rot(Y, turn * 0.42), rot(X, nod * 0.4), rot(Z, -tilt * 0.5), W ? part(C.Neck, W) : ONE); this.set('Neck', neck); this.set('Head', chain(rot(Y, turn * 0.58), rot(X, nod * 0.6), rot(Z, -tilt * 0.5), W ? part(C.Head, W) : ONE));
+    if (this.natural && this.speaking > 0.01 && Math.abs(v['head.tilt']) < 4 && over < 30) this.steady(this.speaking); // recorded talkers tip their heads further than suits a close-up
 
     const lift = breath * 0.8, armW = { left: 0, right: 0 }; for (const side of SIDES) armW[side] = S.clips.x * S[`${side}Free`].x * (1 - smooth(20, 60, over));
     // A raised arm lifts its shoulder too, which also keeps the sleeve from tearing.
@@ -608,6 +609,14 @@ export class Body {
     const f = Z.clone().applyQuaternion(C.Head).applyQuaternion(C.Neck); S.headYaw.to(deg(Math.atan2(f.x, f.z)), 3, 1, dt); S.headPitch.to(deg(Math.asin(clamp(f.y, -1, 1))), 3, 1, dt);
     S.fingers.to(STILL_HANDS.includes(plain((A.overW > 0.5 ? A.over : A.main).current.name)) ? 0 : 1, 4, 1, dt);
     return S.clips.to(1, 6, 1, dt) * plant;
+  }
+
+  // Keeps her head from tipping far to one side: past 5 degrees each further one counts for less, up to 11.
+  steady(much) {
+    this.bones.Hips.updateMatrixWorld(true); const head = this.delta('Head'), f = Z.clone().applyQuaternion(head), side = Y.clone().cross(f); if (side.length() < 0.3) return;
+    const lean = Math.asin(clamp(Y.clone().applyQuaternion(head).dot(side.normalize()), -1, 1)) * 180 / Math.PI, far = Math.abs(lean); if (far <= 5) return;
+    const turn = new Q4().setFromAxisAngle(f, Math.sign(lean) * (far - 5 - 6 * Math.tanh((far - 5) / 6)) * much * Math.PI / 180);
+    this.set('Head', chain(inv(this.delta('Neck')), turn, head));
   }
 
   // The sofa is lower than the chair in the recording: lowers her and bends her legs to match.

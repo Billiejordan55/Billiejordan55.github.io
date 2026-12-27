@@ -11,7 +11,7 @@
 # textures.json: {"skin": {"map": "Head_Basecolor.png", "normal": "Head_Normal.png", "rough": "Head_SRMF.png", "size": 2048}, ...}, with the names in MATERIAL below.
 # Optional there: "tint" (red, green, blue, applied to light) and "rich" (1 leaves the colour as strong) for skin; "full" below 1 for thicker lashes; "iris" for eyes.
 # Epic's SRMF picture holds roughness in green and metal in blue, which is where the page's file format wants them.
-# --brows paints eyebrows drawn as curves (12 points a hair) onto the skin picture: Epic's export has none. --strips takes finished hair instead of curves (an .npz of position, normal, uv, color and index, in metres in the head file's space) and --scalp darkens the skin under it. --under-clothes leaves out the shoulders, trunk and legs, for use with --keep clothes.
+# --brows paints eyebrows drawn as curves (12 points a hair) onto the skin picture: Epic's export has none. --strips takes finished hair instead of curves (an .npz of position, normal, uv, color and index, in metres in the head file's space) and --scalp darkens the skin under it. --clothes takes the --keep parts, already refitted to this body, from another .glb. --under-clothes leaves out the shoulders, trunk and legs, for use with --keep clothes.
 # --shapes swaps in another head made on the same points: an .npz in the head file's units, axes and finest point order, with names (the shapes), and for each of head, teeth, eyelashes,
 # eyeLeft and eyeRight that differs, X_rest (points, 3) and X_move (shapes, points, 3), plus eyeLeft_centre and eyeRight_centre. Joints, weights and picture layout stay the head file's, so its neck must still meet the body.
 # Hair and clothes aren't in Epic's export. --curves adds hair drawn as curves (hair.py). --keep takes parts by material name from the present character and moves them to her new proportions;
@@ -219,6 +219,11 @@ def shaded(path, skin, image):  # hair colour under the hair, so that the skin d
     many = cKDTree(roots).query_ball_point(cloud, .004, return_length=True); full = np.median(many[many > 0]); at = np.clip((where * [n, -n] + [0, n]).astype(int), 0, n - 1); ink = np.zeros((n, n)); np.maximum.at(ink, (at[:, 1], at[:, 0]), np.clip(many / full, 0, 1))
     ink = Image.fromarray((ink * 235).astype('u1')).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1.5)).resize(image.size, Image.BICUBIC); image.paste(Image.new('RGB', image.size, (38, 26, 20)), (0, 0), ink); return image
 
+def seen(path, name, count):  # the faces of her body that show beside clothes fitted to it, from a file with the same points
+    b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; g = json.loads(b[20:20 + n]); p = next(m['primitives'][0] for m in g['meshes'] if m['name'] == name); at = lambda i: g['accessors'][i]
+    if at(p['attributes']['POSITION'])['count'] != count: raise SystemExit(f'{path}: {name} has other points, so it was fitted at another --lod')
+    x = at(p['indices']); return np.frombuffer(b, {5123: '<u2', 5125: '<u4'}[x['componentType']], x['count'], 28 + n + g['bufferViews'][x['bufferView']].get('byteOffset', 0) + x.get('byteOffset', 0)).reshape(-1, 3).astype(int)
+
 def under(shade, UV, lp, lt, tri, image):  # hair colour on the scalp, from one number per point of the finest head: 0 bare, 1 under hair
     from PIL import Image, ImageFilter; n = 1024; ink = np.zeros((n, n), 'f4'); xy = UV[lt[tri]] * [n, -n] + [0, n]; v = shade[lp[tri]]
     for t, k in zip(xy[v.max(1) > 0], v[v.max(1) > 0]):
@@ -239,7 +244,7 @@ def picture(out, spec, key):
     g.setdefault('textures', []).append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g['images']) - 1}}}); g['extensionsUsed'] = g['extensionsRequired'] = ['EXT_texture_webp']; return {'index': len(g['textures']) - 1}
 
 def main():
-    a = argparse.ArgumentParser(); [a.add_argument(x) for x in ('head', 'body', 'present', 'out')]; a.add_argument('--lod', type=int, default=1); a.add_argument('--body-lod', type=int, default=1); a.add_argument('--textures'); a.add_argument('--keep', nargs='*', default=[]); a.add_argument('--curves'); a.add_argument('--curves-share', type=float, default=1); a.add_argument('--curves-to', type=json.loads); a.add_argument('--brows'); a.add_argument('--shapes'); a.add_argument('--strips'); a.add_argument('--scalp'); a.add_argument('--under-clothes', action='store_true'); a = a.parse_args()
+    a = argparse.ArgumentParser(); [a.add_argument(x) for x in ('head', 'body', 'present', 'out')]; a.add_argument('--lod', type=int, default=1); a.add_argument('--body-lod', type=int, default=1); a.add_argument('--textures'); a.add_argument('--keep', nargs='*', default=[]); a.add_argument('--curves'); a.add_argument('--curves-share', type=float, default=1); a.add_argument('--curves-to', type=json.loads); a.add_argument('--brows'); a.add_argument('--shapes'); a.add_argument('--strips'); a.add_argument('--clothes'); a.add_argument('--scalp'); a.add_argument('--under-clothes', action='store_true'); a = a.parse_args()
     names, parent, want = skeleton(a.present); rigs = {'head': Rig(a.head), 'body': Rig(a.body)}; have = np.full((len(names), 3), np.nan)
     for rig in (rigs['body'], rigs['head']):  # the head file places the head, neck and eyes
         for i, n in enumerate(rig.names):
@@ -272,7 +277,8 @@ def main():
                 if src is not None: target = carried(target, src, UV, lp, lt, len(P))
             # fold the joints, keep the four strongest
             W = np.zeros((len(P), len(names))); np.add.at(W, (np.repeat(np.arange(len(P)), J.shape[1]), fold[J].ravel()), w.ravel()); top = np.argsort(-W, 1)[:, :4]; tw = np.take_along_axis(W, top, 1); tw /= tw.sum(1, keepdims=True)
-            if a.under_clothes and kind in ('skin', 'hands'):
+            if a.clothes and kind in ('skin', 'hands'): tri = seen(a.clothes, name, len(lp))
+            elif a.under_clothes and kind in ('skin', 'hands'):
                 show = [i for i, n in enumerate(names) if any(k in n for k in (('Hand', 'ForeArm') if kind == 'hands' else ('Head', 'Neck', 'Eye')))]; tri = tri[(W[:, show].sum(1) > .5)[lp[tri]].all(1)]
             if kind == 'eyes': tight = .0775 / spec.get(kind, {}).get('iris', .155); UV = .5 + (UV - .5) * tight  # Epic's iris fills twice as much of its picture as the page's eye expects, see `picture`; "iris" is its radius, as a share of the picture
             X = P * rig.scale; move = lambda v, rel: np.einsum('vk,vkij,vkj->vi', tw, turn[top], v[:, None] - have[top]) + np.einsum('vk,vki->vi', tw, at[top]) if rel else np.einsum('vk,vkij,vj->vi', tw, turn[top], v)
@@ -298,7 +304,7 @@ def main():
                 g['materials'].append(mat)
             prim['material'] = kinds.index(kind); g['meshes'].append({'name': name, 'primitives': [prim], **({'extras': {'targetNames': list(target), 'natural': True}} if target else {})})
             g['nodes'].append({'name': name, 'mesh': len(g['meshes']) - 1, 'skin': 0}); g['nodes'][0]['children'].append(len(g['nodes']) - 1); report.append(f'{name}: {len(lp)} points, {len(tri)} triangles, {len(target)} shapes')
-    if a.keep: keep(out, a.present, a.keep, names, at - want, report)
+    if a.keep: keep(out, a.clothes or a.present, a.keep, names, np.zeros_like(at) if a.clothes else at - want, report)
     if a.curves or a.strips: curls(out, a, names, at - have, report)
     out.save(a.out); print('\n'.join(report)); print(f'{os.path.getsize(a.out) / 1e6:.1f} MB')
 
