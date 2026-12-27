@@ -42,13 +42,13 @@ def add_mira():
     mira = ACTORS.spawn_actor_from_object(blueprint, unreal.Vector(0, 0, 0))
     for sync in mira.get_components_by_class(unreal.LODSyncComponent):
         sync.set_editor_property("forced_lod", 0)
-    if CFG["idle_animation"]:
-        animation = unreal.load_asset(CFG["idle_animation"])
-        if not animation:
-            raise RuntimeError(f"Could not find {CFG['idle_animation']}")
-        body = next(c for c in mira.get_components_by_class(unreal.SkeletalMeshComponent) if c.get_name() == "Body")
+    meshes = {c.get_name(): c for c in mira.get_components_by_class(unreal.SkeletalMeshComponent)}
+    for part, path in CFG["idle_animations"].items():
+        animation = unreal.load_asset(path)
+        if not animation or part not in meshes:
+            raise RuntimeError(f"Could not play {path} on {part}. Her parts are {', '.join(meshes)}.")
         play = unreal.SingleAnimationPlayData(anim_to_play=animation, saved_looping=True, saved_playing=True, saved_play_rate=1.0)
-        set_props(body, animation_mode=unreal.AnimationMode.ANIMATION_SINGLE_NODE, animation_data=play)
+        set_props(meshes[part], animation_mode=unreal.AnimationMode.ANIMATION_SINGLE_NODE, animation_data=play)
     return mira
 
 

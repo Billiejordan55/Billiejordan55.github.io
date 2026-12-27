@@ -6,7 +6,10 @@
   "face_variation": 0.0,
   "build_quality": "MEDIUM",
   "blueprint": "",
-  "idle_animation": "",
+  "idle_animations": {
+    "Body": "/MetaHumanCharacter/Optional/Animation/TemplateAnimations/Technical_Loops/Idle/mhc_mh001_fmn_b_idle",
+    "Face": "/MetaHumanCharacter/Optional/Animation/TemplateAnimations/Technical_Loops/Idle/mhc_mh001_fmn_f_idle"
+  },
   "eye_height_cm": 0,
   "exposure": 0.0
 }
