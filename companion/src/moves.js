@@ -77,6 +77,10 @@ export const EXPRESSIONS = {
   disgusted: { ...both('noseSneer', 0.8), ...both('browDown', 0.45), ...both('mouthFrown', 0.4) },
   sleepy: { ...both('eyeBlink', 0.55), browInnerUp: 0.2 },
   wink: { eyeBlinkLeft: 1, mouthSmileLeft: 0.6, mouthSmileRight: 0.35, cheekSquintLeft: 0.5 },
+  curious: { browOuterUpLeft: 0.45, browOuterUpRight: 0.3, browInnerUp: 0.2, ...both('eyeWide', 0.15), ...both('mouthSmile', 0.2) },
+  unsure: { browInnerUp: 0.55, browOuterUpLeft: 0.3, ...both('mouthFrown', 0.35), ...both('mouthPress', 0.35), mouthLeft: 0.2 },
+  annoyed: { ...both('browDown', 0.5), ...both('eyeSquint', 0.3), ...both('mouthPress', 0.45), mouthRight: 0.2 },
+  yawn: { jawOpen: 0.85, browInnerUp: 0.5, ...both('eyeBlink', 0.85), ...both('eyeSquint', 0.4), mouthFunnel: 0.25 },
   kiss: { mouthPucker: 0.9, ...both('eyeBlink', 0.25) },
 };
 export const GAZE = { viewer: [0, 0], up: [0, 25], down: [0, -25], left: [32, 0], right: [-32, 0], closed: [0, 0] };

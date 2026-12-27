@@ -1,0 +1,63 @@
+// Chooses which recording of a real person plays: at rest, while she listens, while she talks, and for each gesture or emote.
+import { smooth } from './motion.js';
+import { SCENES, REST_POOL, FIDGETS, LISTEN, TALK, SEATED, SEATED_FIDGETS } from './scenes.js';
+
+const WALK = 'walk_neutral_01';
+const pick = (list, not) => { const l = list.filter(x => x !== not); return (l.length ? l : list)[Math.floor(Math.random() * (l.length || list.length))]; };
+
+export class Acting {
+  constructor(clips) {
+    this.main = clips; this.over = clips.again(); this.overW = 0; // `over` moves her upper body while she sits
+    this.mode = null; this.posture = 'stand'; this.scene = null; this.free = 0; this.last = null; this.since = 0; this.nodAt = 3;
+    this.main.start('idle_neutral_01'); this.over.start('idle_breathe_02', { loop: true });
+  }
+  has(name) { return !!SCENES[name]; }
+
+  // Starts a gesture or emote and says how long it lasts.
+  perform(name, pace = 1) {
+    const s = SCENES[name], clip = pick(s.clips, this.last), seated = this.posture === 'sit' && !s.whole; this.last = clip;
+    const player = seated ? this.over : this.main, seconds = this.main.seconds(clip) / pace;
+    player.start(clip, { fade: s.fade ?? 0.35, pace }); this.mode = 'scene';
+    this.scene = { ...s, name, clip, seated, t: 0, seconds: seconds - (s.end ? 0 : 0.3) }; if (s.end) this.scene.seconds = seconds - 0.02;
+    return this.scene.seconds;
+  }
+  finish() { if (this.scene?.end) this.posture = this.scene.end; this.scene = null; this.mode = null; }
+  // Breaks off a gesture. Sitting down and getting up are always carried through, so she never hangs half way.
+  drop() { if (this.scene) this.finish(); }
+
+  // What her face does during a gesture: the look that belongs to this moment of it, or null.
+  get face() { const s = this.scene; if (!s?.face) return null; let now = null; for (const [at, look] of s.face) if (s.t >= at * s.seconds) now = look; return now; }
+
+  update(dt, { talking, listening, tone, ahead, moving, still }) {
+    const M = this.main, S = this.scene; this.since += dt;
+    if (S) { S.t += dt; if (S.t >= S.seconds) this.finish(); }
+    if (!this.scene) {
+      const walking = this.posture === 'stand' && Math.abs(ahead) > (this.mode === 'walk' ? 0.12 : 0.3) && Math.abs(ahead) > moving * 0.75;
+      const mode = walking ? 'walk' : this.posture === 'stand' && talking ? `talk-${tone}` : this.posture !== 'stand' ? this.posture : listening ? 'listen' : 'rest';
+      const cur = M.current, left = cur.loop ? 1e9 : (M.seconds(cur.name) - cur.t) / (cur.pace || 1), changed = mode !== this.mode;
+      // A change of tone waits for a moment, so she doesn't cut from one gesture into another.
+      const wait = changed && mode.startsWith('talk') && this.mode?.startsWith('talk') && this.since < 4;
+      if ((changed && !wait) || left < 0.5) {
+        const was = this.mode; this.mode = mode; this.since = 0;
+        if (mode === 'walk') M.start(WALK, { fade: 0.3, loop: true, from: 0.1 });
+        else if (mode === 'crouch') M.start('crouch_idle', { fade: 0.3, loop: true });
+        else if (mode === 'sit') M.start(Math.random() < 0.15 && !changed ? pick(SEATED_FIDGETS, this.last) : pick(SEATED, cur.name), { fade: changed ? 0.3 : 0.6 });
+        else if (mode.startsWith('talk')) { const n = pick(TALK[tone] ?? TALK.calm, cur.name), room = M.seconds(n) - 7; M.start(n, { fade: 0.5, from: changed ? Math.random() * Math.max(0, room) : 0 }); }
+        else if (mode === 'listen') M.start(pick(LISTEN, cur.name), { fade: 0.7 });
+        else { // at rest: mostly quiet standing, and now and then a small habit
+          const n = !changed && Math.random() < 0.3 && !FIDGETS.includes(cur.name) ? pick(FIDGETS, this.last) : pick(REST_POOL, cur.name); if (FIDGETS.includes(n)) this.last = n;
+          M.start(n, { fade: was?.startsWith('talk') ? 0.9 : 0.6 });
+        }
+      }
+      if (this.mode === 'walk') M.current.pace = ahead / (M.list[WALK][3] / M.seconds(WALK));
+      // Sitting, her arms and head do the talking.
+      if (this.posture === 'sit' && talking) { const o = this.over.current; if (!this.overTalk || this.over.seconds(o.name) - o.t < 0.5) { const n = pick(TALK[tone] ?? TALK.calm, o.name); this.over.start(n, { fade: 0.5, from: this.overTalk ? 0 : Math.random() * 6 }); } this.overTalk = true; }
+      else this.overTalk = false;
+    }
+    const s = this.scene, near = (a, b, r) => a + (b - a) * Math.min(1, dt * r);
+    this.overW = near(this.overW, (s?.seated || (this.posture === 'sit' && this.overTalk)) ? 1 : 0, 6);
+    this.free = near(this.free, (s && !s.seated && s.feet !== 'still') || this.mode === 'walk' || this.posture !== 'stand' ? 1 : 0, 9);
+    const hold = still ? 0.06 : 1; M.update(dt * hold); if (this.overW > 0.01) this.over.update(dt * hold);
+    this.loose = smooth(0, 1, this.overW);
+  }
+}
