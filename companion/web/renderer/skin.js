@@ -124,7 +124,7 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
   vec3 base = material.diffuseContribution, bright = sqrt( base ); bright = mix( bright, vec3( dot( bright, vec3( 0.3, 0.6, 0.1 ) ) ), 0.45 );
   vec3 light = mix( directLight.color, vec3( dot( directLight.color, vec3( 0.3, 0.6, 0.1 ) ) ), 0.4 );
   reflectedLight.directDiffuse += light * base * RECIPROCAL_PI * mix( soft, sqrt( max( 0.0, 1.0 - dl * dl ) ) * soft, 0.6 ) * 1.3;
-  reflectedLight.directSpecular += light * soft * ( vec3( 0.040, 0.036, 0.032 ) * gleam * hairSpark + bright * 0.10 * tinted ) + light * bright * base * through * 0.9;
+  reflectedLight.directSpecular += light * soft * ( vec3( 0.060, 0.050, 0.041 ) * gleam * hairSpark + bright * 0.10 * tinted ) + light * bright * base * through * 0.9;
 }
 void RE_Direct_Physical(`).replace('#define RE_Direct RE_Direct_Physical', '#define RE_Direct RE_Direct_Hair').replace('#define RE_Direct\t\t\t\tRE_Direct_Physical', '#define RE_Direct RE_Direct_Hair').replace(/#define\s+RE_Direct\s+RE_Direct_Physical/, '#define RE_Direct RE_Direct_Hair');
 

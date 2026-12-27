@@ -57,7 +57,7 @@ save(mix(iris, scl, 1 / (1 + np.exp(-(ang - IR) / 1.0))), 'eye.png')
 
 # Hair: eight locks side by side, root at the top, dense to wispy.
 W, H = 256, 2048; img = np.zeros((H, W * 8, 4), np.float32)
-base = np.array([.120, .082, .062]); warm = np.array([.27, .180, .118])
+base = np.array([.155, .100, .070]); warm = np.array([.42, .270, .170])
 for c in range(8):
     dense = [330, 270, 210, 140, 90, 56, 30, 12][c]; layer = Image.new('RGBA', (W * 2, H), (0, 0, 0, 0)); cols = np.zeros((H, W, 3), np.float32); A = np.zeros((H, W), np.float32)
     lay = Image.new('L', (W * 2, H)); 

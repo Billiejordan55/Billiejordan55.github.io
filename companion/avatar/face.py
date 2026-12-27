@@ -56,27 +56,27 @@ c *= (1 + .055 * np.clip(pits, -1.6, 0) + .018 * weave * (1 - lips) + .035 * cre
 c = c * (1 + (np.array([.96, .90, .82]) - 1) * lips[..., None])
 
 # Brows: soften the painted ones, then lay about four hundred hairs along each.
-line = np.array([(648, 258), (604, 246), (548, 237), (478, 227), (405, 224), (335, 240), (262, 272)], float); thick = np.array([14, 22, 24, 22, 17, 9, 3])
+line = np.array([(646, 238), (600, 229), (548, 221), (478, 210), (405, 207), (335, 222), (264, 254)], float); thick = np.array([7, 18, 24, 22, 16, 9, 2])
 band = Image.new('L', (N, N)); D = ImageDraw.Draw(band); ss = 2; hair = Image.new('L', (N * ss, N * ss)); H = ImageDraw.Draw(hair)
 tone = Image.new('L', (N * ss, N * ss), 128); TD = ImageDraw.Draw(tone)
 at = lambda t: np.array([np.interp(t * 6, range(7), line[:, 0]), np.interp(t * 6, range(7), line[:, 1])])
 for mirror in (False, True):
     fx = (lambda x: 1478 - x) if mirror else (lambda x: x)
     for t in np.linspace(0, 1, 120):
-        p = at(t); r = np.interp(t * 6, range(7), thick) + 8; D.ellipse([(fx(p[0]) - r) * K, (p[1] - r) * K, (fx(p[0]) + r) * K, (p[1] + r) * K], fill=255)
+        p = at(t); r = np.interp(t * 6, range(7), thick) + 8; D.ellipse([(fx(p[0]) - r) * K, (p[1] - r) * K, (fx(p[0]) + r) * K, (p[1] + r + 22) * K], fill=255)
     for i in range(1800):
         t = rng.uniform(0, 1) ** .92; v = rng.uniform(-1, 1); r = np.interp(t * 6, range(7), thick); p = at(t) + (rng.normal(0, 1.5), v * r)
         # Hairs stand up by the nose, then comb outward; low ones rise and high ones fall, meeting along the middle.
         a = np.interp(t, [0, .10, .25, .6, 1], [84, 62, 34, 14, -16]) + v * np.interp(t, [0, .2, .5, 1], [4, 16, 24, 10]) + rng.normal(0, 7); a = np.radians(a)
         l = np.interp(t, [0, .3, .8, 1], [30, 38, 34, 22]) * rng.uniform(.65, 1.1); bend = rng.normal(-.18, .12); pts = []
         for q in np.linspace(0, 1, 9): b = a + bend * q; pts.append(((fx(p[0] - np.cos(b) * l * q)) * K * ss, (p[1] - np.sin(b) * l * q) * K * ss))
-        edge = .25 + .75 * min(1, t / .22, (1 - abs(v)) * 3 + .4); f = int(rng.uniform(195, 255) * edge); w = rng.uniform(2.4, 4.2); sh = int(rng.uniform(40, 220))
+        edge = .12 + .88 * min(1, t / .26, (1 - abs(v)) * 2 + .2); f = int(rng.uniform(195, 255) * edge); w = rng.uniform(2.4, 4.2); sh = int(rng.uniform(40, 220))
         for j in range(8): H.line(pts[j:j + 2], fill=max(20, int(f * (1 - .5 * (j / 8) ** 2))), width=max(1, round(w * (1 - j / 10)))); TD.line(pts[j:j + 2], fill=sh, width=4)
 band = np.asarray(band.filter(ImageFilter.GaussianBlur(11)), np.float32) / 255
 strands = np.asarray(hair.resize((N, N), Image.LANCZOS), np.float32) / 255; tone = np.asarray(tone.resize((N, N), Image.BILINEAR), np.float32) / 255
 clean = g(c, 26); clean = clean * (1 + .25 * (1 - smooth(.3, .55, clean.mean(2)))[..., None]) + (c - g(c, 3)) * .4
-c = c * (1 - .80 * band[..., None]) + clean * .80 * band[..., None]; c = c * (1 - .32 * g(band, 5)[..., None] * np.array([.8, 1, 1.1]))
-tint = np.array([.085, .052, .036]) + (np.array([.17, .105, .07]) - np.array([.085, .052, .036])) * tone[..., None]
+c = c * (1 - .80 * band[..., None]) + clean * .80 * band[..., None]; c = c * (1 - .20 * g(strands, 8)[..., None] * np.array([.8, 1, 1.1]))
+tint = np.array([.070, .040, .026]) + (np.array([.16, .092, .058]) - np.array([.070, .040, .026])) * tone[..., None]
 c = c * (1 - (.96 * strands)[..., None]) + tint * (.96 * strands)[..., None]; height += strands * .5
 
 # Eyes: a soft dark line along the upper lashes that widens toward the outer corner, and a hint of shade in the crease.

@@ -9,10 +9,10 @@ from scipy.spatial import cKDTree
 
 # How far each MakeHuman shape is applied. '@' stands for left and right.
 DESIGN = {'caucasian-female-young': 1, 'universal-female-young-averagemuscle-averageweight': 1, 'female-young-averagemuscle-averageweight-idealproportions': .6,
-    'head-oval': 1.0, 'head-invertedtriangular': .22, 'head-fat-decr': .42, '@-cheek-bones-incr': .25, '@-cheek-volume-incr': 0, 'chin-width-decr': .70, 'chin-jaw-drop-decr': .05, 'chin-triangle': .35, 'chin-prominent-incr': .15,
-    'nose-scale-horiz-decr': .25, 'nose-scale-vert-decr': .55, 'nose-point-up': .60, 'nose-septumangle-decr': .35, 'nose-hump-decr': .5, 'nose-point-width-incr': .1, 'nose-nostrils-width-decr': .6, 'nose-width3-decr': .3, 'nose-volume-decr': .3, 'nose-scale-depth-decr': .2,
-    'mouth-lowerlip-volume-incr': .75, 'mouth-upperlip-volume-incr': .75, 'mouth-scale-horiz-incr': .60, 'mouth-lowerlip-height-incr': .15, 'mouth-upperlip-height-incr': .30, 'mouth-angles-up': .60, 'mouth-cupidsbow-incr': .3,
-    '@-eye-scale-incr': .95, '@-eye-height2-incr': .30, '@-eye-corner2-up': .55, 'eyebrows-trans-up': .4, 'eyebrows-angle-up': .0}
+    'head-oval': 1.0, 'head-invertedtriangular': .22, 'head-fat-decr': .42, '@-cheek-bones-incr': .25, '@-cheek-volume-incr': .45, '@-cheek-trans-up': .6, 'chin-width-decr': 1.0, 'chin-jaw-drop-decr': .05, 'chin-triangle': .35, 'chin-prominent-incr': .15,
+    'nose-scale-horiz-decr': .50, 'nose-scale-vert-decr': .55, 'nose-point-up': .35, 'nose-septumangle-decr': .35, 'nose-hump-decr': .5, 'nose-point-width-decr': .5, 'nose-flaring-decr': .4, 'nose-nostrils-width-decr': .6, 'nose-width3-decr': .3, 'nose-volume-decr': .55, 'nose-scale-depth-decr': .2,
+    'mouth-lowerlip-volume-incr': .75, 'mouth-upperlip-volume-incr': .75, 'mouth-scale-horiz-incr': .60, 'mouth-lowerlip-height-incr': .15, 'mouth-upperlip-height-incr': .10, 'mouth-angles-up': .90, 'mouth-cupidsbow-incr': .3,
+    '@-eye-scale-incr': .95, '@-eye-height2-incr': .30, '@-eye-corner2-up': .95, 'eyebrows-trans-up': .4, 'eyebrows-trans-backward': .5, 'mouth-dimples-in': .35, '@-cheek-inner-incr': .35}
 
 # The same places on the front of both faces (x, z): first on the Rocketbox head, then on MakeHuman's plain young woman scaled to the same eyes.
 PAIRS = [((.0152, 1.6095), (.0150, 1.6103)), ((.0330, 1.6168), (.0320, 1.6170)), ((.0240, 1.6152), (.0235, 1.6153)), ((.0412, 1.6150), (.0388, 1.6166)), ((.0474, 1.6100), (.0440, 1.6110)),
@@ -40,7 +40,7 @@ def makehuman(data, weights):
                 if p and p[0].isdigit(): V[int(p[0])] += np.array([float(x) for x in p[1:4]]) * k
     return np.c_[V[:, 0], -V[:, 2], V[:, 1]], F, G
 
-def small_jaw(P, narrow=.12, short=.003):  # tapers the face from the cheekbones down and lifts the chin; the mouth keeps its width
+def small_jaw(P, narrow=.18, short=.005):  # tapers the face from the cheekbones down and lifts the chin; the mouth keeps its width
     x, y, z = P.T; back = (1 - smooth(.060, .105, y)); low = 1 - smooth(1.530, 1.545, z); w = (1 - smooth(1.532, 1.600, z)) * smooth(1.478, 1.506, z) * back * np.maximum(low, smooth(.016, .040, np.abs(x)))
     return np.c_[x * (1 - narrow * w), y, z + short * (1 - smooth(1.524, 1.548, z)) * smooth(1.482, 1.510, z) * back]
 
