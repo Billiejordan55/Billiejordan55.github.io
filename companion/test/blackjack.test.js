@@ -41,3 +41,11 @@ test('over many hands of simple play the house keeps a small edge', () => {
   for (let i = 0; i < 40000; i++) { let out = g.deal(10); while (g.phase === 'play') out = g.act(total(g.hand.cards).sum < 17 ? 'hit' : 'stand'); staked += end(out).staked; back += end(out).back; }
   const edge = 1 - back / staked; assert.ok(edge > 0.02 && edge < 0.09, `${edge}`); // copying the dealer costs about 5.5%
 });
+test('moves at the table are understood when typed or spoken, and ordinary talk is left to her', async () => {
+  const { heard } = await import('../web/table.js');
+  for (const [t, w] of [['Hit me!', 'hit'], ['okay, one more card please', 'hit'], ['I’ll stand', 'stand'], ['stay', 'stay'], ['double down', 'double'], ['Split them.', 'split'], ['deal me in', 'deal'], ['another hand', 'deal'], ['let’s stop playing', 'leave'], ['cash out', 'leave']]) assert.equal(heard(t, true), w === 'stay' ? 'stand' : w, t);
+  assert.deepEqual(heard('bet 50', true), { bet: 50 }); assert.deepEqual(heard("I'm all in", true), { bet: Infinity });
+  for (const t of ['stand up', 'what would you do?', 'I hit my head today', 'should I hit or stand?', 'deal with it', 'hold my hand']) assert.equal(heard(t, true), null, t);
+  for (const t of ['Let’s play blackjack', 'can we play cards?', 'do you want to play a game of blackjack with me', 'Play blackjack']) assert.equal(heard(t, false), 'open', t);
+  for (const t of ['hit me', 'stand', 'I lost at blackjack once', 'who plays cards these days']) assert.equal(heard(t, false), null, t);
+});

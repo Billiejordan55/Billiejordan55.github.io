@@ -12,6 +12,7 @@ import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
 import { Table } from './table.js';
 import { Wallet } from './wallet.js';
+import { slotOf } from './goods.js';
 
 const CHARACTER_BYTES = 19291172;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
@@ -115,7 +116,7 @@ function perform(action, opts) {
   if (action === 'STOP') body.stop(); else if (action === 'REST') body.relax(); else body.play(action, opts);
 }
 
-const wallet = new Wallet(); wallet.open(null);
+const wallet = new Wallet({ slotOf });
 // ---- blackjack ----
 table = new Table({
   wallet, move: name => { if (body && !body.busy) perform(name); }, kept, name: () => mind.person.name,
@@ -347,6 +348,7 @@ async function start(saved) {
   $('send').disabled = true; const ready = await mind.start(); $('send').disabled = false;
   showPerson(); syncSettings(); showMemories();
   if (saved?.settings) { $('set-name').value = saved.settings.name; $('set-personality').value = saved.settings.personality; restoreVoice = saved.settings.voice; showEdits(); }
+  wallet.open(mind.db && mind.wallet, (doc, live) => mind.first(doc, live)).then(() => table.fit()); wallet.watch(() => table.draw());
   startVoice(); const earlier = drawLog();
   if (!ready.canChat) add('note', 'Chat needs a signed-in Claude account. Simple commands such as “wave” or “sit down” still work.');
   else if (!ready.canSave) add('note', 'Saved chats can’t be reached, so she won’t remember this visit.');

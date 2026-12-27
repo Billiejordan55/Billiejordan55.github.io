@@ -76,6 +76,7 @@ export class Mind {
     const id = user && db ? await within(8000, user.id()) : null;
     if (id) {
       const mine = db.collection(`data/users/${id}`), lists = `data/users/${id}/lists`;
+      this.wallet = mine.doc('wallet'); // play money, see wallet.js
       const list = n => db.collection(`${lists}/${n}`);
       this.db = { person: mine.doc('person'), memory: list('memory'), chat: list('chat'), past: list('past'), ahead: list('ahead') };
       const rows = name => s => { this[name] = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.at - b.at); this.onChange(); };
