@@ -12,6 +12,8 @@ const GIFTS = {
   book: 'M12 6.8C10 5.2 7 4.9 4 5.3v13c3-.4 6-.1 8 1.5 2-1.6 5-1.9 8-1.5v-13c-3-.4-6-.1-8 1.5ZM12 6.8v13M15 9.5h2.5M15 12.5h2.5',
   flowers: 'M12 12v8.5M12 17c-1.6-2-3.4-2.4-5-2.2.4 1.8 2.2 2.9 5 2.2M12 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6ZM12 6.2c-1.5-2.6 1.5-2.6 0 0M13.6 7.1c2.2-2 3.7.6 0 0M13.6 8.9c3 0 1.5 2.6 0 0M12 9.8c1.5 2.6-1.5 2.6 0 0M10.4 8.9c-2.2 2-3.7-.6 0 0M10.4 7.1c-3 0-1.5-2.6 0 0',
 };
+// Tells anything that wants to know, such as achievements, what was just done.
+const did = (what, id) => dispatchEvent(new CustomEvent('companion:did', { detail: { what, id } }));
 const money = n => `${n.toLocaleString()} ${n === 1 ? COIN.one : COIN.many}`;
 
 // The store page. Touching something shows it on her or in the room straight away, and nothing is spent until it is bought.
@@ -20,7 +22,7 @@ export class Store {
     this.$ = $; this.wallet = wallet; this.app = app; this.kind = 'home'; this.picked = null; this.before = null;
     $('kinds').append(...[...Object.entries(KINDS).map(([id, k]) => [id, k.name]), ['yours', 'Yours']].map(([id, name]) => el('button', { type: 'button', value: id, textContent: name, onclick: () => { this.pick(null); this.kind = id; this.draw(); } })));
     $('daily').onclick = $('check-in-take').onclick = () => this.checkIn(); $('check-in-later').onclick = () => { this.later = true; this.drawCheckIn(); }; $('top-up').textContent = `Add ${COIN.topUp} free`; $('top-up').onclick = () => wallet.topUp();
-    this.draw();
+    $('offer-close').onclick = () => this.pick(null); this.draw();
   }
   get room() { const r = this.app.room(); return GOODS[r]?.kind === 'room' && this.owns(GOODS[r]) ? r : 'dawn'; }
   // Whether the camera is on a thing in the room and not on her, so that thing is what's sharp.
@@ -41,7 +43,7 @@ export class Store {
     this.draw();
   }
   checkIn() {
-    const worth = this.wallet.dailyWorth; if (!this.wallet.daily()) return;
+    const worth = this.wallet.dailyWorth; if (!this.wallet.daily()) return; did('daily');
     this.thanks = `${worth} coins added. You have ${money(this.wallet.coins)}.`; this.drawCheckIn(); clearTimeout(this.fade); this.fade = setTimeout(() => { this.thanks = null; this.drawCheckIn(); }, 6000);
   }
   // A quiet line above the chat, once a day, until it is taken or waved away.
@@ -75,8 +77,8 @@ export class Store {
     $('offer-name').textContent = g.name; $('offer-about').textContent = g.about; const short = g.price - wallet.coins, buttons = [];
     const act = (text, fn, primary) => buttons.push(el('button', { type: 'button', textContent: text, className: primary ? 'primary' : '', disabled: !wallet.ready, onclick: fn }));
     const say = t => { this.said = t; this.drawOffer(); };
-    if (g.kind === 'gift') { if (short <= 0) act(`Give it to her for ${money(g.price)}`, () => { const no = this.app.give(g); if (no) say(no); }, true); }
-    else if (!this.owns(g)) { if (short <= 0) act(`Buy for ${money(g.price)}`, () => { if (!wallet.buy(g.id, g.price)) return; if (g.kind === 'room') this.app.setRoom(g.id); else if (g.kind !== 'scene') wallet.use(g.id); this.said = g.kind === 'scene' ? 'It’s yours. You’ll find it under Moves in chat.' : 'It’s yours, and in use now.'; this.draw(); }, true); }
+    if (g.kind === 'gift') { if (short <= 0) act(`Give it to her for ${money(g.price)}`, () => { const no = this.app.give(g); if (no) say(no); else did('gift', g.id); }, true); }
+    else if (!this.owns(g)) { if (short <= 0) act(`Buy for ${money(g.price)}`, () => { if (!wallet.buy(g.id, g.price)) return; if (g.kind === 'room') this.app.setRoom(g.id); else if (g.kind !== 'scene') wallet.use(g.id); did('bought', g.id); this.said = g.kind === 'scene' ? 'It’s yours. You’ll find it under Moves in chat.' : 'It’s yours, and in use now.'; this.draw(); }, true); }
     else {
       if (g.kind === 'scene') act('Play it', () => this.app.act(g), true);
       else if (g.kind === 'room') { if (!this.uses(g)) act('Use', () => { this.app.setRoom(g.id); this.draw(); }, true); }
@@ -85,6 +87,6 @@ export class Store {
     }
     if ((g.kind === 'gift' || !this.owns(g)) && short > 0 && wallet.ready) { this.said = ''; $('offer-status').textContent = `You need ${money(short)} more.`; act(`Add ${COIN.topUp} free`, () => wallet.topUp(), true); }
     else $('offer-status').textContent = this.said ?? '';
-    act('Close', () => this.pick(null)); $('offer-do').replaceChildren(...buttons);
+    $('offer-do').replaceChildren(...buttons);
   }
 }

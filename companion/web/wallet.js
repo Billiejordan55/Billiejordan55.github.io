@@ -44,6 +44,8 @@ export class Wallet {
     if (this.owns(id) || !this.ready || !(price === 0 || this.spend(price, id))) return false;
     this.state.owned[id] = price; this.save(); return true;
   }
+  // Hands something over for free, such as a reward. Returning it gives back nothing.
+  grant(id) { if (!this.ready || this.owns(id)) return false; this.state.owned[id] = 0; this.save(); return true; }
   // Gives back everything that was paid.
   refund(id) {
     if (!this.owns(id)) return false;

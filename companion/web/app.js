@@ -14,12 +14,13 @@ import { Stage } from './renderer/props.js';
 import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
 import { Photo } from './photo.js';
+import { Table } from './table.js';
 
 const CHARACTER_BYTES = 19291172;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind(), wallet = new Wallet({ slotOf });
 mind.surroundings = () => surroundings(wallet);
-let body = null, stage = null, sending = false, voice = null, talk = null;
+let body = null, stage = null, sending = false, voice = null, talk = null, table = null;
 
 // ---- screens ----
 // Screen names double as address hashes, so no element may have one as its id, or the browser scrolls the page to it.
@@ -39,6 +40,7 @@ function go(to) {
   aim();
 }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+$('play').onclick = () => { if (table.open && screen === 'chat') { table.leave(); return; } go('chat'); table.start(); };
 document.querySelectorAll('[data-enter]').forEach(b => b.onclick = () => { go(location.hash.slice(1)); if (!upright.matches) $('input').focus({ preventScroll: true }); });
 $('leave').onclick = () => { kept.set('entered', ''); go('welcome'); };
 addEventListener('hashchange', () => { if (screen !== 'welcome' && location.hash.slice(1) !== screen) go(location.hash.slice(1)); });
@@ -54,8 +56,8 @@ function aim() {
   if (screen === 'welcome') { const b = $('welcome').firstElementChild.getBoundingClientRect(); if (upright.matches) bottom = b.top + 20; else left = Math.min(b.right, w * 0.6); }
   else {
     const b = box(SCREENS[screen]);
-    if (upright.matches) { top = screen === 'chat' ? box('views').bottom : 0; bottom = screen === 'chat' ? (folded ? box('form').top - 40 : b.top + 40) : b.top; }
-    else { left = box('nav').right; if (screen !== 'chat' || !folded) right = b.left; }
+    if (upright.matches) { top = screen === 'chat' ? box('views').bottom : 0; bottom = screen === 'chat' ? (folded ? box('form').top - 40 : b.top + 40) : b.top; if (screen === 'chat' && table?.open) bottom = box('table').top; }
+    else { left = box('nav').right; if (screen !== 'chat' || !folded) right = b.left; if (screen === 'chat' && table?.open) bottom = box('table').top; }
   }
   if (follow) follow.inset = { left, top, right: w - right, bottom: h - bottom };
   document.body.style.setProperty('--mid-x', `${(left + right) / 2}px`); document.body.style.setProperty('--mid-y', `${(top + bottom) / 2}px`);
@@ -92,7 +94,7 @@ async function start3D() {
   loader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'image-textures' }; });
   const { scene: model } = await loader.parseAsync(toGLB(JSON.parse(await download('character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; }))), '');
   dress(model, renderer); scene.add(model); body = new Body(model); body.mood = 'warm'; follow.body = body;
-  stage = new Stage(scene, camera); stage.body = body; stage.rename(mind.person.name); store.dress();
+  stage = new Stage(scene, camera); stage.body = body; stage.rename(mind.person.name); store.dress(); table.attach(body, scene, renderer, follow);
   // Her recorded movement arrives after she does. Until then she moves with computed motion.
   fetch('motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
   $('loading').hidden = true;
@@ -101,12 +103,12 @@ async function start3D() {
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; body.viewer = camera.position; photo?.ready(); if (scenePlaying && !body.busy) nextInScene(); body.update(dt); follow.update(dt); stage.tick(dt); draw(); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; body.viewer = camera.position; photo?.ready(); if (scenePlaying && !body.busy) nextInScene(); table.before(dt); body.update(dt); table.after(dt); follow.update(dt); stage.tick(dt); draw(); }
 const faceAt = new THREE.Vector3();
 function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, store.looking ? follow.now.zoom : faceAt.distanceTo(camera.position)); photo?.drawn(); }
 photo = new Photo({ body: () => body, you: () => window.__test.you, follow: () => follow, film: () => film, renderer: () => renderer, camera: () => camera, draw, name: () => mind.person.name, reframe: aim });
 $('open-photo').onclick = () => { if (talk?.on) talk.press(); photo.open(); };
-window.__test = { photo, frame, draw, film: () => film, go, fold, get body() { return body; }, get voice() { return voice; }, get talk() { return talk; }, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform, wallet, store: () => store, stage: () => stage };
+window.__test = { photo, frame, draw, film: () => film, go, fold, get body() { return body; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform, wallet, store: () => store, stage: () => stage };
 $('reset-view').onclick = () => follow?.view('half');
 const MOVES = { wave: 'Wave', wave_big: 'Big wave', cheer: 'Cheer', laugh: 'Laugh', laugh_hard: 'Laugh hard', giggle: 'Giggle', face_smile: 'Smile', face_wink: 'Wink', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', hug: 'Hug', think: 'Think', tuck_hair: 'Tuck hair', look_around: 'Look around', stretch: 'Stretch', yawn: 'Yawn', roll_neck: 'Roll neck', act_annoyed: 'Annoyed', dance: 'Dance', dance_silly: 'Silly dance', dance_wild: 'Wild dance', spin: 'Spin', handstand: 'Handstand', cartwheel: 'Cartwheel', backflip: 'Backflip', splits: 'Splits', push_ups: 'Push-ups', bow: 'Bow', sit: 'Sit', crouch: 'Crouch', lie_down: 'Lie down', REST: 'Stand normally' };
 $('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRARY[m]).map(([m, name]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => perform(m) })));
@@ -124,6 +126,16 @@ function perform(action, opts) {
   if (!body) return; scenePlaying = null;
   if (action === 'STOP') body.stop(); else if (action === 'REST') body.relax(); else body.play(action, opts);
 }
+
+// ---- blackjack ----
+table = new Table({
+  wallet, move: name => { if (body && !body.busy) perform(name); }, kept, name: () => mind.person.name,
+  // Her calls at the table are heard but not kept as chat. She never talks over a reply.
+  speak: text => { if (!voice || voice.state !== 'idle' || sending || mind.person.speaks === false || screen !== 'chat') return; const said = talk?.sent() ?? (() => {}); voice.say(text).finally(said); },
+  remark: what => sending ? null : mind.remark(what),
+  changed: on => { mind.table = on ? () => table.describe() : null; $('play').setAttribute('aria-pressed', on); if (on && upright.matches) fold(true); aim(); },
+});
+new ResizeObserver(aim).observe($('table'));
 
 // ---- chat ----
 const log = $('log');
@@ -190,6 +202,7 @@ async function send(spoken = false, gift = null) {
   const speech = voice && mind.person.speaks !== false ? new Reply(voice) : null;
   if (voice && voice.state !== 'idle') voice.stop();
   const answered = talk?.sent() ?? (() => {}); let speaking = null;
+  if (!gift && table.hear(text)) { answered(); return; } // “hit me”, “stand”, “let’s play blackjack”
   const show = gift ? null : sceneNamed(text, id => wallet.owns(id)), quick = gift?.move ?? show?.id ?? quickMatch(text);
   if (show) { playScene(show); mind.lastMove = `a short performance called ${show.name}`; } else if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
   sending = true; $('send').disabled = true; mind.aloud = !!speech;
@@ -206,6 +219,7 @@ async function send(spoken = false, gift = null) {
   }, tag => {
     if (/^(remember|forget|done):/.test(tag)) return; // memory, which mind.reply() deals with
     if (/^(be|name):/.test(tag)) { changes.push(tag); return; } // applied once the whole reply has arrived
+    if (tag === 'play') { table.start(); return; }
     if (LIBRARY[tag] && body && !commanded && !body.busy) perform(tag); // never cuts across something the user asked for
   });
   try {
@@ -338,7 +352,7 @@ const store = new Store($, wallet, {
   room: () => mind.person.room, setRoom: id => mind.savePerson({ room: id }), scene: () => scene, stage: () => stage, follow: () => follow, name: () => mind.person.name, can: move => !!LIBRARY[move], act: playScene,
   give: g => { if (sending) return 'She’s still answering. Try again in a moment.'; if (!wallet.give(g.id, g.price)) return 'You don’t have enough coins for that yet.'; go('chat'); send(false, g); },
 });
-wallet.watch(() => { store.draw(); showScenes(); });
+wallet.watch(() => { store.draw(); showScenes(); table.draw(); });
 
 // ---- start ----
 async function start(saved) {
@@ -351,7 +365,7 @@ async function start(saved) {
   $('send').disabled = true; const ready = await mind.start(); $('send').disabled = false;
   showPerson(); syncSettings(); showMemories();
   if (saved?.settings) { $('set-name').value = saved.settings.name; $('set-personality').value = saved.settings.personality; restoreVoice = saved.settings.voice; showEdits(); }
-  wallet.open(mind.wallet, (ref, live) => mind.first(ref, live));
+  wallet.open(mind.wallet, (ref, live) => mind.first(ref, live)).then(() => table.fit());
   startVoice(); const earlier = drawLog();
   if (!ready.canChat) add('note', 'Chat needs a signed-in Claude account. Simple commands such as “wave” or “sit down” still work.');
   else if (!ready.canSave) add('note', 'Saved chats can’t be reached, so she won’t remember this visit.');

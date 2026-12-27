@@ -14,7 +14,7 @@ export const KINDS = {
 };
 
 export const GOODS = {
-  lanterns: { kind: 'home', name: 'Paper lanterns', price: 350, about: 'Five red lanterns that sway a little under the ceiling.', tell: 'red paper lanterns hanging by the window', look: at([-0.3, 2, -2.6], -0.25, -0.03, 5) },
+  lanterns: { kind: 'home', name: 'Paper lanterns', price: 350, about: 'Five red lanterns that sway a little under the ceiling.', tell: 'red paper lanterns hanging by the window', look: at([-0.2, 1.95, -2.6], -0.2, -0.02, 6.4) },
   string_lights: { kind: 'home', name: 'String lights', price: 150, about: 'Warm bulbs strung across the big window.', tell: 'warm string lights across the window', look: at([-1.4, 2.25, -3.1], 0.12, -0.03, 3.4) },
   name_sign: { kind: 'home', name: 'Her name in neon', price: 450, about: 'A pink neon sign of her name. If you rename her, it changes too.', tell: 'your name in pink neon at the window', look: at([-1.15, 2.05, -3], 0.05, 0, 2.6) },
   fish_tank: { kind: 'home', name: 'Fish tank', price: 600, about: 'Seven small fish by the window. They don’t need feeding.', tell: 'a lit tank of seven small fish by the window', look: at([2.42, 0.82, -2.7], -0.12, 0.06, 2.3) },
@@ -64,7 +64,7 @@ export const GOODS = {
 };
 for (const [id, g] of Object.entries(GOODS)) g.id = id;
 export const slotOf = id => GOODS[id]?.slot ?? null;
-export const inKind = kind => Object.values(GOODS).filter(g => g.kind === kind);
+export const inKind = kind => Object.values(GOODS).filter(g => g.kind === kind && !g.reward); // rewards are given, not sold
 
 // A scene she can be asked for by name, such as "do the midnight dance". Null for anything else.
 export function sceneNamed(text, owns) {
@@ -75,7 +75,7 @@ export function sceneNamed(text, owns) {
 // What she is told about all this, so that she can talk about what is really there.
 export function surroundings(wallet, now = Date.now()) {
   const using = wallet.using.map(id => GOODS[id]).filter(g => g?.tell), of = kind => using.filter(g => g.kind === kind).map(g => g.tell), out = [];
-  if (of('home').length) out.push(`In your apartment there is ${of('home').join('; ')}.`);
+  if (of('home').length) out.push(`In your apartment: ${of('home').join('; ')}.`);
   const on = [...of('worn'), ...of('jacket')]; if (on.length) out.push(`You are wearing ${on.join(', ')}.`);
   if (of('effect').length) out.push(`Right now ${of('effect').join(' and ')}.`);
   const day = t => { const n = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };

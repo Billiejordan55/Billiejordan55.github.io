@@ -17,6 +17,7 @@ test('nothing can be bought twice, or without enough coins', async () => {
 });
 test('returning gives back what was paid and puts the thing away', async () => {
   const { w } = await open(); w.buy('lamp', 250); w.use('lamp'); assert.ok(w.uses('lamp'));
+  assert.ok(w.grant('gift')); assert.ok(!w.grant('gift')); assert.ok(w.refund('gift')); assert.equal(w.coins, COIN.start - 250);
   assert.equal(w.refund('lamp'), true); assert.equal(w.refund('lamp'), false); assert.equal(w.coins, COIN.start); assert.ok(!w.uses('lamp'));
 });
 test('things in the same place swap, others stay', async () => {
