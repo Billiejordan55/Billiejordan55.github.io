@@ -60,7 +60,7 @@ def fit_head(V, F, eyes, points):
     go = warp(a, b, .02); V = go(V); goal = np.concatenate([lists[k] for k in ('scalp', 'forehead', 'around_ears_skin', 'neck_skin')])
     goal = np.r_[goal, [L[k] for k in L if k.startswith('brow_') and k != 'brow_line_middle']]
     for step in range(6):
-        t = BVHTree.FromPolygons([Vector(v) for v in V], F); near = np.array([t.find_nearest(Vector(g))[0] for g in goal]); gap = np.linalg.norm(goal - near, axis=1); ok = gap < .03; V = warp(np.r_[near[ok], b], np.r_[goal[ok], b], .003)(V)
+        t = BVHTree.FromPolygons([Vector(v) for v in V], F); near = np.array([t.find_nearest(Vector(g))[0] for g in goal]); gap = np.linalg.norm(goal - near, axis=1); ok = gap < .03; V = warp(np.r_[near[ok], b], np.r_[goal[ok], b], .008)(V)
     t = BVHTree.FromPolygons([Vector(v) for v in V], F); gap = np.array([t.find_nearest(Vector(g))[3] for g in goal]) * 1000; print('the fitted head misses the measured points by %.2f mm on average, %.2f mm at most' % (gap.mean(), gap.max()))
     m = dict(top=L['top_of_skull'][2], brow=L['brow_line_middle'][2], front=L['forehead_front'][1], back=L['skull_back'][1], half_width=(L['widest_above_ear_left'][0] - L['widest_above_ear_right'][0]) / 2, centre_x=0.0)
     c = np.array([0, m['front'] + (.055 - MIRA['front']) * (m['back'] - m['front']) / (MIRA['back'] - MIRA['front']), m['brow'] + (1.615 - MIRA['brow']) * (m['top'] - m['brow']) / (MIRA['top'] - MIRA['brow'])])
@@ -129,9 +129,9 @@ def write(path, H, G, W, uv):
         np.array([len(H), H.shape[1]], np.int32).tofile(f); G[order].astype(np.int32).tofile(f); uv[order].astype(np.float32).tofile(f); to_unreal(H[order]).astype(np.float32).tofile(f); W[order].astype(np.float32).tofile(f)
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('model'); ap.add_argument('out'); ap.add_argument('--head'); ap.add_argument('--marks'); ap.add_argument('--points'); ap.add_argument('--brows'); ap.add_argument('--count', type=int, default=45000); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument('model'); ap.add_argument('out'); ap.add_argument('--head'); ap.add_argument('--marks'); ap.add_argument('--points'); ap.add_argument('--brows'); ap.add_argument('--look', default='TIED'); ap.add_argument('--count', type=int, default=45000); a = ap.parse_args()
     bpy.ops.wm.read_factory_settings(use_empty=True); marks = None; over = []
-    if a.head:
+    if a.head and not a.points:
         head = mesh('head', *read_obj(a.head)); marks = {k: v * (-.01 if k in ('front', 'back') else .01) for k, v in json.load(open(a.marks)).items()} if a.marks else None
     else:
         bpy.ops.import_scene.gltf(filepath=a.model); found = {}
@@ -144,12 +144,14 @@ if __name__ == '__main__':
             return V, F
         if a.points:
             V, F = join(found['skin']); E = np.array(join(found['eyes'])[0]); eyes = [(lambda e: e[np.argmin(e[:, 1])])(E[E[:, 0] * s > 0]) for s in (1, -1)]
-            V, marks, L, lists = fit_head(np.array(V), F, eyes, a.points); head = mesh('head_fit', V, F)
+            if a.head: V, F = read_obj(a.head); V = np.array(V); L, lists = read_points(a.points)  # the head itself is known, so nothing needs fitting
+            else: V, _, L, lists = fit_head(np.array(V), F, eyes, a.points)
+            head = mesh('head_fit', V, F)
         else: head = flat('head_rest', found['skin']); over = [flat('jacket_rest', found['brocade'])]
     bvh = BVHTree.FromObject(head, bpy.context.evaluated_depsgraph_get()); m = {**MIRA, **(marks or {})}
     if a.points:
-        from style import style
-        T = np.array([(f[0], f[i], f[i + 1]) for f in F for i in range(1, len(f) - 1)]); H, G, thin = style(V, T, bvh, L, lists, a.count, POINTS); rng = np.random.default_rng(3); s = np.linspace(0, 1, POINTS)
+        import style as styles; style = styles.style
+        T = np.array([(f[0], f[i], f[i + 1]) for f in F for i in range(1, len(f) - 1)]); H, G, thin = style(V, T, bvh, L, lists, a.count, POINTS, look=getattr(styles, a.look)); rng = np.random.default_rng(3); s = np.linspace(0, 1, POINTS)
         if a.brows:
             from style import brows
             b, g, t = brows(L, lists, bvh); write(a.brows, b, g, .0060 * t[:, None] * (1 - .80 * smooth(.45, 1, np.linspace(0, 1, b.shape[1]))), np.c_[np.clip(.5 + b[:, 0, 0] * 6, 0, 1), np.clip((b[:, 0, 2] - L['brow_line_middle'][2]) * 30 + .5, 0, 1)]); print('brow hairs', len(b))
