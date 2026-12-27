@@ -3,7 +3,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Body } from './renderer/body.js';
 import { dress, setTheScene, keepPace } from './renderer/look.js';
 import { Film } from './renderer/film.js';
+import { alsoHere } from './renderer/room.js';
 import { FollowCamera } from './renderer/camera.js';
+import { You, EMOTES, askedToWalk } from './renderer/you.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
 import { feeling } from './feeling.js';
 import { Mind, explain, opening, dayPart } from './mind.js';
@@ -20,7 +22,7 @@ import { Photo } from './photo.js';
 const CHARACTER_BYTES = 19291172;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind();
-let body = null, sending = false, voice = null, talk = null, table = null;
+let body = null, you = null, sending = false, voice = null, talk = null, table = null;
 
 // ---- screens ----
 // Screen names double as address hashes, so no element may have one as its id, or the browser scrolls the page to it.
@@ -40,7 +42,7 @@ function go(to) {
 }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 $('play').onclick = () => { if (table.open && screen === 'chat') { table.leave(); return; } go('chat'); table.start(); };
-document.querySelectorAll('[data-enter]').forEach(b => b.onclick = () => { go(location.hash.slice(1)); if (!upright.matches) $('input').focus({ preventScroll: true }); });
+document.querySelectorAll('[data-enter]').forEach(b => b.onclick = () => { go(location.hash.slice(1)); if (!upright.matches && !you?.body) $('input').focus({ preventScroll: true }); });
 $('leave').onclick = () => { kept.set('entered', ''); go('welcome'); };
 addEventListener('hashchange', () => { if (screen !== 'welcome' && location.hash.slice(1) !== screen) go(location.hash.slice(1)); });
 function fold(on) { document.body.classList.toggle('folded', on); $('fold').textContent = on ? 'Show chat' : 'Hide chat'; $('fold').setAttribute('aria-pressed', on); $('log').scrollTop = $('log').scrollHeight; kept.set('folded', on ? '1' : ''); aim(); }
@@ -94,6 +96,10 @@ async function start3D() {
   const { scene: model } = await loader.parseAsync(toGLB(JSON.parse(await download('character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; }))), '');
   dress(model, renderer); paintRoom(scene, mind.person.room);
   scene.add(model); body = new Body(model); body.mood = 'warm'; follow.body = body; table.attach(body, scene, renderer, follow);
+  you = new You({ scene, renderer, camera, canvas, follow, her: body, playing: what => screen !== 'welcome' && (what === 'seen' || !sheet() && !table.open), onWalk: () => $('hint').classList.add('done'),
+    load: async kind => { const r = await fetch(`you/${kind}.json`); if (!r.ok) throw new Error(`you/${kind}.json: ${r.status}`); return (await loader.parseAsync(toGLB(await r.json()), '')).scene; },
+    recordings: async kind => { const r = await fetch(`you/${kind}-motions.json`); if (!r.ok) throw new Error(`you/${kind}-motions.json: ${r.status}`); return r.json(); } });
+  you.stepAside(table.open);
   // Her recorded movement arrives after she does. Until then she moves with computed motion.
   fetch('motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
   $('loading').hidden = true;
@@ -102,13 +108,14 @@ async function start3D() {
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; body.viewer = camera.position; photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.update(dt); table.after(dt); follow.update(dt); draw(); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; you.update(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.update(dt); table.after(dt); follow.update(dt); draw(); }
 const faceAt = new THREE.Vector3();
-function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, faceAt.distanceTo(camera.position)); photo?.drawn(); }
+function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, Math.max(faceAt.distanceTo(camera.position), you.body ? follow.now.zoom : 0)); photo?.drawn(); }
 photo = new Photo({ body: () => body, you: () => window.__test.you, follow: () => follow, film: () => film, renderer: () => renderer, camera: () => camera, draw, name: () => mind.person.name, reframe: aim });
 $('open-photo').onclick = () => { if (talk?.on) talk.press(); photo.open(); };
-window.__test = { photo, frame, draw, film: () => film, go, fold, get body() { return body; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform };
-$('reset-view').onclick = () => follow?.view('half');
+window.__test = { photo, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform };
+$('reset-view').onclick = () => { if (you?.body && !table.open) you.follow(you.watching); else follow?.view('half'); };
+$('look-at').onclick = () => { you.follow(!you.watching); showYou(); };
 const showRoom = buildStore($('shelves'), {
   onRoom: id => { mind.savePerson({ room: id }); if (scene) paintRoom(scene, id); showRoom(id); },
   onItem: (item, art) => { $('item-art').replaceChildren(art); $('item-name').textContent = item.name; $('item-about').textContent = item.about; $('item-buy').textContent = item.on ? 'Wearing now' : `Buy for ${item.price}`; $('item').showModal(); },
@@ -119,19 +126,45 @@ $('open-moves').onclick = () => { const open = $('moves').hidden; $('moves').hid
 
 function perform(action, opts) {
   if (!body) return;
-  if (action === 'STOP') body.stop(); else if (action === 'REST') body.relax(); else body.play(action, opts);
+  if (opts) body.play(action, opts); else you.perform(action);
 }
 
 const wallet = new Wallet({ slotOf });
 // ---- blackjack ----
 table = new Table({
-  wallet, move: name => { if (body && !body.busy) perform(name); }, kept, name: () => mind.person.name,
+  wallet, sit: () => perform('sit'), move: name => { if (body && !body.busy) perform(name); }, kept, name: () => mind.person.name,
   // Her calls at the table are heard but not kept as chat. She never talks over a reply.
   speak: text => { if (!voice || voice.state !== 'idle' || sending || mind.person.speaks === false || screen !== 'chat') return; const said = talk?.sent() ?? (() => {}); voice.say(text).finally(said); },
   remark: what => sending ? null : mind.remark(what),
   changed: on => { mind.table = on ? () => table.describe() : null; $('play').setAttribute('aria-pressed', on); if (on && upright.matches) fold(true); aim(); },
 });
 new ResizeObserver(aim).observe($('table'));
+table.onOpen = () => you?.stepAside(true); table.onClose = () => you?.stepAside(false);
+
+// ---- the user's own character ----
+const sheet = () => screen !== 'chat';
+const BODIES = ['man', 'woman', 'none'];
+function showYou() {
+  const kind = mind.person.you ?? 'man', has = !!you?.body; document.body.classList.toggle('embodied', has);
+  document.querySelectorAll('[data-you]').forEach(b => b.setAttribute('aria-pressed', b.dataset.you === kind));
+  $('look-at').hidden = !has; $('look-at').replaceChildren(you?.watching ? 'See yourself' : 'See ', ...(you?.watching ? [] : [Object.assign(document.createElement('span'), { className: 'her', textContent: mind.person.name })])); $('your-moves').hidden = !has;
+}
+// Resolves once the character is standing in the room. A failed download leaves things as they were.
+async function embody(kind, save) {
+  if (save) mind.savePerson({ you: kind }); showYou(); await scene3D; if (!you) return;
+  $('you-status').textContent = kind === 'none' ? '' : 'Loading your character…';
+  try { if (await you.choose(kind === 'none' ? null : kind)) { alsoHere(you.body?.bones ?? null); $('you-status').textContent = ''; if (you.body && document.activeElement === $('input') && !$('input').value) canvas.focus({ preventScroll: true }); } } catch (e) { console.warn(e); $('you-status').textContent = 'Your character couldn’t be loaded. Try again.'; }
+  showYou();
+}
+document.querySelectorAll('[data-you]').forEach(b => b.onclick = () => { embody(b.dataset.you, true); });
+$('emotes').append(...Object.entries(EMOTES).map(([m, name]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => you.emote(m) })), Object.assign(document.createElement('button'), { type: 'button', textContent: 'Sit or stand', onclick: () => you.sit() }));
+// Enter goes to the message box. Sending, or Escape, comes back from it, so talking and walking need no mouse.
+let toWalking = false; $('input').addEventListener('blur', () => { toWalking = false; });
+addEventListener('keydown', e => {
+  if (!you?.body || screen !== 'chat' || e.defaultPrevented) return;
+  if (e.key === 'Enter' && (document.activeElement === canvas || document.activeElement === document.body)) { e.preventDefault(); toWalking = true; $('input').focus({ preventScroll: true }); }
+  else if (e.key === 'Escape' && document.activeElement === $('input')) canvas.focus({ preventScroll: true });
+});
 
 // ---- chat ----
 const log = $('log');
@@ -193,17 +226,21 @@ function change(to) {
 
 async function send(spoken = false) {
   const text = $('input').value.trim();
+  if (!text && toWalking) canvas.focus({ preventScroll: true });
   if (!text || sending) return;
-  $('input').value = ''; grow(); add('me', text); note(''); sense(text);
+  if (toWalking) canvas.focus({ preventScroll: true });
+  const emote = you?.body && text.match(/^\/(\w+)$/)?.[1].toLowerCase(); // "/wave", as in a game: a move of their own, not a message
+  if (emote) { if (emote === 'sit' || emote === 'stand') you.sit(); else if (!you.emote(emote)) { note(`Try /${Object.keys(EMOTES).join(', /')} or /sit.`); return; } $('input').value = ''; grow(); note(''); return; }
+  $('input').value = ''; grow(); add('me', text); note(''); you?.say(text); sense(text);
   const speech = voice && mind.person.speaks !== false ? new Reply(voice) : null;
   if (voice && voice.state !== 'idle') voice.stop();
   const answered = talk?.sent() ?? (() => {}); let speaking = null;
   if (table.hear(text)) { answered(); return; } // “hit me”, “stand”, “let’s play blackjack”
-  const quick = quickMatch(text);
+  const quick = (you?.body && askedToWalk(text)) || quickMatch(text);
   if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
   sending = true; $('send').disabled = true; mind.aloud = !!speech;
   const bubble = add('them waiting', '…'); let started = false, commanded = !!quick;
-  if (!quick) mind.readCommand(text, body?.describe()).then(c => {
+  if (!quick) mind.readCommand(text, body && (you.body ? body.describe().replace(/(, )?body\.(x|z|turn) -?[\d.]+/g, '').replace(/^, /, '') || 'standing normally, facing the user' : body.describe())).then(c => {
     if (!c) return;
     commanded = true; perform(c.action === 'stop' ? 'STOP' : c.action === 'rest' ? 'REST' : c.move);
   });
@@ -229,7 +266,7 @@ async function send(spoken = false) {
     bubble.remove(); talk?.off(); add('note', explain(e)); if (!$('input').value) { $('input').value = text; grow(); }
   }
   sending = false; $('send').disabled = false; Promise.resolve(speaking).then(answered);
-  $(spoken && !talk?.on ? 'mic' : 'input').focus({ preventScroll: true });
+  if (document.activeElement === $('send') || document.activeElement === document.body) (you?.body ? canvas : $(spoken && !talk?.on ? 'mic' : 'input')).focus({ preventScroll: true });
 }
 function grow() { const i = $('input'); i.style.height = 'auto'; i.style.height = `${i.scrollHeight + 2}px`; }
 // Her face follows what they write or say while they are still at it.
@@ -352,13 +389,14 @@ $('clear').onclick = async () => {
 };
 
 // ---- start ----
+let scene3D = null;
 async function start(saved) {
   if (saved?.draft) { $('input').value = saved.draft; grow(); }
   mind.onChange = () => { showPerson(); syncSettings(); showMemories(); };
   hot?.snapshot?.(() => ({ draft: $('input').value, memory: $('new-memory').value, screen, settings: $('save-bar').hidden ? null : { name: $('set-name').value, personality: $('set-personality').value, voice: $('set-voice').value } }));
   if (saved?.memory) $('new-memory').value = saved.memory;
   fold(!!kept.get('folded')); go(saved?.screen ?? (kept.get('entered') ? location.hash.slice(1) : 'welcome'));
-  const scene3D = start3D().catch(e => { console.error(e); $('loading').textContent = 'The 3D view could not start in this browser. Text chat still works.'; });
+  scene3D = start3D().catch(e => { console.error(e); $('loading').textContent = 'The 3D view could not start in this browser. Text chat still works.'; });
   $('send').disabled = true; const ready = await mind.start(); $('send').disabled = false;
   showPerson(); syncSettings(); showMemories();
   if (saved?.settings) { $('set-name').value = saved.settings.name; $('set-personality').value = saved.settings.personality; restoreVoice = saved.settings.voice; showEdits(); }
@@ -368,6 +406,8 @@ async function start(saved) {
   else if (!ready.canSave) add('note', 'Saved chats can’t be reached, so she won’t remember this visit.');
   greet();
   inside.then(comeBack);
+  embody(BODIES.includes(mind.person.you) ? mind.person.you : 'man');
+  mind.scene = () => you?.describe() ?? '';
   await Promise.all([scene3D, inside]); if (body && !earlier.length) perform('wave');
 }
 if (hot?.ready) hot.ready(start); else start(hot?.data);

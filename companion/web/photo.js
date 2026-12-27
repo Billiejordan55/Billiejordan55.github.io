@@ -110,7 +110,7 @@ export class Photo {
     this.root.querySelectorAll('input[type=range]').forEach(i => { i.value = i.dataset.start; });
     this.before = { goal: { ...follow.goal }, slide: follow.slide.clone(), held: follow.held, hidden: get.you?.()?.hidden ?? false, back: document.activeElement };
     if (get.you?.()?.body) { follow.body = body; follow.chase = null; } // her camera, not the one behind the user's character
-    for (const b of this.tabs.children) { if (b.dataset.id === 'You') b.hidden = !get.you?.()?.body; if (b.dataset.id === 'Look') b.hidden = !get.film().on; }
+    for (const b of this.tabs.children) { if (b.dataset.id === 'You') b.hidden = !get.you?.()?.spot; if (b.dataset.id === 'Look') b.hidden = !get.film().on; }
     document.body.classList.add('shooting'); this.root.hidden = false; this.tab('Pose'); this.look(); this.shutter.focus({ preventScroll: true });
   }
   close() {

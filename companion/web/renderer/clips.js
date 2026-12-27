@@ -47,9 +47,12 @@ export class Clips {
     return hips;
   }
 
+  // When the beats of a dance fall. A recording that came without them gets an even count.
+  beatsOf(name) { return this.beats[plain(name)] ??= Array.from({ length: Math.max(3, Math.floor(this.seconds(name) / 0.8)) }, (_, i) => i * 0.8); }
+
   // Which beat of a dance falls at this moment of its recording, as a decimal, and how long that beat lasts.
   beatAt(name, t) {
-    const B = this.beats[plain(name)]; let i = 0; while (i < B.length - 2 && B[i + 1] <= t) i++;
+    const B = this.beatsOf(name); let i = 0; while (i < B.length - 2 && B[i + 1] <= t) i++;
     const gap = B[i + 1] - B[i]; return [i + (t - B[i]) / gap, gap];
   }
 
