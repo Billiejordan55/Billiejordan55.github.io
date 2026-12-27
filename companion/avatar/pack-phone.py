@@ -26,7 +26,7 @@ def thin(g, data):
             if p.get('material') != mat or mat is None or p.get('targets'): continue
             get = lambda a: np.frombuffer(data[a['bufferView']], DT[a['componentType']])[:a['count'] * COLS[a['type']]].reshape(a['count'], -1)
             ia = g['accessors'][p['indices']]; tri = get(ia).reshape(-1, 3).astype(np.int64); n = g['accessors'][p['attributes']['POSITION']]['count']
-            if len(tri) < 50000: continue  # already a light version
+            if len(tri) < 60000: continue  # already a light version
             root = np.arange(n)
             while True: # every corner takes the lowest number it is joined to
                 low = root[tri].min(1); new = root.copy(); np.minimum.at(new, tri.reshape(-1), np.repeat(low, 3)); new = new[new]
