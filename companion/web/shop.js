@@ -38,8 +38,8 @@ export class Store {
   }
   pick(id, how) {
     const follow = this.app.follow(), g = GOODS[id]; this.picked = g ? id : null; this.said = '';
-    if (follow && g?.look) { this.before ??= follow.place; follow.show(g.look); } else if (follow && this.before && !g?.look) { follow.place = this.before; this.before = null; }
-    if (g?.kind === 'scene' && how === 'try') this.app.act(g);
+    if (follow && g?.look) { this.before ??= follow.place; follow.show(g.look, this.app.her()); } else if (follow && this.before && !g?.look) { follow.place = this.before; this.before = null; }
+    this.app.alone(!!g?.look); if (g?.kind === 'scene' && how === 'try') this.app.act(g);
     this.draw();
   }
   checkIn() {

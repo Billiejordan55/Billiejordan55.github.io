@@ -21,6 +21,8 @@ Memory has four parts, all in the viewer's private storage: `chat` (every messag
 
 Her personality belongs to the user. On a first visit she asks what they'd like her to be. When they tell her in chat, her reply ends with a hidden `[[be: …]]` or `[[name: …]]` tag, which `web/mind.js` saves to the same place as Settings, along with the version before it for "go back". The Windows app changes personality only in Settings.
 
+She replies in the language of the user's latest message, or keeps to one when told ("let's speak Spanish"). Each reply starts with a hidden `[[in: es]]` tag, which sets the language for her voice and the microphone (`web/language.js`). Buttons and menus are English only.
+
 When the user opens the page after four hours or more, she greets them first, to suit their own clock and in her chosen personality (`welcomeBack` in `web/mind.js`). A greeting they never answered is replaced by the next one. "Speaks first" on the Memories page turns this off.
 
 `web/manner.js` lets her pick up a little of how the user writes: emoji, message length, casual or tidy typing and favourite words. It is worked out on the page from their last 40 messages, with no extra Claude call and nothing extra saved. Her chosen personality always comes first. Emoji are shown but not spoken (`speakable` in `web/voice.js`).
@@ -40,6 +42,14 @@ The store's parts:
 ## Blackjack
 
 Mira sits at a table and deals, for the same play money as the store (`web/wallet.js`), never real money. `web/blackjack.js` holds the rules, `web/renderer/cards.js` draws the table, cards and chips, and `web/table.js` runs the game: buttons, spoken or typed moves (`heard()`), her hands, and what her chat is told about the hand. The code shuffles, deals and scores; her chat replies never decide a card. A bet is taken when cards are dealt and paid before the hand is acted out, and an unfinished hand is kept in the browser. `PLACE` in `cards.js` says where the table and the player's stool stand. She is moved only through `Body` (its reach joints), so another character with the same body class can deal too.
+
+## The user's own character
+
+The user can have a body and walk round the apartment, with Mira as someone else in the room. `src/renderer/you.js` holds all of it: `You` (keys, clicks, sitting, emotes, what Mira does about it, and `describe()`, which tells the chat where they both are), `Walker` (walking for either of them) and a `Body` with its own seat and a run. `src/renderer/floor.js` knows where people fit and finds ways round the furniture; `setFloor()` swaps it for another place. `FollowCamera.watch()` moves the camera between them. Zoomed right in, the same camera sees through their eyes (`within`). The choice is saved as `you` in the person document: man, woman or none. Until they choose, it is the man.
+
+To rebuild the two characters: `python avatar/you.py <Rocketbox checkout> web/you man`, then `python motion/you.py read …` and `write …` (its first lines explain how), and the same for `woman`. `motion/you.txt` lists their recordings.
+
+`web/music.js` plays the music she and the user listen to together, holds the panel for choosing it, answers plain requests ("play some jazz") at once, and tells her what is playing. She changes it with a hidden `[[music: …]]` tag. It gets quieter while she speaks or Talk is listening. `src/renderer/groove.js` adds a small sway in time with it, and `body.music` holds the beat for dances. The tracks are ours: `music/make.py` writes `web/music/*.mp3` and `web/tracks.js`, with a line for each section saying what can be heard. That is all she knows of the sound, so keep it true when you change the notes. Tracks are fetched only when played.
 
 ## Her look
 

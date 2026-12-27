@@ -28,9 +28,9 @@ export function heard(text, open) {
 
 export class Table {
   // wallet: the one Wallet the whole app shares. speak(text): says a line aloud if her voice is on. remark(what): a line of her own, or null.
-  // move(name): plays one of her gestures. kept: small storage in this browser. changed(): the table opened or closed.
-  constructor({ wallet, speak, remark, move, kept, changed, name }) {
-    Object.assign(this, { wallet, speak, remark, move, kept, changed, name }); this.open = false; this.busy = false; this.onOpen = this.onClose = null;
+  // move(name): plays one of her gestures. sit(): takes her to the sofa and sits her down. kept: small storage in this browser. changed(): the table opened or closed.
+  constructor({ wallet, speak, remark, move, sit, kept, changed, name }) {
+    Object.assign(this, { wallet, speak, remark, move, take: sit, kept, changed, name }); this.open = false; this.busy = false; this.onOpen = this.onClose = null;
     this.body = this.cards = this.follow = null; this.clock = 0; this.waits = []; this.run = 0; this.since = 0; this.streak = 0; this.hush = 0;
     this.arms = { left: this.arm('left'), right: this.arm('right') }; this.lean = 0; this.leanTo = 0; this.eyes = 0; this.eyesTo = 0; this.eyesAt = new Vector3(0, TOP, PLACE.table.z); this.dealing = false;
     let saved = null; try { saved = JSON.parse(kept.get('blackjack')); } catch { /* start fresh */ }
@@ -60,13 +60,13 @@ export class Table {
   }
   async sit() {
     const b = this.body; if (!b) return; const seated = () => b.acting ? b.acting.posture === 'sit' : b.base['leftLeg.knee'] > 60;
-    if (!seated()) { this.cards.show(false); b.play('sit'); await this.until(() => seated() && !b.busy, 14); }
+    if (!seated()) { this.cards.show(false); if (this.take) this.take(); else b.play('sit'); await this.until(() => seated() && !b.busy, 14); }
     this.seated = seated; if (this.open) this.cards.show(true);
   }
   leave() {
     if (!this.open) return; this.open = false; this.run++; this.busy = false; this.dealing = false; this.hush++; this.keep(); this.cards?.show(false); this.line('');
     if (this.view && this.follow) { const f = this.follow; f.goal = { ...this.view.goal }; f.slide.copy(this.view.slide); f.held = this.view.held; } this.view = null;
-    for (const [, r] of this.waits.splice(0)) r(); this.onClose?.(); this.changed(false);
+    for (const [, r] of this.waits.splice(0)) r(); this.onClose?.(); this.changed(false); this.draw();
   }
   // Sits the camera in the player's seat. From there it is as free as ever.
   look() {
@@ -160,12 +160,12 @@ export class Table {
   fingers(side, out) {
     const b = this.body, S = side === 'left' ? 'Left' : 'Right', p = b.pos(`${S}HandIndex3`).add(b.pos(`${S}HandMiddle3`)).multiplyScalar(0.5); p.y = Math.max(TOP + 0.008, p.y - 0.016); p.z += 0.03; return out.copy(p);
   }
-  // Just before her body moves: put her hands where the game wants them. A gesture or a request from the player gets her hands back.
-  before(dt) {
+  // Just before her body moves: put her hands where the game wants them. A gesture, a request from the player or a pose for a photo gets her hands back.
+  before(dt, posing = false) {
     const b = this.body; if (!b) return;
     this.clock += dt; for (const w of [...this.waits]) if (this.clock >= w[0]) { this.waits.splice(this.waits.indexOf(w), 1); w[1](); }
     const sat = this.open && !!this.seated?.() && b.acting?.scene?.end !== 'stand'; if (this.cards.built && this.open && this.seated && !this.dealing && !this.busy) this.cards.show(sat);
-    const hers = sat && this.cards.shown > 0.6 && (this.dealing || !b.busy), near = r => 1 - Math.exp(-dt * r);
+    const hers = sat && !posing && this.cards.shown > 0.6 && (this.dealing || !b.busy), near = r => 1 - Math.exp(-dt * r);
     this.leanTo = hers ? (this.dealing ? 9 : 4) : 0;
     for (const a of Object.values(this.arms)) {
       a.t = Math.min(1, a.t + dt / a.seconds); const k = ease(a.t); a.now.lerpVectors(a.from, a.to, k); a.now.y += Math.sin(Math.PI * k) * Math.min(0.05, a.from.distanceTo(a.to) * 0.16);

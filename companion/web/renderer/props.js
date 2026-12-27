@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { furnish } from './floor.js';
 
 // Everything bought in the store that can be seen: pieces for the apartment, things she wears, colours for her jacket, and effects.
 // Each is built the first time it is wanted. None adds a light, so the room costs the same to draw however full it is.
@@ -97,10 +98,13 @@ const PIECES = {
   robot_vacuum: { build() {
     const shell = paint('#1c2124', 0.3, 0.3), root = group(shadow(0.5, 0.5, 0, 0, 0.7), mesh(new THREE.CylinderGeometry(0.16, 0.17, 0.07, 40), shell, 0, 0.05, 0), mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.025, 24), paint('#0c0f10', 0.2), 0, 0.095, 0), mesh(new THREE.TorusGeometry(0.115, 0.004, 6, 48).rotateX(Math.PI / 2), lit('#5fe6ff', 2.2), 0, 0.087, 0), box(0.05, 0.01, 0.006, lit('#ffb45e', 2.4), 0, 0.055, 0.168)); let a = 1.35, pace = 1, was = null;
     return { root, tick(t, it) { // round the edge of the rug, stopping politely if she is in the way
-      const dt = was === null ? 0 : Math.min(0.1, Math.max(0, t - was)); was = t; const x = Math.cos(a) * 1.95, z = 0.95 + Math.sin(a) * 1.35, her = it.body?.v, near = her ? Math.hypot(x - (her['body.x'] ?? 0), z - (her['body.z'] ?? 0)) < 0.62 : false;
+      const dt = was === null ? 0 : Math.min(0.1, Math.max(0, t - was)); was = t; const x = Math.cos(a) * 1.95, z = 0.95 + Math.sin(a) * 1.35, near = it.people().some(b => b && Math.hypot(x - (b.v['body.x'] ?? 0), z - (b.v['body.z'] ?? 0)) < 0.62);
       pace += ((near ? 0 : 1) - pace) * Math.min(1, dt * 3); a += dt * 0.13 * pace; root.position.set(x, 0, z); root.rotation.y = Math.atan2(-Math.sin(a) * 1.95, Math.cos(a) * 1.35); } };
   } },
 };
+
+// The floor each covers, so that nobody walks through it: [min x, max x, min z, max z].
+const FLOOR = { fish_tank: [1.98, 2.86, -3.6, -2.5], telescope: [-2.4, -1.7, -3.6, -2.38], arcade: [-4, -3.14, 2.3, 2.98], holo_planet: [-2.45, -2.05, -1.15, -0.75] };
 
 // ---- worn on her head ---- written where they sit while she stands in her first pose. Her eyes are at (±0.03, 1.613, 0.029).
 const WORN = {
@@ -133,10 +137,10 @@ function burst() {
 export const VISIBLE = { pieces: Object.keys(PIECES), worn: Object.keys(WORN), dyes: Object.keys(DYES), effects: Object.keys(EFFECTS) };
 
 export class Stage {
-  constructor(scene, camera) { this.scene = scene; this.camera = camera; this.body = null; this.name = 'Mira'; this.made = {}; this.on = new Set(); this.shots = []; this.jacket = null; this.t = 0; this.away = false; }
+  constructor(scene, camera) { this.scene = scene; this.camera = camera; this.body = null; this.name = 'Mira'; this.made = {}; this.on = new Set(); this.shots = []; this.jacket = null; this.t = 0; this.away = false; this.people = () => [this.body]; }
   // Shows exactly these and puts everything else away.
   show(ids) {
-    this.on = new Set(ids);
+    this.on = new Set(ids); furnish(Object.fromEntries(ids.filter(id => id in FLOOR).map(id => [id, FLOOR[id]])));
     for (const id of this.on) { const m = this.made[id] ??= this.make(id); if (m) m.root.visible = !(this.away && id in PIECES); }
     for (const id in this.made) if (!this.on.has(id) && this.made[id]) this.made[id].root.visible = false;
     if (!this.jacket) this.scene.traverse(o => { if (o.isMesh && o.material.name === 'brocade') this.jacket = o.material; });

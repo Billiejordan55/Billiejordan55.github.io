@@ -10,14 +10,17 @@ const STEEP = 89.5 * Math.PI / 180; // straight down or up, short of flipping ov
 const LENS = 2 * Math.tan(15 * Math.PI / 180); // height seen per metre of distance, for the 30 degree lens
 const WIDE = 4.9; // far enough to see all of her upside down
 const HOME = { yaw: 0, pitch: 0.03, zoom: 1.85 };
+const BEHIND = { pitch: 0.16, zoom: 3.7 }; // following the user's own character
+const INSIDE = 0.5, OUTSIDE = 1.1; // their own character: nearer than the first it sees through their eyes, beyond the second from behind them, gliding in between
+const SEEN = { lens: 30, eyes: 62 }; // degrees seen from top to bottom, from outside and through their eyes
 const VIEWS = { face: 0.78, half: HOME.zoom, full: 3.9 };
 
 export class FollowCamera {
   constructor(camera, canvas, scene) {
-    this.camera = camera; this.scene = scene; this.canvas = canvas; this.body = null;
+    this.camera = camera; this.scene = scene; this.canvas = canvas; this.body = null; this.chase = null; // chase: { side } when it follows someone from behind, a little off to one side
     this.goal = { ...HOME }; this.now = { ...HOME };
     this.inset = { left: 0, right: 0, top: 0, bottom: 0 }; // pixels of the canvas covered by panels; she is centred in what is left
-    this.shown = null; this.focus = null; this.walked = null; this.tall = 1; this.fog = null; this.back = 0; this.mine = false;
+    this.shown = null; this.focus = null; this.eyes = null; this.walked = null; this.tall = 1; this.fog = null; this.back = 0; this.mine = false;
     this.slid = new V3(); this.slide = new V3(); this.held = null; // how far the view has been slid off her, now and wanted, and the zoom it was slid at
     this.w = this.h = 1; this.key = '';
     this.tmp = [new V3(), new V3(), new V3(), new V3()];
@@ -30,25 +33,44 @@ export class FollowCamera {
     const g = this.goal; g.yaw -= dx * 0.0055;
     g.pitch = clamp(g.pitch + dy * 0.0045, -STEEP, STEEP);
   }
-  zoom(by) { if (this.back > 0.01 && !this.mine) { this.mine = true; this.goal.zoom = this.now.zoom += Math.max(0, WIDE - this.now.zoom) * this.back; this.back = 0; } this.goal.zoom = clamp(this.goal.zoom * by, NEAR, FAR); }
+  zoom(by) {
+    if (this.back > 0.01 && !this.mine) { this.mine = true; this.goal.zoom = this.now.zoom += Math.max(0, WIDE - this.now.zoom) * this.back; this.back = 0; }
+    const g = this.goal; g.zoom = clamp(g.zoom * by, NEAR, FAR);
+    if (this.chase && g.zoom < OUTSIDE) g.zoom = by < 1 ? NEAR : OUTSIDE + 0.1; // never left halfway into their head
+  }
+  // How far the view is through their own eyes: 0 from outside, 1 in first person.
+  get within() { return this.chase ? 1 - MathUtils.smoothstep(this.now.zoom, INSIDE, OUTSIDE) : 0; }
+  // Turns the view to a heading in degrees, the short way round.
+  face(turn) { const yaw = (turn + 180) * Math.PI / 180; this.goal.yaw = yaw + Math.round((this.goal.yaw - yaw) / TURN) * TURN; }
   // Moves the view sideways and up or down, at the speed of the pointer.
   pan(dx, dy) {
+    if (this.within > 0.5) { this.orbit(dx, dy); return; } // through their eyes, every drag looks around
     this.held ??= this.now.zoom; // from here on zooming goes toward this spot, not her face
     const m = this.now.zoom * LENS / this.tall, e = this.camera.matrixWorld.elements;
     this.slide.x += (e[4] * dy - e[0] * dx) * m; this.slide.y += (e[5] * dy - e[1] * dx) * m; this.slide.z += (e[6] * dy - e[2] * dx) * m;
   }
+  // Follows someone else, gliding over to them.
+  watch(body, chase = null) {
+    const was = this.walked; this.body = body; this.chase = chase; this.walked = null; this.walk();
+    if (was && this.walked) { this.slid.x += was.x - this.walked.x; this.slid.z += was.z - this.walked.z; }
+    this.view('half');
+  }
+  // Brings a view that was slid aside back to the one it follows.
+  recentre() { this.slide.set(0, 0, 0); this.held = null; }
   view(name) {
+    if (this.chase) { Object.assign(this.goal, BEHIND); this.face(this.body.v['body.turn']); this.recentre(); return; }
     this.goal = { yaw: Math.round(this.goal.yaw / TURN) * TURN, pitch: HOME.pitch, zoom: VIEWS[name] ?? HOME.zoom };
     this.slide.set(0, 0, 0); this.held = null;
   }
-  // Glides to a point in the room and stays there, or to one of the views of her when there is no point.
-  show({ point, view, yaw = 0, pitch = HOME.pitch, zoom = VIEWS[view] ?? HOME.zoom }) {
+  // Glides to a point in the room and stays there, or to one of the views of `her` when there is no point. Her views turn with her.
+  show({ point, view, yaw = 0, pitch = HOME.pitch, zoom = VIEWS[view] ?? HOME.zoom }, her = this.body) {
+    if (her !== this.body || this.chase) this.watch(her); if (!point) yaw += (her?.v['body.turn'] ?? 0) * Math.PI / 180;
     this.goal = { yaw: yaw + Math.round((this.goal.yaw - yaw) / TURN) * TURN, pitch, zoom }; this.slide.set(0, 0, 0); this.held = null;
     if (point) { this.held = zoom; const at = this.lookAt(zoom, this.tmp[0]); this.slide.set(point[0] - at.x - (this.walked?.x ?? 0), point[1] - at.y, point[2] - at.z - (this.walked?.z ?? 0)); }
   }
   // Where the user had the camera, to go back to later.
-  get place() { return { goal: { ...this.goal }, slide: this.slide.clone(), held: this.held }; }
-  set place(p) { this.goal = { ...p.goal, yaw: p.goal.yaw + Math.round((this.goal.yaw - p.goal.yaw) / TURN) * TURN }; this.slide.copy(p.slide); this.held = p.held; }
+  get place() { return { goal: { ...this.goal }, slide: this.slide.clone(), held: this.held, body: this.body, chase: this.chase }; }
+  set place(p) { if (p.body !== this.body || p.chase !== this.chase) this.watch(p.body, p.chase); this.goal = { ...p.goal, yaw: p.goal.yaw + Math.round((this.goal.yaw - p.goal.yaw) / TURN) * TURN }; this.slide.copy(p.slide); this.held = p.held; }
   listen() {
     const c = this.canvas, held = new Map(); let gap = 0;
     c.style.touchAction = 'none'; c.style.cursor = 'grab'; c.tabIndex = 0;
@@ -72,7 +94,7 @@ export class FollowCamera {
       const px = e.deltaY * [1, 33, 400][e.deltaMode]; // lines and pages, as some browsers send them
       this.zoom(Math.exp(clamp(px, -200, 200) * (e.ctrlKey ? 0.01 : 0.0018))); // a trackpad pinch arrives as small ctrl+wheel steps
     }, { passive: false });
-    c.addEventListener('dblclick', () => this.view('half'));
+    c.addEventListener('dblclick', () => { if (!this.chase) this.view('half'); });
     c.addEventListener('keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const by = e.shiftKey ? 'pan' : 'orbit';
@@ -99,9 +121,18 @@ export class FollowCamera {
     this.slid.lerp(this.slide, near(14));
     const at = this.tmp[1].copy(this.focus).add(this.slid); at.x += this.walked?.x ?? 0; at.z += this.walked?.z ?? 0;
 
+    const side = (this.chase?.side ?? 0) * clamp((now.zoom - 0.6) / 2, 0, 1.6); at.x += Math.cos(now.yaw) * side; at.z -= Math.sin(now.yaw) * side;
+    const within = this.within, lens = MathUtils.lerp(SEEN.lens, SEEN.eyes, within); if (lens !== camera.fov) { camera.fov = lens; this.key = ''; }
     this.frame(near(9));
     const flat = Math.cos(now.pitch), dir = this.tmp[2].set(Math.sin(now.yaw) * flat, Math.sin(now.pitch), Math.cos(now.yaw) * flat);
-    camera.position.copy(at).addScaledVector(dir, far); camera.lookAt(at); camera.updateMatrixWorld();
+    camera.position.copy(at).addScaledVector(dir, far); camera.lookAt(at);
+    // The same direction from their eyes, with most of the bobbing of a walk taken out.
+    const eyes = this.chase && this.spot('Head', this.tmp[3]);
+    if (eyes) {
+      eyes.x -= this.walked.x; eyes.z -= this.walked.z; eyes.y += 0.09; if (this.eyes) this.eyes.lerp(eyes, 1 - Math.exp(-dt * 5)); else this.eyes = eyes.clone();
+      if (within) camera.position.lerp(eyes.copy(this.eyes).setX(this.eyes.x + this.walked.x).setZ(this.eyes.z + this.walked.z), within);
+    } else this.eyes = null;
+    camera.updateMatrixWorld();
 
     // From far off, the haze moves back with the camera so that she stays clear.
     const fog = this.scene?.fog; if (!fog) return;
@@ -115,7 +146,7 @@ export class FollowCamera {
   walk() {
     const v = this.body?.v; if (!v) return;
     const x = (v['body.x'] ?? 0) + (this.body.drift?.x ?? 0), z = (v['body.z'] ?? 0) + (this.body.drift?.z ?? 0);
-    if (this.walked && !this.body.tumbling && !this.body.active?.home) { // a tumble carries the camera along
+    if (this.walked && !this.chase && !this.body.tumbling && !this.body.active?.home) { // a tumble carries the camera along
       const nearer = (x - this.walked.x) * Math.sin(this.now.yaw) + (z - this.walked.z) * Math.cos(this.now.yaw);
       for (const o of [this.goal, this.now]) o.zoom = clamp(o.zoom - nearer, Math.min(o.zoom, 0.55), FAR); // she stops short of the lens
     }
