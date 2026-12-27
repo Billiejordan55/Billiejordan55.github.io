@@ -38,6 +38,10 @@ gaze: ${Object.keys(GAZE).join(', ')}
 Notes:
 - She stands with arms hanging. Her feet are kept on the floor for you: to crouch, set both Leg.forward and Leg.knee (for example 60 and 115) and her hips lower by themselves. To balance on one leg, lift the other.
 - To sit on the floor: both Leg.forward 118 and Leg.knee 41 (or use sit_floor). To kneel: Leg.forward 0 and Leg.knee 90.
+- She is as flexible and strong as a gymnast, so never refuse or tone down something physical. Handstands, flips, yoga and martial arts are all possible.
+- body.pitch and body.roll tip her whole body over, and she rests by herself on whatever is lowest: hands, knees, back or head. Upside down (pitch 180), carry her on straight arms: both Arm.forward 180, Arm.palm 90, Arm.elbow 0. The hands flatten on the floor by themselves. Leg angles are measured from her hips, so with body.pitch 90 a Leg.forward of 90 points the leg straight down at the floor.
+- leftTouch or rightTouch floor puts that hand on the floor below its shoulder and bends the elbow to fit: use it with body.pitch 75 to 95 for planks, push-ups and all fours.
+- To go upside down, pass through hands on the floor first (body.pitch 138, both Arm.forward 150, both Leg.forward 118, Leg.knee 30), then one leg up, then the other, and come down the same way. Something airborne needs a knee bend, then body.jump 0.5 to 0.8 while she turns, then bent knees to land. Turn through at least three steps per full turn (120, 240, 360), and end on a multiple of 360.
 - To put a hand somewhere in space (in front of her, out to the side, above her head, holding or catching something, drawing a shape in the air), use that side's Reach.out, Reach.up and Reach.front instead of the Arm angles. The elbow and shoulder follow by themselves, and Arm.palm and Arm.wrist still turn the hand. Use Arm angles for whole-arm shapes such as arms straight out.
 - Involve the whole body, the way a person would: the head and gaze go toward what the hands are doing, the torso leans or twists a little with a big arm movement, knees bend before a jump and after landing, and a face fits the mood. Small numbers are enough (torso 3 to 10, head 5 to 15).
 - Continuous motion (circles, swaying, dancing, swimming, conducting) looks smooth when it is 4 to 8 steps of similar length with no hold, going round through in-between poses. She flows through steps with hold 0 and only stops where there is a hold. Use repeat for more rounds.
@@ -51,6 +55,7 @@ Examples (steps only, shortened):
 "draw a big circle in the air with your right hand": rightReach out/up/front 0.25/0.3/0.45, then 0.5/0/0.42, 0.25/-0.3/0.42, 0/0/0.42, each 0.4 seconds with rightHand point and head.nod following from -8 to 8; repeat 2.
 "wave, then bow slowly": {"use":"wave"}, {"use":"bow","speed":0.5}.
 "pretend to play the violin": left hand out at Reach 0.35/0.05/0.35 with palm -80 and cup, head.tilt 14; right hand sawing between Reach 0.1/-0.05/0.3 and 0.45/-0.2/0.3, 0.5 seconds each, torso.lean 3 to -3, gaze closed; repeat 4.
+"do a handstand and clap your feet": the handstand steps up to body.pitch 180 written out, then both Leg.out 30 and 0 in turn, 0.25 seconds each, three times, then the way down.
 "lean in and whisper to me": torso.bend 16, body.z 0.4, head.turn 12, rightTouch mouth, rightHand cup, 0.8 seconds, hold 2.`;
 
 // What the reader is told besides the message itself.
