@@ -11,6 +11,8 @@
 # textures.json: {"skin": {"map": "Head_Basecolor.png", "normal": "Head_Normal.png", "rough": "Head_SRMF.png", "size": 2048}, ...}, with the names in MATERIAL below.
 # Epic's SRMF picture holds roughness in green and metal in blue, which is where the page's file format wants them.
 # --brows paints eyebrows drawn as curves (12 points a hair) onto the skin picture: Epic's export has none. --under-clothes leaves out the shoulders, trunk and legs, for use with --keep clothes.
+# --shapes swaps in another head made on the same points: an .npz in the head file's units, axes and finest point order, with names (the shapes), and for each of head, teeth, eyelashes,
+# eyeLeft and eyeRight that differs, X_rest (points, 3) and X_move (shapes, points, 3), plus eyeLeft_centre and eyeRight_centre. Joints, weights and picture layout stay the head file's, so its neck must still meet the body.
 # Hair and clothes aren't in Epic's export. --curves adds hair drawn as curves (hair.py). --keep takes parts by material name from the present character and moves them to her new proportions;
 # it doesn't refit them to a new head or body shape.
 import argparse, io, json, os, struct, sys
@@ -224,11 +226,14 @@ def picture(out, spec, key):
     g.setdefault('textures', []).append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g['images']) - 1}}}); g['extensionsUsed'] = g['extensionsRequired'] = ['EXT_texture_webp']; return {'index': len(g['textures']) - 1}
 
 def main():
-    a = argparse.ArgumentParser(); [a.add_argument(x) for x in ('head', 'body', 'present', 'out')]; a.add_argument('--lod', type=int, default=1); a.add_argument('--body-lod', type=int, default=1); a.add_argument('--textures'); a.add_argument('--keep', nargs='*', default=[]); a.add_argument('--curves'); a.add_argument('--curves-share', type=float, default=1); a.add_argument('--curves-to', type=json.loads); a.add_argument('--brows'); a.add_argument('--under-clothes', action='store_true'); a = a.parse_args()
+    a = argparse.ArgumentParser(); [a.add_argument(x) for x in ('head', 'body', 'present', 'out')]; a.add_argument('--lod', type=int, default=1); a.add_argument('--body-lod', type=int, default=1); a.add_argument('--textures'); a.add_argument('--keep', nargs='*', default=[]); a.add_argument('--curves'); a.add_argument('--curves-share', type=float, default=1); a.add_argument('--curves-to', type=json.loads); a.add_argument('--brows'); a.add_argument('--shapes'); a.add_argument('--under-clothes', action='store_true'); a = a.parse_args()
     names, parent, want = skeleton(a.present); rigs = {'head': Rig(a.head), 'body': Rig(a.body)}; have = np.full((len(names), 3), np.nan)
     for rig in (rigs['body'], rigs['head']):  # the head file places the head, neck and eyes
         for i, n in enumerate(rig.names):
             if n in BONES: have[names.index(BONES[n])] = rig.rest[i, :3, 3] * rig.scale
+    swap = dict(np.load(a.shapes)) if a.shapes else {}
+    for side in ('Left', 'Right'):
+        if f'eye{side}_centre' in swap: have[names.index(side + 'Eye')] = swap[f'eye{side}_centre'].astype(float) * rigs['head'].scale
     lost = [n for n, p in zip(names, have) if np.isnan(p).any()]
     if lost: raise SystemExit(f'Joints not found for: {", ".join(lost)}')
     turn, at = repose(names, parent, have, want)
@@ -242,11 +247,15 @@ def main():
         fold = folded(rig, names); parts = [(name, kind, m, *rig.mesh(m)) for m, name, kind in rig.meshes(lod)]
         full = [(name, kind, m, *rig.mesh(m)) for m, name, kind in rig.meshes(0)] if which == 'head' and lod else []; moves = list(expressions(rig, 0)) if which == 'head' else []; worlds = {n: rig.world(d) @ np.linalg.inv(rig.rest) for n, d, _ in moves}
         for name, kind, m, P, UV, lp, lt, tri, J, w in parts:
-            target = {}
+            target = {}; other = name.split('_lod')[0]; src = next((x for x in full if x[0] == name.replace(f'lod{lod}', 'lod0')), None) if which == 'head' and lod else None
+            if f'{other}_rest' in swap and which == 'head':
+                fine = P if src is None else src[3]; moved = swap[f'{other}_rest'].astype(float) - fine
+                if len(moved) != len(fine): raise SystemExit(f'{a.shapes}: {other} needs {len(fine)} points')
+                P = P + (moved if src is None else carried({'': moved}, src, UV, lp, lt, len(P))[''])
             if kind in ('skin', 'lashes', 'teeth') and which == 'head':
-                src = next((x for x in full if x[0] == name.replace(f'lod{lod}', 'lod0')), None) if lod else None
-                target = shaped(rig, moves, worlds, *((m, P, J, w) if src is None else (src[2], src[3], src[8], src[9])))
-                if 'jawOpen' in target and 'mouthClose' in target: target['mouthClose'] = target['mouthClose'] - target['jawOpen']  # worked out with the jaw open: on a shut mouth, bringing the lips together does nothing
+                mine = f'{other}_move' in swap
+                target = dict(zip(swap['names'].tolist(), swap[f'{other}_move'].astype(float))) if mine else shaped(rig, moves, worlds, *((m, P, J, w) if src is None else (src[2], src[3], src[8], src[9])))
+                if not mine and 'jawOpen' in target and 'mouthClose' in target: target['mouthClose'] = target['mouthClose'] - target['jawOpen']  # worked out with the jaw open: on a shut mouth, bringing the lips together does nothing
                 if src is not None: target = carried(target, src, UV, lp, lt, len(P))
             # fold the joints, keep the four strongest
             W = np.zeros((len(P), len(names))); np.add.at(W, (np.repeat(np.arange(len(P)), J.shape[1]), fold[J].ravel()), w.ravel()); top = np.argsort(-W, 1)[:, :4]; tw = np.take_along_axis(W, top, 1); tw /= tw.sum(1, keepdims=True)
