@@ -354,7 +354,6 @@ def bare(parts, shoes_):
             if hit[0] is not None and p.dist[p.T0[hit[2]]].mean() > (.012 if NEVER[i] else .03): hidden[i] = True; break
     for p in shoes_: z = p.P[:, 2].max(); hidden |= (TC[:, 2] < z - .035)
     show = ~hidden & (TC[:, 2] < 1.52); bad = show & NEVER
-    if os.environ.get('DBG'): np.savez('/tmp/w/bad.npz', c=TC[bad], col=_c[bad], uv=TUV.mean(1)[bad], swim=swim[bad]); print(TC[bad][:400:20].round(3), _c[bad][:400:20].round(2), TUV.mean(1)[bad][:400:20].round(3))
     if bad.sum(): raise SystemExit(f'{bad.sum()} faces would be bare that must be covered, near {TC[bad].mean(0).round(3)}, from {TC[bad].min(0).round(3)} to {TC[bad].max(0).round(3)}')
     return show & (face_out(TC))
 def tuck(parts):
