@@ -28,6 +28,11 @@ test('the daily coins come once a day, and chat pays up to its limit', async () 
   assert.ok(w.daily()); assert.ok(!w.daily()); let paid = 0; for (let i = 0; i < 15; i++) paid += w.chatted(); assert.equal(paid, COIN.messages);
   assert.equal(w.coins, COIN.start + COIN.daily + COIN.message * COIN.messages); t += 864e5; assert.ok(w.daily()); assert.ok(w.chatted());
 });
+test('every seventh check-in pays a bonus, even with days missed in between', async () => {
+  let t = new Date(2026, 0, 1, 12).getTime(); const { w } = await open({ coins: 0 }, { now: () => t });
+  for (let i = 1; i <= 7; i++) { assert.equal(w.untilBonus, 8 - i); const had = w.coins; assert.ok(w.daily()); assert.equal(w.coins - had, i === 7 ? COIN.daily + COIN.bonus : COIN.daily); t += i * 864e5; }
+  assert.equal(w.untilBonus, 7);
+});
 test('everything is saved and comes back, and other tabs keep in step', async () => {
   const { w, d } = await open(); w.buy('lamp', 250); w.use('lamp'); w.give('tea', 20); await w.writing; assert.ok(d.writes <= 2);
   const again = await open(d.data); assert.equal(again.w.coins, COIN.start - 270); assert.ok(again.w.uses('lamp')); assert.equal(again.w.gifts[0].id, 'tea');

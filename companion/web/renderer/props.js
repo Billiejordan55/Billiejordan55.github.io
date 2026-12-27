@@ -83,22 +83,22 @@ const PIECES = {
     root.add(petals); root.position.set(-2.55, 0.345, 0.92); root.rotation.y = 1.1; root.scale.setScalar(1.25); return { root };
   } },
   disco_ball: { side: 'ceiling', build() {
-    const x = 0.95, y = 2.5, z = -0.6, ball = mesh(new THREE.SphereGeometry(0.17, 26, 16), new THREE.MeshStandardMaterial({ color: '#e9eef2', roughness: 0.12, metalness: 1, flatShading: true, envMapIntensity: 3.2, fog: false }), x, y, z), n = 130, light = new THREE.InstancedMesh(new THREE.CircleGeometry(0.05, 10), new THREE.MeshBasicMaterial({ ...airy, color: '#fff', side: THREE.DoubleSide }), n), rays = [], c = new THREE.Color(); light.frustumCulled = false;
-    for (let i = 0; i < n; i++) { rays.push([rnd(0, TAU), rnd(-0.95, 0.25)]); light.setColorAt(i, c.set(['#ffb3d1', '#ffe2a8', '#a8ecff', '#d7b8ff'][i % 4]).multiplyScalar(0.2)); }
+    const x = 0.95, y = 2.5, z = -0.6, ball = mesh(new THREE.SphereGeometry(0.17, 26, 16), new THREE.MeshStandardMaterial({ color: '#e9eef2', roughness: 0.12, metalness: 1, flatShading: true, envMapIntensity: 4, emissive: '#7f93a8', emissiveIntensity: 0.3, fog: false }), x, y, z), n = 130, light = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.17, 0.17), new THREE.MeshBasicMaterial({ ...airy, map: glowMap(), color: '#fff', side: THREE.DoubleSide }), n), rays = [], c = new THREE.Color(); light.frustumCulled = false;
+    for (let i = 0; i < n; i++) { rays.push([rnd(0, TAU), rnd(-0.95, 0.25)]); light.setColorAt(i, c.set(['#ffb3d1', '#ffe2a8', '#a8ecff', '#d7b8ff'][i % 4]).multiplyScalar(0.8)); }
     const lo = [-3.88, 0.012, -3.25], hi = [3.92, 2.83, 4.76], from = [x, y, z];
     return { root: group(ball, rod([x, y + 0.16, z], [x, 3, z], 0.005, paint('#222')), light, halo('#cfe6ff', 0.8, 0.12, x, y, z)), tick: t => { ball.rotation.y = t * 0.35;
       rays.forEach(([a, v], i) => { const b = a + t * 0.35, f = Math.sqrt(1 - v * v), d = [Math.cos(b) * f, v, -Math.sin(b) * f]; let best = 99, axis = 0; for (let k = 0; k < 3; k++) { const s = ((d[k] > 0 ? hi : lo)[k] - from[k]) / (d[k] || 1e-6); if (s > 0 && s < best) { best = s; axis = k; } } place(light, i, x + d[0] * best, y + d[1] * best, z + d[2] * best, axis === 1 ? Math.PI / 2 : 0, axis === 0 ? Math.PI / 2 : 0, 0, 0.5 + best * 0.16); }); light.instanceMatrix.needsUpdate = true; } };
   } },
   holo_planet: { build() {
-    const n = 1500, stars = dots(n, 0.016, '#3fdcff', 0.75), ring = dots(500, 0.014, '#ff6fb0', 0.7), p = stars.geometry.attributes.position, q = ring.geometry.attributes.position; for (let i = 0; i < n; i++) { const v = 1 - 2 * (i + 0.5) / n, a = i * 2.39996, f = Math.sqrt(1 - v * v), land = Math.sin(a * 0.9 + v * 4) + Math.sin(v * 9 - a * 0.4) > 0.1 ? 1 : 0.94; p.setXYZ(i, Math.cos(a) * f * 0.26 * land, v * 0.26 * land, Math.sin(a) * f * 0.26 * land); } for (let i = 0; i < 500; i++) { const a = rnd(0, TAU), r = rnd(0.36, 0.45); q.setXYZ(i, Math.cos(a) * r, 0, Math.sin(a) * r); }
+    const n = 1500, stars = dots(n, 0.02, '#3fdcff', 1.5), ring = dots(500, 0.02, '#ff6fb0', 1.5), p = stars.geometry.attributes.position, q = ring.geometry.attributes.position; for (let i = 0; i < n; i++) { const v = 1 - 2 * (i + 0.5) / n, a = i * 2.39996, f = Math.sqrt(1 - v * v), land = Math.sin(a * 0.9 + v * 4) + Math.sin(v * 9 - a * 0.4) > 0.1 ? 1 : 0.94; p.setXYZ(i, Math.cos(a) * f * 0.26 * land, v * 0.26 * land, Math.sin(a) * f * 0.26 * land); } for (let i = 0; i < 500; i++) { const a = rnd(0, TAU), r = rnd(0.36, 0.45); q.setXYZ(i, Math.cos(a) * r, 0, Math.sin(a) * r); }
     const globe = group(stars, ring); globe.position.y = 1.18; ring.rotation.x = 0.35; const dark = paint('#14181b', 0.35, 0.7), beam = mesh(new THREE.CylinderGeometry(0.34, 0.1, 0.62, 40, 1, true), new THREE.MeshBasicMaterial({ ...airy, color: '#0f5a70', opacity: 0.3, side: THREE.DoubleSide }), 0, 0.88, 0);
     const root = group(shadow(0.9, 0.9, 0, 0), mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.52, 40), dark, 0, 0.26, 0), mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.05, 40), dark, 0, 0.54, 0), mesh(new THREE.TorusGeometry(0.13, 0.008, 8, 48).rotateX(Math.PI / 2), lit('#5fe6ff', 2.6), 0, 0.568, 0), beam, globe, halo('#2fc4ff', 1.4, 0.14, 0, 1.18, 0)); root.position.set(-2.25, 0, -0.95); return { root, tick: t => { stars.rotation.y = t * 0.22; ring.rotation.y = -t * 0.12; globe.position.y = 1.18 + Math.sin(t * 0.9) * 0.012; } };
   } },
   robot_vacuum: { build() {
-    const shell = paint('#1c2124', 0.3, 0.3), root = group(shadow(0.5, 0.5, 0, 0, 0.7), mesh(new THREE.CylinderGeometry(0.16, 0.17, 0.07, 40), shell, 0, 0.05, 0), mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.025, 24), paint('#0c0f10', 0.2), 0, 0.095, 0), mesh(new THREE.TorusGeometry(0.115, 0.004, 6, 48).rotateX(Math.PI / 2), lit('#5fe6ff', 2.2), 0, 0.087, 0), box(0.05, 0.01, 0.006, lit('#ffb45e', 2.4), 0, 0.055, 0.168)); let a = 0.4, pace = 1, was = null;
+    const shell = paint('#1c2124', 0.3, 0.3), root = group(shadow(0.5, 0.5, 0, 0, 0.7), mesh(new THREE.CylinderGeometry(0.16, 0.17, 0.07, 40), shell, 0, 0.05, 0), mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.025, 24), paint('#0c0f10', 0.2), 0, 0.095, 0), mesh(new THREE.TorusGeometry(0.115, 0.004, 6, 48).rotateX(Math.PI / 2), lit('#5fe6ff', 2.2), 0, 0.087, 0), box(0.05, 0.01, 0.006, lit('#ffb45e', 2.4), 0, 0.055, 0.168)); let a = 1.35, pace = 1, was = null;
     return { root, tick(t, it) { // round the edge of the rug, stopping politely if she is in the way
-      const dt = was === null ? 0 : Math.min(0.1, Math.max(0, t - was)); was = t; const x = Math.cos(a) * 1.95, z = 0.55 + Math.sin(a) * 1.85, her = it.body?.v, near = her ? Math.hypot(x - (her['body.x'] ?? 0), z - (her['body.z'] ?? 0)) < 0.62 : false;
-      pace += ((near ? 0 : 1) - pace) * Math.min(1, dt * 3); a += dt * 0.13 * pace; root.position.set(x, 0, z); root.rotation.y = Math.atan2(-Math.sin(a) * 1.95, Math.cos(a) * 1.85); } };
+      const dt = was === null ? 0 : Math.min(0.1, Math.max(0, t - was)); was = t; const x = Math.cos(a) * 1.95, z = 0.95 + Math.sin(a) * 1.35, her = it.body?.v, near = her ? Math.hypot(x - (her['body.x'] ?? 0), z - (her['body.z'] ?? 0)) < 0.62 : false;
+      pace += ((near ? 0 : 1) - pace) * Math.min(1, dt * 3); a += dt * 0.13 * pace; root.position.set(x, 0, z); root.rotation.y = Math.atan2(-Math.sin(a) * 1.95, Math.cos(a) * 1.35); } };
   } },
 };
 
@@ -111,21 +111,21 @@ const WORN = {
   camellia: () => { const petal = paint('#c42a3a', 0.55, 0, { side: THREE.DoubleSide, emissive: '#5a0a14', emissiveIntensity: 0.25 }), g = new THREE.Group(); for (let r = 0; r < 4; r++) for (let i = 0; i < 6 - r; i++) { const p = mesh(new THREE.SphereGeometry(0.0125 - r * 0.0017, 14, 8, 0, Math.PI), petal), a = i / (6 - r) * TAU + r * 0.6, d = 0.015 - r * 0.0042; p.scale.z = 0.45; p.position.set(Math.cos(a) * d, Math.sin(a) * d, r * 0.0028); p.rotation.set(0.35 * Math.sin(a), -0.35 * Math.cos(a), a); g.add(p); } g.add(mesh(new THREE.SphereGeometry(0.0048, 12, 8), paint('#f0c04c', 0.6, 0, { emissive: '#6a4a08', emissiveIntensity: 0.4 }), 0, 0, 0.012)); g.position.set(0.081, 1.648, -0.005); g.rotation.set(-0.1, 1.05, 0); return group(g); },
 };
 
-const DYES = { emerald: [0.32, 1.25, 0.62], midnight: [0.42, 0.72, 2.1], crimson: [2.1, 0.42, 0.36], silver: [1.05, 1.5, 2.6] };
+const DYES = { emerald: [0.32, 1.25, 0.62], midnight: [0.2, 0.6, 3.6], crimson: [2.1, 0.42, 0.36], silver: [1.05, 1.5, 2.6] };
 
 // ---- effects ---- they fall or drift round her, wherever she is in the room.
-const falling = (count, geometry, material, colours, { wide = 2.6, speed = 0.5, spin = 1, sway = 0.25, scale = () => 1 }) => {
+const falling = (count, geometry, material, colours, { wide = 2.2, speed = 0.5, spin = 1, sway = 0.25, scale = () => 1 }) => {
   const o = new THREE.InstancedMesh(geometry, material, count), c = new THREE.Color(), bits = Array.from({ length: count }, (_, i) => { o.setColorAt(i, c.set(colours[i % colours.length])); return { x: rnd(-wide, wide), z: rnd(-wide, wide), y: rnd(0, 2.8), v: speed * rnd(0.7, 1.35), a: rnd(0, TAU), s: scale() }; }); o.frustumCulled = false;
   return { root: o, tick: t => { bits.forEach((b, i) => { const y = 2.85 - (2.8 - b.y + t * b.v) % 2.85, a = b.a + t * spin; place(o, i, b.x + Math.sin(a * 0.7) * sway, y, b.z + Math.cos(a * 0.6) * sway, a, a * 0.8 + b.a, 0, b.s * Math.min(1, y * 8, (2.85 - y) * 8)); }); o.instanceMatrix.needsUpdate = true; } };
 };
 const EFFECTS = {
-  petals: () => falling(120, new THREE.CircleGeometry(0.017, 6).scale(1, 0.68, 1), paint('#fff', 0.8, 0, { side: THREE.DoubleSide, emissive: '#ff7fa8', emissiveIntensity: 0.22 }), ['#ffb7cf', '#ff9dbd', '#ffd6e2'], { speed: 0.26, spin: 1.1, sway: 0.3, scale: () => rnd(0.7, 1.25) }),
-  snow: () => falling(420, new THREE.IcosahedronGeometry(0.0052, 0), lit('#eaf6ff', 0.95), ['#ffffff', '#dbeeff'], { speed: 0.3, spin: 0.6, sway: 0.16, scale: () => rnd(0.6, 1.5) }),
-  fireflies: () => { const n = 46, o = dots(n, 0.075, '#ffd36a', 1.5, { vertexColors: true }), b = Array.from({ length: n }, () => [rnd(-2.6, 2.6), rnd(0.3, 2.3), rnd(-2.4, 1.6), rnd(0, 9), rnd(0.2, 0.5)]), c = new THREE.BufferAttribute(new Float32Array(n * 3), 3); o.geometry.setAttribute('color', c); return { root: o, tick: t => { const p = o.geometry.attributes.position; b.forEach(([x, y, z, a, s], i) => { const w = a + t * s, k = Math.max(0, Math.sin(t * 1.1 + a * 3)) ** 2; p.setXYZ(i, x + Math.sin(w) * 0.45, y + Math.sin(w * 1.7) * 0.22, z + Math.cos(w * 0.8) * 0.45); c.setXYZ(i, k, k, k); }); p.needsUpdate = c.needsUpdate = true; } }; },
+  petals: () => falling(260, new THREE.CircleGeometry(0.024, 6).scale(1, 0.68, 1), paint('#fff', 0.8, 0, { side: THREE.DoubleSide, emissive: '#ff7fa8', emissiveIntensity: 0.22 }), ['#ffb7cf', '#ff9dbd', '#ffd6e2'], { speed: 0.26, spin: 1.1, sway: 0.3, scale: () => rnd(0.7, 1.25) }),
+  snow: () => falling(750, new THREE.IcosahedronGeometry(0.0085, 0), lit('#eaf6ff', 0.95), ['#ffffff', '#dbeeff'], { speed: 0.3, spin: 0.6, sway: 0.16, scale: () => rnd(0.6, 1.5) }),
+  fireflies: () => { const n = 70, o = dots(n, 0.15, '#ffd36a', 2.4, { vertexColors: true }), b = Array.from({ length: n }, () => [rnd(-2.6, 2.6), rnd(0.3, 2.3), rnd(-2.4, 1.6), rnd(0, 9), rnd(0.2, 0.5)]), c = new THREE.BufferAttribute(new Float32Array(n * 3), 3); o.geometry.setAttribute('color', c); return { root: o, tick: t => { const p = o.geometry.attributes.position; b.forEach(([x, y, z, a, s], i) => { const w = a + t * s, k = Math.max(0, Math.sin(t * 1.1 + a * 3)) ** 2; p.setXYZ(i, x + Math.sin(w) * 0.45, y + Math.sin(w * 1.7) * 0.22, z + Math.cos(w * 0.8) * 0.45); c.setXYZ(i, k, k, k); }); p.needsUpdate = c.needsUpdate = true; } }; },
 };
 // Paper thrown up in one burst, which falls and settles.
 function burst() {
-  const n = 220, o = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.022, 0.013), paint('#fff', 0.5, 0, { side: THREE.DoubleSide, emissive: '#fff', emissiveIntensity: 0.05 }), n), c = new THREE.Color(); o.frustumCulled = false;
+  const n = 360, o = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.04, 0.024), paint('#fff', 0.5, 0, { side: THREE.DoubleSide, emissive: '#fff', emissiveIntensity: 0.05 }), n), c = new THREE.Color(); o.frustumCulled = false;
   const bits = Array.from({ length: n }, (_, i) => { o.setColorAt(i, c.set(['#e8b84a', '#c8353d', '#38c6dc', '#f2ece2', '#ff6fa8'][i % 5])); const s = i % 2 ? 1 : -1, a = rnd(0, TAU); return { x: s * 0.9, z: 0.1, vx: -s * rnd(0.1, 1.9) + Math.cos(a) * 0.5, vz: Math.sin(a) * 1.1, vy: rnd(3.2, 5.6), a, w: rnd(3, 9) }; });
   return { root: o, life: 7, tick: t => { bits.forEach((b, i) => { const k = 1 - Math.exp(-t * 1.9), y = Math.max(0.012, 0.7 + (b.vy + 0.62) * k / 1.9 * 1.05 - 0.62 * t), down = y <= 0.012; place(o, i, b.x + b.vx * k * 0.85, y, b.z + b.vz * k * 0.85, down ? Math.PI / 2 : b.a + t * b.w, down ? 0 : b.a, down ? b.a : t * b.w * 0.6, Math.min(1, (7 - t) * 1.5)); }); o.instanceMatrix.needsUpdate = true; } };
 }
@@ -133,11 +133,11 @@ function burst() {
 export const VISIBLE = { pieces: Object.keys(PIECES), worn: Object.keys(WORN), dyes: Object.keys(DYES), effects: Object.keys(EFFECTS) };
 
 export class Stage {
-  constructor(scene, camera) { this.scene = scene; this.camera = camera; this.body = null; this.name = 'Mira'; this.made = {}; this.on = new Set(); this.shots = []; this.jacket = null; this.t = 0; }
+  constructor(scene, camera) { this.scene = scene; this.camera = camera; this.body = null; this.name = 'Mira'; this.made = {}; this.on = new Set(); this.shots = []; this.jacket = null; this.t = 0; this.away = false; }
   // Shows exactly these and puts everything else away.
   show(ids) {
     this.on = new Set(ids);
-    for (const id of this.on) { const m = this.made[id] ??= this.make(id); if (m) m.root.visible = true; }
+    for (const id of this.on) { const m = this.made[id] ??= this.make(id); if (m) m.root.visible = !(this.away && id in PIECES); }
     for (const id in this.made) if (!this.on.has(id) && this.made[id]) this.made[id].root.visible = false;
     if (!this.jacket) this.scene.traverse(o => { if (o.isMesh && o.material.name === 'brocade') this.jacket = o.material; });
     this.jacket?.color.setRGB(...(DYES[ids.find(id => id in DYES)] ?? [1, 1, 1]));
@@ -151,6 +151,8 @@ export class Stage {
     }
     return null;
   }
+  // Hides the pieces of the apartment while she is somewhere else.
+  home(yes) { this.away = !yes; this.show([...this.on]); }
   rename(name) { if (name === this.name) return; this.name = name; this.made.name_sign?.rename(name); }
   confetti() { const b = burst(); b.from = this.t; this.shots.push(b); this.scene.add(b.root); if (this.shots.length > 3) this.shots[0].life = 0; }
   // An effect for a few seconds, whether or not it is in use.
@@ -158,7 +160,7 @@ export class Stage {
   tick(dt) {
     this.t += dt; const t = matchMedia('(prefers-reduced-motion: reduce)').matches ? 3 : this.t, c = this.camera.position, x = this.body?.v['body.x'] ?? 0, z = this.body?.v['body.z'] ?? 0;
     const past = { window: c.z < -3.1, left: c.x < -3.4, right: c.x > 3.4, ceiling: c.y > 2.75 };
-    for (const id of this.on) { const m = this.made[id]; if (!m) continue; if (m.side) m.root.visible = !past[m.side]; if (m.floats) m.root.position.set(x, 0, z); m.tick?.(t, this); }
+    for (const id of this.on) { const m = this.made[id]; if (!m) continue; if (this.away && id in PIECES) continue; if (m.side) m.root.visible = !past[m.side]; if (m.floats) m.root.position.set(x, 0, z); m.tick?.(t, this); }
     this.shots = this.shots.filter(m => { const age = this.t - m.from; if (age < m.life) { if (!age) m.root.position.set(x, 0, z); m.tick(m.floats ? this.t : age); return true; } this.scene.remove(m.root); m.root.geometry.dispose(); m.root.material.dispose(); return false; });
   }
 }

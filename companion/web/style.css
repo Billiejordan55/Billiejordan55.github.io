@@ -80,8 +80,14 @@ body:not([data-view=chat]) #chat-page { display: none; }
 .art { display: block; aspect-ratio: 1; margin-bottom: 8px; border-radius: 16px; overflow: hidden; background: #0f181b; outline: 2px solid transparent; outline-offset: 2px; }
 .shelf button:hover .art { outline-color: var(--line); } .shelf [aria-pressed=true] .art { outline-color: var(--gold) !important; }
 .art svg { display: block; width: 100%; height: 100%; stroke: none; } .shelf small { display: block; color: var(--quiet); font-size: 14px; font-weight: 400; } .shelf [aria-pressed=true] small { color: var(--gold); }
-.plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 14px; margin-top: 12px; } .plans > div { padding: 20px; border-radius: 16px; background: #0f181b; } .plans > div + div { background: #5b1a20; }
-.plans h3 { margin: 0; font: 400 21px/1.2 var(--display); } .plans ul { margin: 12px 0 0; padding-left: 18px; }
+#store-page { padding-top: 0; padding-bottom: 0; display: flex; flex-direction: column; } #store-page header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-inline: calc(-1 * clamp(18px, 3vw, 36px)); padding: 26px clamp(18px, 3vw, 36px) 12px; background: var(--panel); }
+#balance { display: flex; align-items: center; gap: 7px; padding: 7px 16px 7px 11px; border-radius: 22px; background: #0f181b; font-weight: 600; font-variant-numeric: tabular-nums; } #balance svg { color: var(--gold); }
+#kinds { margin-top: 22px; } #kind-about { margin-top: 14px; } #shelf { flex: 1 0 auto; align-content: start; padding-bottom: 32px; }
+.art img { display: block; width: 100%; height: 100%; object-fit: cover; } .art svg { padding: 14%; stroke: var(--gold); stroke-width: 1.2; } .shelf .none { grid-column: 1 / -1; color: var(--quiet); }
+.shelf [aria-pressed=true] small { color: var(--quiet); } .shelf small.on { color: var(--gold) !important; }
+#offer { position: sticky; bottom: 0; z-index: 2; margin-inline: calc(-1 * clamp(18px, 3vw, 36px)); padding: 16px clamp(18px, 3vw, 36px) 20px; background: var(--raised); } #offer h2 { margin: 0 0 4px; } #offer p { color: var(--quiet); } #offer #offer-status { color: var(--gold); font-size: 14px; } #offer .row { margin-top: 12px; } #offer button:not(.primary) { background: #101a1e; }
+#check-in { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 26px; background: #0c1316d9; font-size: 15px; } #check-in > svg { flex: none; color: var(--gold); } #check-in-text { flex: 1; padding-block: 8px; } #check-in button { flex: none; } #check-in .round { background: none; color: var(--quiet); } .folded #check-in { margin-bottom: 8px; }
+#moves .scene { border-color: var(--gold); }
 
 #add-memory { display: flex; gap: 8px; margin-top: 22px; } #add-memory button { flex: none; } #memory-status { min-height: 24px; font-size: 14px; margin-top: 6px; }
 ul.rows { list-style: none; margin: 8px 0 0; padding: 0; } ul.rows li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #2a393f; } ul.rows li > span { flex: 1; overflow-wrap: anywhere; }
@@ -92,9 +98,6 @@ ul.rows small { display: block; color: var(--quiet); font-size: 14px; } ul.rows 
 .pick { display: flex; gap: 8px; }
 #save-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px; border-radius: 28px; background: var(--night); } #save-bar span { flex: 1; padding-left: 10px; font-size: 15px; }
 .danger { margin-top: 14px; background: none; border-color: var(--red-up); }
-dialog { width: min(400px, calc(100vw - 32px)); max-height: 92vh; overflow-y: auto; padding: 20px; border: 0; border-radius: 24px; background: var(--panel); color: var(--silk); }
-dialog::backdrop { background: #0009; } dialog h2 { margin: 16px 0 6px; } dialog p { margin-bottom: 8px; } dialog .row { justify-content: space-between; } #item-art .art { margin: 0; }
-
 @media (max-width: 1080px) { :root { --side: 350px; --rail: 76px; } }
 
 /* Upright and narrow: her above, everything else below. app.js uses the same condition. */
@@ -110,6 +113,8 @@ dialog::backdrop { background: #0009; } dialog h2 { margin: 16px 0 6px; } dialog
   #log { padding-top: 40px; }
   #shade, .folded[data-view=chat] #shade { background: linear-gradient(to top, #0c1316 62px, #0c1316d9 34%, transparent 62%); }
   .shelf { grid-template-columns: repeat(auto-fill, minmax(min(140px, 44%), 1fr)); }
+  #kinds { flex-wrap: nowrap; overflow-x: auto; margin-inline: -18px; padding: 3px 18px; scrollbar-width: none; } #kinds button { flex: none; }
+  #store-page header { padding-top: 18px; } #offer { padding-block: 12px 14px; }
   .sheet { inset: 32% 0 var(--bar); width: auto; padding: 24px 18px 32px; border-radius: 24px 24px 0 0; } #profile-page, #memories-page { top: 22%; }
   #welcome { align-items: flex-end; padding: 20px 20px calc(24px + var(--sab)); } #welcome > div { width: min(440px, 100%); margin-inline: auto; } #welcome h1 { margin-bottom: 10px; } #welcome p { font-size: 16px; } #welcome > div > .primary { margin: 20px 0 12px; } #welcome .sample { margin-top: 14px; }
   [data-view=welcome] #shade { background: linear-gradient(to top, #0c1316 30%, #0c1316d9 46%, transparent 68%); }

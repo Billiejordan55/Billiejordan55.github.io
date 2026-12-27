@@ -40,6 +40,14 @@ export class FollowCamera {
     this.goal = { yaw: Math.round(this.goal.yaw / TURN) * TURN, pitch: HOME.pitch, zoom: VIEWS[name] ?? HOME.zoom };
     this.slide.set(0, 0, 0); this.held = null;
   }
+  // Glides to a point in the room and stays there, or to one of the views of her when there is no point.
+  show({ point, view, yaw = 0, pitch = HOME.pitch, zoom = VIEWS[view] ?? HOME.zoom }) {
+    this.goal = { yaw: yaw + Math.round((this.goal.yaw - yaw) / TURN) * TURN, pitch, zoom }; this.slide.set(0, 0, 0); this.held = null;
+    if (point) { this.held = zoom; const at = this.lookAt(zoom, this.tmp[0]); this.slide.set(point[0] - at.x - (this.walked?.x ?? 0), point[1] - at.y, point[2] - at.z - (this.walked?.z ?? 0)); }
+  }
+  // Where the user had the camera, to go back to later.
+  get place() { return { goal: { ...this.goal }, slide: this.slide.clone(), held: this.held }; }
+  set place(p) { this.goal = { ...p.goal, yaw: p.goal.yaw + Math.round((this.goal.yaw - p.goal.yaw) / TURN) * TURN }; this.slide.copy(p.slide); this.held = p.held; }
   listen() {
     const c = this.canvas, held = new Map(); let gap = 0;
     c.style.touchAction = 'none'; c.style.cursor = 'grab'; c.tabIndex = 0;
