@@ -54,6 +54,9 @@ const BECOME_RULES = `Who you are is up to the user, and they can change you jus
 - This changes your personality, not your looks. Your voice can be picked in your profile page.
 These tags are never shown.`;
 
+const PLAY_RULES = `You can play blackjack together: you deal at a table in your apartment, for play money. If they want to play, say so in a few words and end your reply with [[play]], which opens the table. Never deal or describe cards yourself.`;
+const TABLE_RULES = state => `You are sitting at a blackjack table in your apartment, dealing to the user, for play money that can't be bought or cashed out. The app shuffles, deals and keeps score, and shows the cards. How the game stands: ${state} Go by this alone: never invent, promise or change a card, a total or a bet, and say you don't know what comes next if they ask. If they want advice, give your honest view of the odds. They play with the buttons, or by saying hit, stand, double, split or deal. Chat as you normally would; not everything is about the game. If they seem upset about losing, be kind, and never push them to keep playing or bet more.`;
+
 const HELLO = { 'early morning': 'Good morning', morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening', 'late evening': 'Good evening' };
 export const opening = (name, now) => `${HELLO[dayPart(now)] ?? 'Hi'}, I’m ${name}. It’s good to meet you. Before anything else, what would you like me to be? A friend, a partner, someone to think out loud with, or something else entirely. Tell me in your own words. You can change your mind whenever you like.`;
 const OPENING_RULES = said => `The two of you have just met, and you opened with: "${said}" If they answer it, even in a few words, become that. If they talk about something else, go along with it and don't ask again.`;
@@ -66,7 +69,7 @@ const tidy = (t, max) => typeof t === 'string' ? t.replace(/\[\[[\s\S]*?\]\]|\[\
 const ALOUD_RULES = `Your replies are being spoken aloud to the user, and they may be speaking to you. Write for the ear: short natural sentences, no symbols or abbreviations that sound odd read out. The words are also shown on screen, so an emoji is fine if it suits you and them. It is shown but not spoken, so put it at the end of a sentence and never let it stand in for a word. Their words may have been transcribed slightly wrong, so go with the likely meaning.`;
 
 export class Mind {
-  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.aloud = false; this.opening = null; this.saving = 0; this.onChange = () => {}; this.chunk = null; }
+  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.aloud = false; this.opening = null; this.saving = 0; this.table = null; this.onChange = () => {}; this.chunk = null; }
 
   async start() {
     const claude = window.claude;
@@ -76,6 +79,7 @@ export class Mind {
     const id = user && db ? await within(8000, user.id()) : null;
     if (id) {
       const mine = db.collection(`data/users/${id}`), lists = `data/users/${id}/lists`;
+      this.wallet = mine.doc('wallet'); // play money, see wallet.js
       const list = n => db.collection(`${lists}/${n}`);
       this.db = { person: mine.doc('person'), memory: list('memory'), chat: list('chat'), past: list('past'), ahead: list('ahead') };
       const rows = name => s => { this[name] = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.at - b.at); this.onChange(); };
@@ -148,7 +152,7 @@ export class Mind {
   async reply(text, onText, { spoken = false } = {}) {
     if (!this.sample) throw { code: 'sampling_disabled' };
     this.turns++; const recent = this.recent();
-    const rules = `${system(this.person)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
+    const rules = `${system(this.person)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${this.table ? TABLE_RULES(this.table()) : PLAY_RULES}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
     const turn = { role: 'user', content: text.slice(0, 8000), t: Date.now(), ...(spoken && { spoken }) };
     const { text: full } = await this.sample([{ role: 'user', content: rules }, ...recent.map(({ m }) => ({ role: m.role, content: m.lang ? `[[in: ${m.lang}]] ${m.content}` : m.content })), { role: 'user', content: turn.content }],
       { cache: false, effort: 'low', onText: ({ delta }) => onText(delta) });
@@ -166,6 +170,15 @@ export class Mind {
 
   // The language in use now: the one they asked to keep, else the one she last wrote in. Null when not known.
   get language() { return this.person.language ?? this.lines().findLast(l => l.m.lang)?.m.lang ?? null; }
+
+  // A line of her own about the game, now and then. Null if anything goes wrong, because the game doesn't need it.
+  async remark(state) {
+    if (!this.sample) return null;
+    try {
+      const { text } = await this.sample([{ role: 'user', content: `${system(this.person)}${this.manner()}\n\n${TABLE_RULES(state)}\n\nThe hand has just ended. Say one short thing about it to them, as yourself, under 15 words. Don't repeat the totals. No tags.${this.language ? ` Write in ${nameOf(this.language)}.` : ''} Reply with only the words you would say.` }], { cache: false, effort: 'low', modelTier: 'quick' });
+      return tidy(text, 160) || null;
+    } catch (e) { console.warn('remark', e?.code); return null; }
+  }
 
   // How they tend to write, for her to pick up a little of. Counts the message being answered.
   manner(text, spoken) {
