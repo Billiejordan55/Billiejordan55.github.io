@@ -9,7 +9,7 @@
 # 3. The rest pose: she is posed like the present character, at her own proportions, so recorded and described moves carry over.
 # A real export (27 December 2026, Unreal 5.8.4) has about 24,000, 12,000, 6,000 and 2,500 points in the face at --lod 0 to 3, and 30,000, 7,600, 3,300 and 1,000 in the body.
 # textures.json: {"skin": {"map": "path.png", "normal": "path.png", "size": 2048}, ...}, with the names in MATERIAL below.
-# Hair and clothes aren't in Epic's export. --keep takes parts by material name from the present character and moves them to her new proportions;
+# Hair and clothes aren't in Epic's export. --curves adds hair drawn as curves (hair.py). --keep takes parts by material name from the present character and moves them to her new proportions;
 # it doesn't refit them to a new head or body shape.
 import argparse, io, json, os, struct, sys
 import numpy as np
@@ -160,7 +160,15 @@ def skeleton(path):  # names, parents and rest positions of the present characte
     for i in joints: add(i)
     return [N[i]['name'] for i in order], {N[i]['name']: N[up[i]]['name'] if up.get(i) in joints else None for i in order}, np.array([world(i)[:3, 3] for i in order])
 
-def keep(out, path, wanted, names, shift, report):  # copies parts of the present character, moved with their joints
+def curls(out, a, names, shift, report):  # hair from curves drawn on her resting head, in the picture and colour of the present hair
+    import hair
+    P, N, UV, C, I = hair.strips(a.curves, a.curves_share, a.curves_to); h = names.index('Head'); g = out.g; keep(out, a.present, ['hair'], names, np.zeros((len(names), 3)), [], paint_only=True)
+    J = np.zeros((len(P), 4), 'u1'); J[:, 0] = h; W = np.zeros((len(P), 4), 'f4'); W[:, 0] = 1
+    prim = {'attributes': {'POSITION': out.acc((P + shift[h]).astype('f4'), 'VEC3', 34962), 'NORMAL': out.acc(N.astype('f4'), 'VEC3', 34962), 'TEXCOORD_0': out.acc(UV.astype('f4'), 'VEC2', 34962), 'COLOR_0': out.acc(np.c_[(C * 255).round(), np.full(len(C), 255)].astype('u1'), 'VEC4', 34962, True),
+            'JOINTS_0': out.acc(J, 'VEC4', 34962), 'WEIGHTS_0': out.acc(W, 'VEC4', 34962)}, 'indices': out.acc(I.ravel().astype('u4'), 'SCALAR', 34963), 'material': len(g['materials']) - 1}
+    g['meshes'].append({'name': 'hair', 'primitives': [prim]}); g['nodes'].append({'name': 'hair', 'mesh': len(g['meshes']) - 1, 'skin': 0}); g['nodes'][0]['children'].append(len(g['nodes']) - 1); report.append(f'hair from curves: {len(P)} points, {len(I)} triangles')
+
+def keep(out, path, wanted, names, shift, report, paint_only=False):  # copies parts of the present character, moved with their joints
     b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; old = json.loads(b[20:20 + n]); data = b[28 + n:]; g = out.g; remap = np.array([names.index(old['nodes'][j]['name']) for j in old['skins'][0]['joints']]); done = {}
     def read(i):
         x = old['accessors'][i]; v = old['bufferViews'][x['bufferView']]; t = {5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}[x['componentType']]; k = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[x['type']]
@@ -178,6 +186,7 @@ def keep(out, path, wanted, names, shift, report):  # copies parts of the presen
         for p in mesh['primitives']:
             name = old['materials'][p['material']]['name']
             if name not in wanted: continue
+            if paint_only: paint(p['material']); return
             at = {}; J, w = read(p['attributes']['JOINTS_0'])[0], read(p['attributes']['WEIGHTS_0'])[0].astype(float); w = w / w.sum(1, keepdims=True); J = remap[J]
             for k, i in p['attributes'].items():
                 v, kind, norm = read(i); v = np.where(w > 0, J, 0).astype('u1') if k == 'JOINTS_0' else (v + np.einsum('vk,vki->vi', w, shift[J])).astype('f4') if k == 'POSITION' else v; at[k] = out.acc(v, kind, 34962, norm)
@@ -192,7 +201,7 @@ def picture(out, spec, key):
     g.setdefault('textures', []).append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g['images']) - 1}}}); g['extensionsUsed'] = g['extensionsRequired'] = ['EXT_texture_webp']; return {'index': len(g['textures']) - 1}
 
 def main():
-    a = argparse.ArgumentParser(); [a.add_argument(x) for x in ('head', 'body', 'present', 'out')]; a.add_argument('--lod', type=int, default=1); a.add_argument('--body-lod', type=int, default=1); a.add_argument('--textures'); a.add_argument('--keep', nargs='*', default=[]); a = a.parse_args()
+    a = argparse.ArgumentParser(); [a.add_argument(x) for x in ('head', 'body', 'present', 'out')]; a.add_argument('--lod', type=int, default=1); a.add_argument('--body-lod', type=int, default=1); a.add_argument('--textures'); a.add_argument('--keep', nargs='*', default=[]); a.add_argument('--curves'); a.add_argument('--curves-share', type=float, default=1); a.add_argument('--curves-to', type=json.loads); a = a.parse_args()
     names, parent, want = skeleton(a.present); rigs = {'head': Rig(a.head), 'body': Rig(a.body)}; have = np.full((len(names), 3), np.nan)
     for rig in (rigs['body'], rigs['head']):  # the head file places the head, neck and eyes
         for i, n in enumerate(rig.names):
@@ -231,6 +240,7 @@ def main():
             prim['material'] = kinds.index(kind); g['meshes'].append({'name': name, 'primitives': [prim], **({'extras': {'targetNames': list(target)}} if target else {})})
             g['nodes'].append({'name': name, 'mesh': len(g['meshes']) - 1, 'skin': 0}); g['nodes'][0]['children'].append(len(g['nodes']) - 1); report.append(f'{name}: {len(lp)} points, {len(tri)} triangles, {len(target)} shapes')
     if a.keep: keep(out, a.present, a.keep, names, at - want, report)
+    if a.curves: curls(out, a, names, at - have, report)
     out.save(a.out); print('\n'.join(report)); print(f'{os.path.getsize(a.out) / 1e6:.1f} MB')
 
 if __name__ == '__main__': main()

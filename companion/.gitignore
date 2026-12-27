@@ -3,3 +3,4 @@ build/web/
 release/
 __pycache__/
 *.dna
+*.curves
