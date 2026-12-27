@@ -1,8 +1,6 @@
 # Builds the user's own character from a clothed Microsoft Rocketbox adult (MIT): web/you/man.json and web/you/woman.json.
 #   pip install bpy numpy pillow
 #   python avatar/you.py <Rocketbox checkout> web/you man|woman
-# The companions besides Mira are made the same way, with every face shape kept so that they can talk:
-#   python avatar/you.py <Rocketbox checkout> web/companions astrid|naomi|elena|vivian|rowan   (then avatar/pack-phone.py on the results)
 # Same bone names as the companion, so renderer/body.js can move it. The recordings to go with it come from motion/you.py.
 import base64, glob, io, json, os, struct, sys
 import bpy
@@ -10,8 +8,7 @@ from PIL import Image
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'motion'))
 from convert import BONES
 
-SRC, OUT, WHO = sys.argv[1:4]; COMPANIONS = {'astrid': 'Female_Adult_04', 'naomi': 'Business_Female_01', 'elena': 'Female_Adult_11', 'vivian': 'Business_Female_02', 'rowan': 'Female_Adult_13'}
-AVATAR = {'man': 'Male_Adult_07', 'woman': 'Female_Adult_14', **COMPANIONS}[WHO]; DIR = glob.glob(f'{SRC}/Assets/Avatars/*/{AVATAR}')[0]; TALKS = WHO in COMPANIONS
+SRC, OUT, WHO = sys.argv[1:4]; AVATAR = {'man': 'Male_Adult_07', 'woman': 'Female_Adult_14'}[WHO]; DIR = f'{SRC}/Assets/Avatars/Adults/{AVATAR}'
 FACE = {'EyeBlinkLeft', 'EyeBlinkRight', 'MouthSmileLeft', 'MouthSmileRight', 'JawOpen', 'BrowInnerUp', 'BrowDownLeft', 'BrowDownRight', 'BrowOuterUpLeft', 'BrowOuterUpRight', 'CheekSquintLeft', 'CheekSquintRight', 'EyeSquintLeft', 'EyeSquintRight', 'MouthFrownLeft', 'MouthFrownRight', 'EyeWideLeft', 'EyeWideRight'}
 bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=f'{DIR}/Export/{AVATAR}_facial.fbx')
 arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE'); mesh = next(o for o in bpy.data.objects if o.type == 'MESH')
@@ -38,20 +35,19 @@ bpy.ops.object.mode_set(mode='OBJECT')
 for b in arm.data.bones: b.name = NAME[short(b.name)]
 for k in list(mesh.data.shape_keys.key_blocks)[1:]:
     p = k.name.split('_')
-    if TALKS and p[0] == 'AA' and p[3] != 'Sil': k.name = 'viseme_' + {'KK': 'kk'}.get(p[3], p[3])
-    elif p[0] == 'AK' and (TALKS or p[2] in FACE): k.name = p[2][0].lower() + p[2][1:]
+    if p[0] == 'AK' and p[2] in FACE: k.name = p[2][0].lower() + p[2][1:]
     else: mesh.shape_key_remove(k)
 select(mesh); bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=4); bpy.ops.object.vertex_group_normalize_all(group_select_mode='ALL', lock_active=False)
 
-SIZE = {'head_color': (2048 if TALKS else 1024, 88), 'head_normal': (1024, 82), 'body_color': (2048, 84), 'body_normal': (1024, 82), 'opacity_color': (1024 if TALKS else 512, 88), 'glasses_opacity_color': (256, 88)}
+SIZE = {'head_color': (1024, 88), 'head_normal': (1024, 82), 'body_color': (2048, 84), 'body_normal': (1024, 82), 'opacity_color': (512, 88)}
 def picture(kind, m, slot):
-    f = glob.glob(f'{DIR}/Textures/f[0-9][0-9][0-9]_{kind}.tga')[0] if TALKS else glob.glob(f'{DIR}/Textures/*_{kind}.tga')[0]; t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(f); t.image.name = kind
+    f = glob.glob(f'{DIR}/Textures/*_{kind}.tga')[0]; t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(f); t.image.name = kind
     if slot == 'normal': t.image.colorspace_settings.name = 'Non-Color'
     return t
 for s in mesh.material_slots:
-    part = next(p for p in ('head', 'body', 'glasses', 'opacity') if s.material.name.endswith(p) or p in s.material.name); m = bpy.data.materials.new(part); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; L = m.node_tree.links
-    b.inputs['Roughness'].default_value = .62 if part == 'head' else .82; b.inputs['Metallic'].default_value = 0; see = part in ('opacity', 'glasses'); t = picture('glasses_opacity_color' if part == 'glasses' else f'{part}_color', m, 'colour'); L.new(t.outputs[0], b.inputs['Base Color'])
-    if see: L.new(t.outputs[1], b.inputs['Alpha'])
+    part = next(p for p in ('head', 'body', 'opacity') if p in s.material.name); m = bpy.data.materials.new(part); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; L = m.node_tree.links
+    b.inputs['Roughness'].default_value = .62 if part == 'head' else .82; b.inputs['Metallic'].default_value = 0; t = picture(f'{part}_color', m, 'colour'); L.new(t.outputs[0], b.inputs['Base Color'])
+    if part == 'opacity': L.new(t.outputs[1], b.inputs['Alpha'])
     else: n = m.node_tree.nodes.new('ShaderNodeNormalMap'); L.new(picture(f'{part}_normal', m, 'normal').outputs[0], n.inputs[1]); L.new(n.outputs[0], b.inputs['Normal'])
     s.material = m
 for p in mesh.data.polygons: p.use_smooth = True

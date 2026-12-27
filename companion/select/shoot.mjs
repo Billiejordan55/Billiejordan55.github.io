@@ -1,4 +1,4 @@
-// Takes the pictures for the select screen from the page itself: node select/shoot.mjs [mira astrid ... home beach cafe]
+// Takes the pictures for the select screen from the page itself: node select/shoot.mjs [mira home beach cafe]
 // Run it again whenever a companion's looks or a place changes. Needs Playwright with Chromium. Writes web/select/<id>.webp.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { createRequire } from 'node:module';
 import { COMPANIONS } from '../web/companions.js';

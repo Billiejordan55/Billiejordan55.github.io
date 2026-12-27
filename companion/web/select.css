@@ -27,5 +27,9 @@
   #select .faces { left: calc(14px + env(safe-area-inset-left, 0px)); bottom: 8px; gap: 10px; } #select .face { width: 64px; height: 66px; border-radius: 13px; } #select .faces button > span:last-child { display: none; } #select .lock { width: 24px; height: 24px; right: 4px; bottom: 4px; } #select .lock svg { width: 15px; height: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { #select .art-full > div { animation: none; } } .calm #select .art-full > div { animation: none; }
-/* The store's clothes and accessories only fit Mira. */
-.only-hers :is(.her-clothes, #kinds [value=outfit], #kinds [value=worn], #kinds [value=jacket]) { display: none; }
+/* Whoever the user has made can be changed or deleted, and the last tile is for someone new. */
+#select .mine { display: flex; gap: 8px; margin-top: 10px; } #select .mine button { background: none; color: var(--quiet); padding: 6px 12px; } #select .mine button:hover { color: var(--silk); }
+#select[data-step=who] .face img.own { margin-top: -18%; }
+#select .plus { display: grid; place-items: center; width: 100%; height: 100%; color: var(--gold); } #select .plus svg { width: 34px; height: 34px; } #select .face:has(.lock) .plus { opacity: .4; }
+/* The store's glasses, earrings and the like only fit Mira's head. */
+.only-hers :is(#kinds [value=worn]) { display: none; }

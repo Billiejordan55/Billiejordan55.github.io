@@ -25,7 +25,7 @@ export class Store {
     $('daily').onclick = $('check-in-take').onclick = () => this.checkIn(); $('check-in-later').onclick = () => { this.later = true; this.drawCheckIn(); }; $('top-up').textContent = `Add ${COIN.topUp} free`; $('top-up').onclick = () => wallet.topUp();
     $('offer-close').onclick = () => this.pick(null); this.draw();
   }
-  // Whether the companion who is here can use it. Clothes and accessories are made for Mira.
+  // Whether the companion who is here can use it. Accessories are made to fit Mira's head.
   fits(g) { return this.app.fits?.(g) ?? true; }
   get room() { const r = this.app.room(); return GOODS[r]?.kind === 'room' && this.owns(GOODS[r]) ? r : 'dawn'; }
   // Whether the camera is on a thing in the room and not on her, so that thing is what's sharp.

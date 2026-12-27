@@ -6,7 +6,7 @@ import { related, about, clip, away, dateOf, isoDay, dayStart, validDay, nearest
 import { manner } from './manner.js';
 import { code, languageRules, nameOf } from './language.js';
 import { Vault, guard } from './vault.js';
-import { COMPANIONS, FIRST, THEIRS, own } from './companions.js';
+import { COMPANIONS, FIRST, SLOTS, THEIRS, bring, character, madeOnes, own } from './companions.js';
 
 const KEEP = 60, CHUNK = 40;
 const RECENT = 20;          // messages always sent word for word
@@ -90,16 +90,16 @@ const CALL_RULES = `You are on a voice call with them right now. Answer as peopl
 
 const WHERE = { home: 'in your apartment', beach: 'on a quiet beach at sunset', cafe: 'at a rooftop café at dusk' };
 export class Mind {
-  constructor() { this.be(FIRST); this.known = new Promise(r => { this.settle = r; }); this.shared = {}; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.raisedAt = 0; this.brought = []; this.aloud = this.calling = false; this.opening = null; this.saving = 0; this.table = this.doing = null; this.music = null; this.onChange = () => {}; this.scene = () => ''; this.surroundings = () => ''; this.chunk = null; this.keeps = true; this.echo = true; this.length = 'usual'; this.vault = null; }
+  constructor() { this.pictures = {}; this.be(FIRST); this.known = new Promise(r => { this.settle = r; }); this.shared = {}; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.raisedAt = 0; this.brought = []; this.aloud = this.calling = false; this.opening = null; this.saving = 0; this.table = this.doing = null; this.music = null; this.onChange = () => {}; this.scene = () => ''; this.surroundings = () => ''; this.chunk = null; this.keeps = true; this.echo = true; this.length = 'usual'; this.vault = null; }
 
   // Who this is. The name and personality they come with are what "original" means.
-  be(who) { this.who = who; const { name, personality, looks } = COMPANIONS[who]; this.base = { name, personality, ...(looks && { looks }) }; this.person = { ...this.base }; }
+  be(who) { if (!COMPANIONS[who]) who = FIRST; this.who = who; const { name, personality, looks } = COMPANIONS[who]; this.base = { name, personality, ...(looks && { looks }) }; this.person = { ...this.base }; }
   // The user's own document holds what is the same whoever they are with. Mira's name and personality are in it too, from when there was only her.
   compose(theirs) { const all = { ...this.shared }; if (this.who !== FIRST) for (const k of THEIRS) delete all[k]; this.person = { ...this.base, ...all, ...theirs }; }
 
   // who: the companion this device was last with, or null to go by what is saved. `known` resolves to the answer as soon as there is one.
   async start(who = null) {
-    if (who) { this.be(who); this.settle(who); }
+    if (who) { this.be(who); if (who === FIRST) this.settle(who); } // someone the user made is only certain once what is saved has been read
     try { return await this.open(who); } finally { this.settle(this.who); }
   }
   async open(who) {
@@ -114,11 +114,11 @@ export class Mind {
       this.settings = mine.doc('settings'); // see settings.js
       this.achievements = mine.doc('achievements');
       this.wallet = mine.doc('wallet'); // play money, see wallet.js
-      const person = mine.doc('person'), user = await this.first(person, s => { if (s.exists && !this.saving) { this.shared = s.data(); this.compose(this.who === FIRST ? {} : this.theirs); this.onChange(); } });
-      if (user?.exists) this.shared = user.data();
-      if (!who) this.be(COMPANIONS[this.shared.companion] ? this.shared.companion : FIRST); this.settle(this.who); this.theirs = {}; this.compose({});
+      const person = mine.doc('person'), user = await this.first(person, s => { if (s.exists && !this.saving) { this.shared = s.data(); bring(this.shared.made); this.compose(this.who === FIRST ? {} : this.theirs); this.onChange(); } });
+      if (user) { this.shared = user.exists ? user.data() : {}; bring(this.shared.made); } // the copy on this device only matters when this can't be read
+      this.be(who ?? this.shared.companion); this.settle(this.who); this.theirs = {}; this.compose({});
       const mira = this.who === FIRST, list = n => db.collection(`${lists}/${own(n, this.who)}`);
-      this.db = { person, theirs: mira ? null : mine.doc(own('person', this.who)), memory: list('memory'), chat: list('chat'), past: list('past'), ahead: list('ahead') };
+      this.db = { person, theirs: mira ? null : mine.doc(own('person', this.who)), of: n => mine.doc(n), memory: list('memory'), chat: list('chat'), past: list('past'), ahead: list('ahead') };
       const rows = name => s => { this[name] = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.at - b.at); this.onChange(); };
       const loaded = await Promise.all([
         mira ? user : this.first(this.db.theirs, s => { if (s.exists && !this.saving) { this.theirs = s.data(); this.compose(this.theirs); this.onChange(); } }),
@@ -449,7 +449,10 @@ export class Mind {
     const { name, personality } = this.person;
     for (const k of ['name', 'personality']) if (p[k]?.trim()) this.person[k] = p[k].trim();
     if (this.person.name !== name || this.person.personality !== personality) this.person.before = { name, personality };
-    for (const k of ['voice', 'speaks', 'room', 'opens', 'you', 'language', 'companion', 'unlocked']) if (p[k] !== undefined) this.person[k] = p[k];
+    for (const k of ['voice', 'speaks', 'room', 'opens', 'you', 'language', 'companion', 'unlocked', 'made']) if (p[k] !== undefined) this.person[k] = p[k];
+    const me = this.who !== FIRST && COMPANIONS[this.who];
+    if (me && (this.person.name !== me.name || this.person.personality !== (me.now ?? me.personality))) this.person.made = { ...madeOnes(), [this.who]: { ...character(me), name: this.person.name, now: this.person.personality } }; // so that the select screen and the creator know
+    if (p.made || this.person.made) bring(this.person.made);
     if (!this.db) return false;
     this.saving++;
     const { looks, ...all } = this.person, pick = own => Object.fromEntries(Object.entries(all).filter(([k]) => THEIRS.includes(k) === own));
@@ -458,6 +461,20 @@ export class Mind {
     this.personWrite = write.catch(() => {});
     try { await write; return true; } catch { return false; } finally { this.saving--; }
   }
+  // ---- characters the user makes ----
+  // Saves one, new or changed, with its picture. Resolves to whether it will still be there next time.
+  async create(id, c, picture) {
+    const who = character(c); if (!SLOTS.includes(id) || !who) return false; const before = COMPANIONS[id]; who.at = before?.at || Date.now();
+    if (id === this.who && before) { this.base = { ...this.base, name: who.name, personality: who.personality }; this.person.name = who.name; this.person.personality = who.personality; }
+    const saved = await this.savePerson({ made: { ...madeOnes(), [id]: who } }); this.pictures[id] = picture; if (!saved) return false;
+    try {
+      if (id !== this.who) { const doc = this.db.of(own('person', id)), s = await doc.get(); if (s.exists) await doc.set({ ...s.data(), name: who.name, personality: who.personality }); }
+      if (picture) await this.db.of(own('picture', id)).set({ at: Date.now(), src: picture });
+    } catch (e) { console.warn('create', e?.code); }
+    return true;
+  }
+  // The pictures of them, for the select screen.
+  async portraits() { if (this.db) await Promise.all(SLOTS.filter(id => COMPANIONS[id] && !this.pictures[id]).map(async id => { try { const s = await this.db.of(own('picture', id)).get(), src = s.exists && s.data().src; if (/^data:image\/(webp|jpeg|png);base64,/.test(src)) this.pictures[id] = src; } catch { /* it is drawn without one */ } })); return this.pictures; }
   async clear() {
     this.era++;
     try {

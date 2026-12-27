@@ -98,7 +98,7 @@ class YourBody extends Body {
   }
 }
 
-export function dressYou(model, renderer) {
+function dressYou(model, renderer) {
   model.traverse(o => {
     if (!o.isMesh) return; const m = o.material, hair = m.name === 'opacity'; o.frustumCulled = false; o.receiveShadow = true; o.castShadow = !hair; m.envMapIntensity = 0.9; m.metalness = 0;
     for (const k of ['map', 'normalMap']) if (m[k]) m[k].anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());

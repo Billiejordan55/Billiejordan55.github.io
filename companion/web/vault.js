@@ -1,17 +1,17 @@
 // Everything the page has saved for this user: a backup of it, erasing it in parts or in full, and taking that back.
 // It only ever touches data/users/<their own id>. Nothing is removed until a copy of it is safely in lists/trash, where it stays for a week.
-import { OTHERS, own } from './companions.js';
+import { SLOTS, own } from './companions.js';
 export const KEEP_DAYS = 7;
 const DAY = 864e5, SLICE = 60000;
-// Each companion has a list of their own of every kind, such as chat and chat-astrid.
-const each = (...kinds) => kinds.flatMap(k => [k, ...OTHERS.map(id => own(k, id))]), LISTS = each('chat', 'past', 'memory', 'ahead'), kindOf = path => path.includes('/') ? path.split('/')[0].split('-')[0] : null;
+// Each companion has a list of their own of every kind, such as chat and chat-own1.
+const each = (...kinds) => kinds.flatMap(k => [k, ...SLOTS.map(id => own(k, id))]), LISTS = each('chat', 'past', 'memory', 'ahead'), kindOf = path => path.includes('/') ? path.split('/')[0].split('-')[0] : null;
 
 // The one list of what the page stores. Documents beside `person` that nobody named here are found anyway, and belong to `other`.
 // A new list under lists/, or a new key in browser storage, has to be added here.
 export const PARTS = {
   chats: { label: 'Chats', about: 'Every message with each companion, and their notes on past chats.', lists: each('chat', 'past') },
   memories: { label: 'Memories', about: 'What she knows about you, and what she meant to ask. If your chats stay, you can still read them, but she no longer uses them. She still knows what you gave her from the store.', lists: each('memory', 'ahead'), quiets: true },
-  her: { label: 'Who she is', about: 'Names, personalities and the room go back to how they came.', docs: OTHERS.map(id => own('person', id)), fields: ['name', 'personality', 'before', 'room'] },
+  her: { label: 'Who she is', about: 'Mira and the room go back to how they came, and the characters you made are deleted.', docs: SLOTS.flatMap(id => [own('person', id), own('picture', id)]), local: ['made', 'pictures'], fields: ['name', 'personality', 'before', 'room', 'made'] },
   play: { label: 'Play money, purchases and achievements', about: 'Coins, everything bought or won, gifts, achievements and any blackjack hand in progress.', docs: ['wallet', 'achievements'], local: ['blackjack'] },
   settings: { label: 'Settings', about: 'Everything on the settings screen, your shortcuts, her voice, your character, and who you chose and unlocked.', docs: ['settings'], local: ['companion.settings', 'entered', 'companion', 'place', 'folded', 'music-volume', 'pace', 'phone-voice'], restOfPerson: true },
   other: { label: 'Anything else', about: 'What other features have saved for you.', rest: true },
@@ -119,6 +119,20 @@ export class Vault {
   erase(parts) {
     const keys = parts.flatMap(p => PARTS[p]?.local ?? []);
     return this.apply(docs => this.plan(docs, parts), Object.fromEntries(keys.map(k => [k, null])), { why: 'reset', parts });
+  }
+  // Deletes one character the user made, with their chats, memories and picture. It can be undone like a reset.
+  forget(id) {
+    return this.apply(docs => {
+      const gone = Object.keys(docs).filter(p => p.split('/')[0].endsWith(`-${id}`)).map(path => ({ path, was: docs[path], to: null })), change = (path, to) => { if (docs[path] && !same(docs[path], to)) gone.push({ path, was: docs[path], to }); };
+      const { [id]: _, ...made } = docs.person?.made ?? {}, { companion, ...person } = docs.person ?? {}; change('person', { ...person, made, ...(companion && companion !== id && { companion }) });
+      const w = docs.wallet; if (w) { const { [id]: __, ...outfits } = w.outfits ?? {}; change('wallet', { ...w, ...(w.outfits && { outfits }), gifts: (w.gifts ?? []).filter(g => g.to !== id) }); }
+      return gone;
+    }, this.without(id), { why: 'reset', parts: ['her'] });
+  }
+  // What this browser holds, less one character.
+  without(id) {
+    const now = this.local(['made', 'pictures', 'companion']), out = {}; for (const k of ['made', 'pictures']) if (now[k]) try { const { [id]: _, ...rest } = JSON.parse(now[k]); out[k] = JSON.stringify(rest); } catch { out[k] = null; }
+    if (now.companion === id) out.companion = 'mira'; return out;
   }
   // Puts everything as it is in the file. What was here before is kept for undoing, like a reset.
   restore(file) {

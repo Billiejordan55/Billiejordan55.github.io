@@ -44,6 +44,46 @@ export function skin(o) {
   };
   m.customProgramCacheKey = () => `skin-${face}`; return m;
 }
+// The skin of a face from the character creator (maker.js). Its pictures hold only how skin varies, so every colour here can change while you watch.
+// The first square of the layout is the face; everything past it (ears' backs, neck, chest) is plain skin with pores.
+export function madeSkin(o, colours) {
+  const m = new THREE.MeshPhysicalMaterial({ map: o.map, normalMap: o.fine, roughness: 0.52, specularIntensity: 0.6, clearcoat: 0.09, clearcoatRoughness: 0.34, sheen: 0.10, sheenRoughness: 0.45, sheenColor: new THREE.Color('#ffd9c4') });
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, colours, { poreMap: { value: poreTexture() }, marks: { value: o.marks } });
+    s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nvarying vec3 vRest;'), '#include <uv_vertex>', '#include <uv_vertex>\nvRest = position;');
+    let f = s.fragmentShader;
+    f = swap(f, '#include <common>', `#include <common>
+      uniform sampler2D poreMap, marks; uniform vec3 tone, lipTone, browTone, lidTone, cheekTone; uniform vec4 browShape; uniform float freckles, gloss, liner, contrast; varying vec3 vRest;
+      vec3 skinSmooth; vec3 skinFine; const float skinInside = 0.0; float lipsHere;
+      float dab( vec2 p, vec2 c, vec2 r ) { p.x = abs( p.x - 0.5 ); vec2 d = ( p - vec2( 0.5 - c.x, c.y ) ) / r; return exp( - dot( d, d ) ); }`);
+    f = swap(f, '#include <map_fragment>', `
+      vec2 at = vMapUv; float onFace = step( at.x, 1.0 ) * step( at.y, 1.0 ) * step( 0.0, at.y );
+      vec3 vary = mix( vec3( 1.0 ), texture2D( map, at ).rgb * 2.0, onFace ); vary = 1.0 + ( vary - 1.0 ) * contrast;
+      // Brows: x lifts them, y arches them, z thickens, w is how dense they are.
+      float bx = clamp( ( abs( at.x - 0.5 ) - 0.038 ) / 0.235, 0.0, 1.0 );
+      float mid = 0.800 + 0.0135 * smoothstep( 0.0, 0.7, bx ) - 0.006 * smoothstep( 0.75, 1.0, bx ); vec2 b = at; b.y -= browShape.x + browShape.y * ( 1.0 - pow( ( bx - 0.55 ) / 0.55, 2.0 ) ); b.y = mid + ( b.y - mid ) / browShape.z;
+      vec3 mark = texture2D( marks, at ).rgb * onFace; float brow = texture2D( marks, b ).g * onFace * step( 0.76, at.y ) * step( at.y, 0.87 ); lipsHere = mark.r;
+      vec3 c = tone * vary;
+      c *= mix( vec3( 1.0 ), vec3( 0.62, 0.43, 0.33 ), mark.b * freckles );
+      c = mix( c, c * cheekTone, 0.9 * onFace * dab( at, vec2( 0.265, 0.625 ), vec2( 0.10, 0.075 ) ) );
+      float lid = dab( at, vec2( 0.352, 0.738 ), vec2( 0.075, 0.026 ) ) * onFace; c = mix( c, c * lidTone, lid );
+      float edge = onFace * dab( at, vec2( 0.350, 0.7205 ), vec2( 0.064, 0.0065 ) ); c *= 1.0 - liner * 0.85 * smoothstep( 0.25, 0.75, edge );
+      c = mix( c, lipTone * ( 0.80 + 0.20 * vary ), lipsHere * 0.92 );
+      c = mix( c, browTone, clamp( brow * browShape.w, 0.0, 0.96 ) );
+      // Under the hair the scalp takes the hair's colour, so that a parting doesn't look bald. The line runs as in maker/strands.py.
+      vec3 up = normalize( vRest - vec3( 0.0, 1.615, -0.055 ) ); float turn = atan( abs( up.x ), up.z ) / 3.14159;
+      float line = turn < 0.34 ? mix( 0.74, 0.46, smoothstep( 0.10, 0.34, turn ) ) : turn < 0.5 ? mix( 0.46, 0.05, ( turn - 0.34 ) / 0.16 ) : mix( 0.05, -0.62, smoothstep( 0.5, 0.85, turn ) );
+      c = mix( c, browTone, 0.9 * smoothstep( line - 0.07, line + 0.07, up.y + 0.05 * ( texture2D( poreMap, vMapUv * vec2( 34.0, 3.0 ) ).x - 0.5 ) ) );
+      diffuseColor.rgb *= c;
+      vec3 far = vec3( texture2D( poreMap, vMapUv * 26.0 ).xy * 2.0 - 1.0, 0.0 ); far.z = 0.5 - 0.18 * length( far.xy ); far.xy *= 0.35;
+      vec3 near_ = texture2D( normalMap, at ).rgb; skinFine = mix( far, vec3( near_.xy * 2.0 - 1.0, near_.z ), onFace );`);
+    f = swap(f, '#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness + ( skinFine.z - 0.5 ) * 0.75 - lipsHere * gloss * 0.30, 0.16, 0.9 );');
+    f = swap(f, '#include <normal_fragment_maps>', 'skinSmooth = normal; normal = normalize( normal + tbn[ 0 ] * skinFine.x + tbn[ 1 ] * skinFine.y );');
+    f = swap(f, '#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\nclearcoatNormal = normal;');
+    s.fragmentShader = swap(f, '#include <lights_physical_pars_fragment>', SKIN_LIGHT);
+  };
+  m.customProgramCacheKey = () => 'made-skin'; return m;
+}
 let pores;
 function poreTexture() {
   if (pores) return pores;
@@ -66,11 +106,11 @@ function poreTexture() {
 // The iris sits behind a clear dome, so it shifts as you look round her. The lids shade the white, and a line of moisture lies along the lower one.
 export function eyes(o) {
   const m = new THREE.MeshPhysicalMaterial({ map: o.map, roughness: 0.42, specularIntensity: 0.5, clearcoat: 1, clearcoatRoughness: 0.035, color: '#e2dcd8', envMapIntensity: 0.55 });
-  m.userData.lids = { eyeTurn: { value: new THREE.Matrix3() }, eyeAt: { value: new THREE.Vector3() }, eyeShut: { value: 0 } };
+  m.userData.lids = { eyeTurn: { value: new THREE.Matrix3() }, eyeAt: { value: new THREE.Vector3() }, eyeShut: { value: 0 }, eyeLids: { value: new THREE.Vector2(0.46, -0.40) } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, m.userData.lids);
     let f = s.fragmentShader;
-    f = swap(f, '#include <common>', '#include <common>\nuniform mat3 eyeTurn; uniform vec3 eyeAt; uniform float eyeShut; float eyeShade; float eyeWet; float eyeIris;');
+    f = swap(f, '#include <common>', '#include <common>\nuniform mat3 eyeTurn; uniform vec3 eyeAt; uniform float eyeShut; uniform vec2 eyeLids; float eyeShade; float eyeWet; float eyeIris;');
     f = swap(f, '#include <map_fragment>', `
       vec3 eyeP = - vViewPosition, eX = dFdx( eyeP ), eY = dFdy( eyeP ); vec2 uX = dFdx( vMapUv ), uY = dFdy( vMapUv ); vec3 eyeN = normalize( vNormal );
       vec3 pX = cross( eyeN, eX ), pY = cross( eY, eyeN ); vec3 eT = pY * uX.x + pX * uY.x, eB = pY * uX.y + pX * uY.y; float eS = inversesqrt( max( max( dot( eT, eT ), dot( eB, eB ) ), 1e-20 ) );
@@ -81,10 +121,10 @@ export function eyes(o) {
       diffuseColor *= texture2D( map, irisUv );
       // Where this point is, seen from the head: x outward, y up, z forward, in eyeball radii.
       vec3 place = eyeTurn * ( eyeP - eyeAt );
-      float top = mix( 0.46, -0.30, eyeShut ) - 0.35 * place.x * place.x, low = mix( -0.40, -0.44, eyeShut ) + 0.25 * place.x * place.x;
+      float top = mix( eyeLids.x, -0.30, eyeShut ) - 0.35 * place.x * place.x, low = mix( eyeLids.y, -0.44, eyeShut ) + 0.25 * place.x * place.x;
       eyeShade = 1.0 - 0.72 * smoothstep( top - 0.34, top + 0.04, place.y ); eyeShade *= 1.0 - 0.42 * smoothstep( low + 0.20, low - 0.02, place.y );
       eyeShade *= 1.0 - 0.60 * smoothstep( 0.42, 0.86, abs( place.x ) );
-      eyeWet = smoothstep( low + 0.075, low + 0.02, place.y );
+      eyeWet = smoothstep( low + 0.075, low + 0.02, place.y ) * smoothstep( low - 0.12, low - 0.03, place.y );
       diffuseColor.rgb *= mix( vec3( 1.0, 0.86, 0.80 ), vec3( 1.0 ), eyeShade ) * mix( 0.45, 1.0, eyeShade );`);
     f = swap(f, '#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\nclearcoatNormal = normalize( clearcoatNormal + transpose( eyeTurn )[ 1 ] * 0.9 * eyeWet );');
     f = swap(f, '#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -97,7 +137,7 @@ export function eyes(o) {
 export function watchLids(mesh, face) {
   const side = mesh.geometry.attributes.position; let x = 0; for (let i = 0; i < side.count; i++) x += side.getX(i); const S = x > 0 ? 'Left' : 'Right';
   mesh.geometry.computeBoundingBox(); const size = mesh.geometry.boundingBox.getSize(new THREE.Vector3()).x / 2;
-  const own = mesh.material = mesh.material.clone(), lids = own.userData.lids = { eyeTurn: { value: new THREE.Matrix3() }, eyeAt: { value: new THREE.Vector3() }, eyeShut: { value: 0 } };
+  const own = mesh.material = mesh.material.clone(), lids = own.userData.lids = { eyeTurn: { value: new THREE.Matrix3() }, eyeAt: { value: new THREE.Vector3() }, eyeShut: { value: 0 }, eyeLids: { value: new THREE.Vector2(0.46, -0.40) } };
   own.onBeforeCompile = eyes({ map: null }).onBeforeCompile; own.customProgramCacheKey = () => 'eyes';
   const inner = own.onBeforeCompile; own.onBeforeCompile = s => { inner(s); Object.assign(s.uniforms, lids); };
   const eye = mesh.skeleton.bones.find(b => b.name === `${S}Eye`), head = mesh.skeleton.bones.find(b => b.name === 'Head'), a = new THREE.Matrix4(), rest = new THREE.Matrix4();
@@ -124,13 +164,15 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
   vec3 base = material.diffuseContribution, bright = sqrt( base ); bright = mix( bright, vec3( dot( bright, vec3( 0.3, 0.6, 0.1 ) ) ), 0.45 );
   vec3 light = mix( directLight.color, vec3( dot( directLight.color, vec3( 0.3, 0.6, 0.1 ) ) ), 0.4 );
   reflectedLight.directDiffuse += light * base * RECIPROCAL_PI * mix( soft, sqrt( max( 0.0, 1.0 - dl * dl ) ) * soft, 0.6 ) * 1.3;
-  reflectedLight.directSpecular += light * soft * ( vec3( 0.040, 0.036, 0.032 ) * gleam * hairSpark + bright * 0.10 * tinted ) + light * bright * base * through * 0.9;
+  reflectedLight.directSpecular += light * soft * ( vec3( 0.040, 0.036, 0.032 ) * gleam * hairSpark + bright * 0.10 * tinted ) * HAIR_SHINE + light * bright * base * through * 0.9;
 }
 void RE_Direct_Physical(`).replace('#define RE_Direct RE_Direct_Physical', '#define RE_Direct RE_Direct_Hair').replace('#define RE_Direct\t\t\t\tRE_Direct_Physical', '#define RE_Direct RE_Direct_Hair').replace(/#define\s+RE_Direct\s+RE_Direct_Physical/, '#define RE_Direct RE_Direct_Hair');
 
+// HAIR_SHINE is how bright the gleam is.
 // Dense hair is drawn solid. Thin locks (the right part of the hair picture) are only ever blended, or they break up into dark dashes.
 export function hair(o, solid = true) {
   const m = new THREE.MeshPhysicalMaterial({ map: o.map, vertexColors: true, roughness: 0.62, specularIntensity: 0.25, envMapIntensity: 0.3, side: THREE.DoubleSide, alphaTest: 0.38, alphaToCoverage: true, color: new THREE.Color(0.74, 0.70, 0.68) });
+  m.defines = { ...m.defines, HAIR_SHINE: o.fine ? '0.45' : '1.0', ...(o.fine && { HAIR_FINE: '' }) }; if (o.fine) m.specularIntensity = 0.12; // the creator's hair: single hairs stay out of the solid pass
   m.onBeforeCompile = s => {
     s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec3 hairDir; varying vec3 vHairDir;'), '#include <skinnormal_vertex>', `#include <skinnormal_vertex>
       #ifdef USE_SKINNING
@@ -141,11 +183,11 @@ export function hair(o, solid = true) {
     let f = swap(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vHairDir; vec3 hairAlong; float hairShift; float hairSpark;');
     f = swap(f, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = nonPerturbedNormal = normalize( vNormal );'); // both sides of a strand are lit as one head of hair
     f = swap(f, '#include <map_fragment>', `
-      #ifdef HAIR_SOLID
-        if ( vMapUv.x > 0.375 ) discard;
+      #ifdef HAIR_FINE
+        if ( vMapUv.x > 0.625 ) discard;
       #endif
       #include <map_fragment>
-      float strandTone = dot( sampledDiffuseColor.rgb, vec3( 4.0 ) ); hairAlong = normalize( vHairDir ); hairShift = ( fract( strandTone * 1.7 ) - 0.5 ) * 0.16; hairSpark = 0.4 + 1.2 * saturate( strandTone );`);
+      float strandTone = dot( sampledDiffuseColor.rgb, vec3( ${o.fine ? '0.6' : '4.0'} ) ); hairAlong = normalize( vHairDir ); hairShift = ( fract( strandTone * 1.7 ) - 0.5 ) * 0.16; hairSpark = 0.4 + 1.2 * saturate( strandTone );`);
     s.fragmentShader = swap(f, '#include <lights_physical_pars_fragment>', HAIR_LIGHT);
   };
   return m;
@@ -164,7 +206,7 @@ export function combStrands(geo) {
     a.fromArray(D, i * 3).normalize().toArray(D, i * 3);
     // Light the hair as a rounded mass rather than as flat ribbons: lean every normal outward from the middle of the head, or of the knot.
     b.fromBufferAttribute(P, i); const knot = 1 - THREE.MathUtils.smoothstep(b.distanceTo(KNOT), 0.050, 0.064); b.sub(HEART.lerpVectors(SKULL, KNOT, knot)).normalize(); c.fromBufferAttribute(geo.attributes.normal, i); if (c.dot(b) < 0) c.negate();
-    c.multiplyScalar(0.35).add(b); c.addScaledVector(a, -c.dot(a)).normalize(); geo.attributes.normal.setXYZ(i, c.x, c.y, c.z);
+    c.multiplyScalar(geo.userData.locks ?? 0.35).add(b); c.addScaledVector(a, -c.dot(a)).normalize(); geo.attributes.normal.setXYZ(i, c.x, c.y, c.z);
   }
   geo.setAttribute('hairDir', new THREE.BufferAttribute(D, 3));
 }

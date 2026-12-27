@@ -6,7 +6,7 @@ import { LEVELS, levelFor } from '../src/renderer/quality.js';
 import { unpack, unpackMotions } from '../src/renderer/unpack.js';
 import { Clips } from '../src/renderer/clips.js';
 const web = new URL('../web/', import.meta.url), read = f => fs.readFileSync(new URL(f, web)), json = f => JSON.parse(read(f));
-const FILES = ['character', 'motions', 'you/man', 'you/woman', ...['astrid', 'naomi', 'elena', 'vivian', 'rowan'].map(n => `companions/${n}`), 'you/man-motions', 'you/woman-motions'];
+const FILES = ['character', 'motions', 'you/man', 'you/woman', 'maker/body', 'you/man-motions', 'you/woman-motions'];
 
 test('the phone copies were made from the current files (if not: python avatar/pack-phone.py)', () => {
   for (const f of FILES) assert.equal(json(`${f}-phone.json`).of, createHash('sha256').update(read(`${f}.json`)).digest('hex').slice(0, 16), f);

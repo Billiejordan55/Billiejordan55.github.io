@@ -4,11 +4,11 @@ export const COIN = { one: 'coin', many: 'coins', start: 1000, daily: 200, every
 const GIFTS = 12, LEDGER = 20, MOST = 1e7;
 const whole = n => Number.isFinite(n) ? Math.min(MOST, Math.max(0, Math.floor(n))) : 0;
 const dayOf = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const fresh = () => ({ coins: COIN.start, owned: {}, using: [], gifts: [], daily: '', visits: 0, chat: { day: '', n: 0 }, log: [] });
+const fresh = () => ({ coins: COIN.start, owned: {}, using: [], outfits: {}, gifts: [], daily: '', visits: 0, chat: { day: '', n: 0 }, log: [] });
 
 export class Wallet {
   // `slotOf` says which items can't be used together: two with the same slot swap places.
-  constructor({ slotOf = () => null, now = Date.now } = {}) { this.slotOf = slotOf; this.now = now; this.state = fresh(); this.ready = false; this.saved = false; this.doc = null; this.watchers = new Set(); this.pending = 0; }
+  constructor({ slotOf = () => null, now = Date.now } = {}) { this.slotOf = slotOf; this.now = now; this.state = fresh(); this.ready = false; this.saved = false; this.doc = null; this.watchers = new Set(); this.pending = 0; this.who = null; }
 
   // `doc` is where it is stored, and `first` waits for what is there and then keeps in step with other tabs.
   // If it can't be read, the wallet works for this visit only and never writes over what it couldn't see.
@@ -19,15 +19,18 @@ export class Wallet {
   }
   take(d) {
     const owned = {}; for (const [id, price] of Object.entries(d.owned ?? {})) owned[id] = whole(price);
-    this.state = { ...fresh(), coins: whole(d.coins ?? COIN.start), owned, using: (Array.isArray(d.using) ? d.using : []).filter(id => id in owned), gifts: Array.isArray(d.gifts) ? d.gifts : [], daily: d.daily ?? '', visits: whole(d.visits), chat: { day: d.chat?.day ?? '', n: whole(d.chat?.n) }, log: Array.isArray(d.log) ? d.log : [] };
+    const outfits = {}; for (const [id, o] of Object.entries(d.outfits ?? {})) if (o in owned) outfits[id] = o;
+    this.state = { ...fresh(), outfits, coins: whole(d.coins ?? COIN.start), owned, using: (Array.isArray(d.using) ? d.using : []).filter(id => id in owned), gifts: Array.isArray(d.gifts) ? d.gifts : [], daily: d.daily ?? '', visits: whole(d.visits), chat: { day: d.chat?.day ?? '', n: whole(d.chat?.n) }, log: Array.isArray(d.log) ? d.log : [] };
     this.tell();
   }
 
   get coins() { return this.state.coins; }
-  get using() { return this.state.using; }
+  // What is in use. The room and the like are shared, but each character the user made has an outfit of her own, kept in `outfits`; `who` is the one who is here, or null for Mira.
+  get using() { if (!this.who) return this.state.using; const o = this.state.outfits[this.who]; return [...this.state.using.filter(id => this.slotOf(id) !== 'outfit'), ...(o ? [o] : [])]; }
   get gifts() { return this.state.gifts; }
   owns(id) { return Object.hasOwn(this.state.owned, id); }
-  uses(id) { return this.state.using.includes(id); }
+  uses(id) { return this.using.includes(id); }
+  dressUp(who, id) { if (!this.ready || id && !this.owns(id)) return false; if (id) this.state.outfits[who] = id; else delete this.state.outfits[who]; this.save(); return true; }
   // Calls back after every change. Returns a way to stop.
   watch(fn) { this.watchers.add(fn); return () => this.watchers.delete(fn); }
   tell() { for (const fn of this.watchers) fn(this); }
@@ -49,11 +52,12 @@ export class Wallet {
   // Gives back everything that was paid.
   refund(id) {
     if (!this.owns(id)) return false;
-    const paid = this.state.owned[id]; delete this.state.owned[id]; this.state.using = this.using.filter(x => x !== id); if (paid) this.earn(paid, id); else this.save(); return true;
+    const paid = this.state.owned[id]; delete this.state.owned[id]; this.state.using = this.state.using.filter(x => x !== id); for (const [who, o] of Object.entries(this.state.outfits)) if (o === id) delete this.state.outfits[who]; if (paid) this.earn(paid, id); else this.save(); return true;
   }
   use(id, on = true) {
     if (!this.owns(id)) return false;
-    const slot = this.slotOf(id); this.state.using = this.using.filter(x => x !== id && !(on && slot && this.slotOf(x) === slot)); if (on) this.state.using.push(id); this.save(); return true;
+    const slot = this.slotOf(id); if (this.who && slot === 'outfit') return this.dressUp(this.who, on ? id : null);
+    this.state.using = this.state.using.filter(x => x !== id && !(on && slot && this.slotOf(x) === slot)); if (on) this.state.using.push(id); this.save(); return true;
   }
   // to: which companion it was for.
   give(id, price, to = 'mira') { if (!this.spend(price, id)) return false; this.state.gifts = [...this.gifts, { id, at: this.now(), ...(to !== 'mira' && { to }) }].slice(-GIFTS); this.save(); return true; }
