@@ -40,7 +40,10 @@ export function shapesAt(t, ms) {
 }
 
 // ---- text to lines ----
-export const speakable = t => t.replace(/\p{Extended_Pictographic}|\u200d|\ufe0f/gu, '').replace(/\s+/g, ' ').trim();
+// Emoji and typed faces are shown but never read out. One that ends a sentence leaves a full stop, so the next doesn't run on.
+const SILENT = '(?:\\p{Extended_Pictographic}|\\p{Emoji_Modifier}|[\\u{1f1e6}-\\u{1f1ff}\\u{e0020}-\\u{e007f}\\u200d\\ufe0f\\u20e3]|(?<=^|\\s)(?:[:;=][\'-]?[)(DPp]|<3|\\^\\^|[xX]D)(?=$|[\\s.!?,]))';
+const BETWEEN = new RegExp(`(?<=[\\p{L}\\p{N}])\\s*${SILENT}(?:\\s*${SILENT})*(?=\\s+\\p{Lu})`, 'gu'), ANY = new RegExp(SILENT, 'gu');
+export const speakable = t => t.replace(BETWEEN, '.').replace(ANY, '').replace(/\s+/g, ' ').replace(/ (?=[.!?,…])/g, '').trim();
 // Where the first full sentence ends, or 0 while it is still being written.
 export function firstSentence(t) { const m = /^[\s\S]{12,}?[.!?…]["”’)]*(?=\s)/.exec(t); return m ? m[0].length : 0; }
 // Whole sentences, grouped. Short lines keep the mouth in step, because each line starts afresh.
