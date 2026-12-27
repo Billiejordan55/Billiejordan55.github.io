@@ -21,6 +21,7 @@ import { Table } from './table.js';
 import { Wallet } from './wallet.js';
 import { slotOf } from './goods.js';
 import { Photo } from './photo.js';
+import { moodOf } from './delivery.js';
 import { Music, musicCommand, musicPanel } from './music.js';
 import { Groove } from './renderer/groove.js';
 import { Record } from './renderer/record.js';
@@ -64,7 +65,7 @@ function aim() {
   if (screen === 'welcome') { const b = $('welcome').firstElementChild.getBoundingClientRect(); if (upright.matches) bottom = b.top + 20; else left = Math.min(b.right, w * 0.6); }
   else {
     const b = box(SCREENS[screen]);
-    if (upright.matches) { top = screen === 'chat' ? box('views').bottom : 0; bottom = screen === 'chat' ? (folded ? box('form').top - 40 : b.top + 40) : b.top; if (screen === 'chat' && table?.open) bottom = box('table').top; }
+    if (upright.matches) { top = screen === 'chat' ? box('views').bottom : 0; bottom = screen === 'chat' ? (onCall ? b.top : folded ? box('form').top - 40 : b.top + 40) : b.top; if (screen === 'chat' && table?.open) bottom = box('table').top; }
     else { left = box('nav').right; if (screen !== 'chat' || !folded) right = b.left; if (screen === 'chat' && table?.open) bottom = box('table').top; }
   }
   if (follow) follow.inset = { left, top, right: w - right, bottom: h - bottom };
@@ -117,7 +118,7 @@ async function start3D() {
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
 const STOOL = { ...PLACE.seat, z: PLACE.seat.z - 0.42, high: PLACE.seat.y, id: 'stool', by: 'at the card table' }; // where they stand before sitting down on it
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; if (you.aside && table.cards?.shown > 0.98) you.sitAt(STOOL); you.update(dt); if (dog) dogFrame(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.music = music.now(dt); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); follow.update(dt); draw(); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' && !talk.speaking || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; if (you.aside && table.cards?.shown > 0.98) you.sitAt(STOOL); you.update(dt); if (dog) dogFrame(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.music = music.now(dt); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); follow.update(dt); draw(); }
 // Ruby, her dog. She arrives after everything else, and the page works without her.
 let dog = null, petting = null, glance = { at: 9, until: 0 }; const PAWS = [['finger_L', 0.07], ['finger_R', 0.07], ['toe_L', 0.07], ['toe_R', 0.07], ['torso', 0.17]], spotAt = new THREE.Vector3();
 function dogWorld() {
@@ -276,15 +277,17 @@ function change(to) {
   saved.then(ok => { if (!ok && b.isConnected) b.before('This couldn’t be saved for your next visit. '); });
 }
 
+let interrupted = ''; // said on a call while she was still working out her last answer
 async function send(spoken = false) {
   const text = $('input').value.trim();
+  if (text && sending && talk?.call) { interrupted = `${interrupted} ${text}`.trim(); $('input').value = ''; return; }
   if (!text && toWalking) canvas.focus({ preventScroll: true });
   if (!text || sending) return;
   if (toWalking) canvas.focus({ preventScroll: true });
   const emote = you?.body && text.match(/^\/(\w+)$/)?.[1].toLowerCase(); // "/wave", as in a game: a move of their own, not a message
   if (emote) { if (emote === 'sit' || emote === 'stand') you.sit(); else if (!you.emote(emote)) { note(`Try /${Object.keys(EMOTES).join(', /')} or /sit.`); return; } $('input').value = ''; grow(); note(''); return; }
   $('input').value = ''; grow(); add('me', text); note(''); you?.say(text); sense(text);
-  const speech = voice && mind.person.speaks !== false ? new Reply(voice) : null;
+  const speech = voice && (talk?.call || mind.person.speaks !== false) ? new Reply(voice, null, { least: talk?.call ? 4 : 12 }) : null;
   if (voice && voice.state !== 'idle') voice.stop();
   const answered = talk?.sent() ?? (() => {}); let speaking = null;
   const toDog = dog && askOfDog(text); mind.dog = dog?.describe() ?? null;
@@ -295,7 +298,7 @@ async function send(spoken = false) {
     if (ready) { Promise.resolve(ready).then(() => { if (body) body.music = music.now(); dance(); }); mind.lastMove = 'the ready-made move dance'; } else music.act(tune); }
   if (quick === 'dance' && music.on) { dance(); mind.lastMove = 'the ready-made move dance'; }
   else if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
-  sending = true; $('send').disabled = true; mind.aloud = !!speech;
+  sending = true; $('send').disabled = true; mind.aloud = !!speech; mind.calling = !!talk?.call;
   const bubble = add('them waiting', '…'); let started = false, commanded = !!(quick || tune || toDog);
   if (!commanded) mind.readCommand(text, body && (you.body ? body.describe().replace(/(, )?body\.(x|z|turn) -?[\d.]+/g, '').replace(/^, /, '') || 'standing normally, facing the user' : body.describe())).then(c => {
     if (!c) return;
@@ -312,6 +315,7 @@ async function send(spoken = false) {
     if (/^in:/.test(tag)) { const l = code(tag.slice(3)); if (l) { bubble.lang = l; if (speech) speech.language = l; } return; }
     if (/^(be|name):/.test(tag)) { changes.push(tag); return; } // applied once the whole reply has arrived
     if (/^ruby:/.test(tag)) { const what = tag.slice(5).trim(); if (!toDog && DOG_ACTS.includes(what)) tellDog(what); return; }
+    if (speech) speech.mood = moodOf(tag) ?? speech.mood;
     if (/^face_/.test(tag) && body) { body.feel(tag.slice(5), 0.85, 30); return; } // her mood while she talks
     if (tag === 'play') { table.start(); return; }
     if (/^music:/.test(tag)) { if (!tune) music.tag(tag); return; } // what they asked for outright is already done
@@ -325,13 +329,14 @@ async function send(spoken = false) {
     bubble.remove(); talk?.off(); add('note', explain(e)); if (!$('input').value) { $('input').value = text; grow(); }
   }
   sending = false; $('send').disabled = false; Promise.resolve(speaking).then(answered);
-  if (document.activeElement === $('send') || document.activeElement === document.body) (you?.body ? canvas : $(spoken && !talk?.on ? 'mic' : 'input')).focus({ preventScroll: true });
+  if (interrupted) { $('input').value = interrupted; interrupted = ''; send(true); return; }
+  if (!talk?.call && (document.activeElement === $('send') || document.activeElement === document.body)) (you?.body ? canvas : $(spoken && !talk?.on ? 'mic' : 'input')).focus({ preventScroll: true });
 }
 function grow() { const i = $('input'); i.style.height = 'auto'; i.style.height = `${i.scrollHeight + 2}px`; }
 // Her face follows what they write or say while they are still at it.
 let senseSoon = 0;
 function sense(text) { clearTimeout(senseSoon); const f = feeling(text); if (f) body?.feel(f.look, f.strength); }
-function senseDraft() { clearTimeout(senseSoon); senseSoon = setTimeout(() => { const f = feeling($('input').value); if (f) body?.feel(f.look, f.strength * 0.75, 12); }, 450); }
+function senseDraft(words = $('input').value) { clearTimeout(senseSoon); senseSoon = setTimeout(() => { const f = feeling(words); if (f) body?.feel(f.look, f.strength * 0.75, 12); }, 450); }
 $('input').oninput = () => { grow(); talk?.typed(); senseDraft(); };
 $('input').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
 $('form').onsubmit = e => { e.preventDefault(); send(); };
@@ -340,6 +345,8 @@ $('form').onsubmit = e => { e.preventDefault(); send(); };
 const note = t => { $('voice-status').textContent = t; };
 function spoke(result, bubble) {
   if (result === true || result === 'stopped') return;
+  // Her voice won't start here while the microphone is open, so from now on they take turns.
+  if (result === 'busy' && talk?.call && talk.over) { talk.over = false; talk.ears.cancel().then(() => voice.say(bubble.textContent, false, bubble.lang || null)).then(r => spoke(r, bubble)).finally(() => talk.resume()); return; }
   if (result === 'not_granted' || result === 'unavailable') { add('note', 'Her voice isn’t available right now.'); return; }
   if (result === 'rate_limited') add('note', 'She has talked a lot. Her voice will be back in a while.');
   const text = bubble.textContent, b = Object.assign(document.createElement('button'), { className: 'replay', textContent: 'Hear it' });
@@ -352,7 +359,7 @@ async function startVoice() {
   use('tts')?.then(tts => {
     if (!tts) return;
     voice = new Voice(tts); if (mind.person.voice in VOICES) voice.voice = mind.person.voice;
-    voice.onState = s => { $('hush').hidden = s === 'idle'; showTalk(); if (s === 'idle') talk?.resume(); };
+    voice.onState = s => { $('hush').hidden = s === 'idle'; showTalk(); if (s === 'idle' || talk?.call) talk?.resume(); };
     $('set-voice').replaceChildren(...Object.entries(VOICES).map(([value, name]) => Object.assign(document.createElement('option'), { value, textContent: name })));
     $('set-voice').value = shownVoice = voice.voice; if (restoreVoice) $('set-voice').value = restoreVoice;
     showSpeaks(); showEdits(); $('speaks').hidden = $('voice').hidden = $('voice-settings').hidden = false;
@@ -361,12 +368,12 @@ async function startVoice() {
   const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition, engines = [];
   const [d, allowed] = await Promise.all([use('dictation'), use('permissions')?.then(p => p?.state?.('speech')).catch(() => null)]);
   const listenIn = () => hearing(mind.language);
-  if (window.claude && Recognition && allowed !== 'unavailable') engines.push(new Ears(browserDictation(Recognition, navigator.language), { patience: 60000, language: listenIn }));
+  if (window.claude && Recognition && allowed !== 'unavailable') { const heard = browserDictation(Recognition, navigator.language); heard.saying = () => voice?.saying ?? null; engines.push(new Ears(heard, { patience: 60000, language: listenIn })); }
   if (d) engines.push(new Ears(d, { language: listenIn }));
   if (!engines.length) return;
   talk = new Talk(engines, {
-    voice: () => voice, blocked: () => sending || document.hidden || screen !== 'chat' || !!$('input').value.trim(),
-    draft: w => { $('input').value = w; grow(); senseDraft(); }, send: w => { $('input').value = w; send(true); }, show: showTalk,
+    voice: () => voice, blocked: () => sending && !talk.call || document.hidden || screen !== 'chat' || !talk.call && !!$('input').value.trim(),
+    draft: w => { if (talk.call) $('call-heard').textContent = w; else { $('input').value = w; grow(); } senseDraft(w); }, send: w => { $('call-heard').textContent = ''; $('input').value = w; send(true); }, show: showTalk, ended: callEnded,
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) talk.pause(); else talk.resume(); });
   $('voice').hidden = false; showTalk();
@@ -374,7 +381,27 @@ async function startVoice() {
 function showTalk() {
   if (!talk) return;
   $('mic').hidden = !talk.ears; $('mic').setAttribute('aria-pressed', talk.on); $('mic-label').textContent = talk.on ? 'End talk' : 'Talk'; note(talk.status);
+  $('start-call').hidden = !talk.canCall; showCall();
 }
+// ---- calls ----
+// The chat folds away to its latest line, so a call is mostly her.
+let onCall = false, folded = false, ticking;
+const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function showCall() {
+  if (talk.call !== onCall) {
+    onCall = talk.call; $('call').hidden = !onCall; clearInterval(ticking);
+    if (onCall) { folded = document.body.classList.contains('folded'); ticking = setInterval(showCall, 1000); if (!you?.body) follow?.view('half'); $('hang-up').focus({ preventScroll: true }); }
+    document.body.classList.toggle('calling', onCall); document.body.classList.toggle('folded', onCall || folded); aim(); log.scrollTop = log.scrollHeight;
+  }
+  if (!onCall) return;
+  $('call-status').textContent = talk.status; $('call-time').textContent = talk.answered ? clock(Math.round((Date.now() - talk.startedAt) / 1000)) : '';
+  $('mute').setAttribute('aria-pressed', talk.muted); $('mute-label').textContent = talk.muted ? 'Unmute' : 'Mute';
+}
+function callEnded(seconds, why) { $('call-heard').textContent = ''; interrupted = ''; add('note', why || (seconds ? `Call ended, ${clock(seconds)}.` : 'Call ended.')); }
+const HELLO = ['Hey, you.', 'Hi! There you are.', 'Hello? Oh, hey.', 'Hey. I was hoping you’d call.'];
+$('start-call').onclick = () => { $('input').value = ''; grow(); talk.startCall(() => { if (/^en|^$/.test(mind.language ?? '')) voice.say(HELLO[Math.floor(Math.random() * HELLO.length)], false, 'en'); body?.play('face_smile'); }); };
+$('hang-up').onclick = () => talk.hangUp();
+$('mute').onclick = () => talk.mute(!talk.muted);
 $('mic').onclick = () => talk.press();
 $('hush').onclick = () => voice.stop();
 $('speaks').onclick = () => { const on = mind.person.speaks === false; if (!on) voice.stop(); mind.savePerson({ speaks: on }); showSpeaks(); };
