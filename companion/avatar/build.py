@@ -1,16 +1,17 @@
 # Builds the companion's body (assets/character.glb) from Microsoft Rocketbox avatars (MIT) plus our own eyes, hair and jacket.
 #   pip install bpy numpy scipy pillow
-#   python avatar/textures.py <Rocketbox checkout> /tmp/avatar-tex && python avatar/build.py <Rocketbox checkout> /tmp/avatar-tex assets/character.glb
+#   python avatar/textures.py <Rocketbox checkout> /tmp/avatar-tex && python avatar/face.py /tmp/avatar-tex && python avatar/build.py <Rocketbox checkout> /tmp/avatar-tex assets/character.glb <MakeHuman checkout>
 import bpy, bmesh, glob, math, os, random, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from shape import soft_face, slim_shape, EYE_SCALE
-from hair import grow
+from shape import slim_shape
+from newface import Face
+from hair import grow_long
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 from scipy.spatial import cKDTree
 
-ROCKETBOX, TEX, OUT = sys.argv[1:4]
+ROCKETBOX, TEX, OUT, MAKEHUMAN = sys.argv[1:5]; EYE_SCALE = 1.06
 rnd = random.Random(7)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -155,9 +156,11 @@ def reshape(o, fn, lids=False):
     for k in keys:
         p = co(k.data); far = p - rest; k.data.foreach_set('co', (new + far * (1 - by_eye) + (fn(p) - new) * by_eye).ravel())
     o.data.vertices.foreach_set('co', new.ravel()); o.data.update()
-for o in (head, lashes): reshape(o, lambda P: soft_face(P, EYES))
+head.data.calc_loop_triangles(); ROUND = np.mean([np.linalg.norm(old[old[:, 0] * k > 0] - e, axis=1).mean() for k, e in zip((1, -1), EYES)]) * EYE_SCALE
+new_face = Face(co(head.data.vertices), np.array([t.vertices[:] for t in head.data.loop_triangles]), EYES, ROUND, f'{MAKEHUMAN}/makehuman/data')
+for o in (head, lashes): reshape(o, new_face)
 reshape(legs, lambda P: slim_shape(P, JOINTS))
-for v, n in [(v, v.normal.copy()) for v in legs.data.vertices]: v.co -= n * .007 * min(1, max(0, (v.co.z - .80) / .05))  # tucked in where the jacket covers them
+for v, n in [(v, v.normal.copy()) for v in legs.data.vertices]: v.co -= n * .007 * min(1, max(0, (v.co.z - .872) / .015))  # tucked in where the jacket covers them
 
 # ---- eyes ----
 eyes = []
@@ -204,17 +207,18 @@ parts = sorted(islands(bm), key=len); bmesh.ops.delete(bm, geom=[f for p in part
 A = {S: (arm.data.bones[f'{S}Arm'].head_local, arm.data.bones[f'{S}Hand'].head_local) for S in ('Left', 'Right')}
 for k in range(30): bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
 bm.normal_update()
+me = bpy.data.meshes.new('waist'); bm.to_mesh(me); waist = bpy.data.objects.new('waist', me); scene.collection.objects.link(waist)  # the same body, closer, for the top of the trousers
 def along(co):
     a, b = A['Left' if co.x > 0 else 'Right']; d = b - a; return (co - a).dot(d) / d.dot(d)
 for v in bm.verts:
-    t = along(v.co); hem = max(0, (1.04 - v.co.z) / .2); arm_part = min(1, max(0, t * 3))
+    t = along(v.co); hem = max(0, (1.12 - v.co.z) / .2); arm_part = min(1, max(0, t * 3))
     v.co += v.normal * (.0095 + .019 * hem * (1 - arm_part) - .003 * arm_part + .017 * max(0, t - .7) * 3 * arm_part)
 for k in range(4): bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=.4, use_axis_x=True, use_axis_y=True, use_axis_z=True)
 neck = arm.data.bones['Neck'].head_local; print('neck', neck[:], 'head', arm.data.bones['Head'].head_local[:])
 COL = lambda co: 1.468 + .55 * (co.y - .03)  # the neckline is lower in front
 def planecut(point, normal): bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=point, plane_no=normal, clear_outer=True)
 planecut(Vector((0, .03, 1.468)), Vector((0, -.55, 1)).normalized())
-planecut(Vector((0, 0, .835)), Vector((0, 0, -1)))
+planecut(Vector((0, 0, .985)), Vector((0, 0, -1)))
 for S in A:
     a, b = A[S]; planecut(a + (b - a) * .985, (b - a).normalized())
 bm.to_mesh(shell.data); bm.free()
@@ -234,7 +238,7 @@ for side in (0, 1):
     for i in range(N + 1):
         u = i / N; a = .06 + u * (2 * math.pi - .12); p = rim(a); back = (1 - math.cos(a)) / 2; col = []
         for j in range(M + 1):
-            h = j / M; H = .052 + .008 * back; out = Vector((p.x, p.y - cx.y, 0)).normalized()
+            h = j / M; H = .030 + .006 * back; out = Vector((p.x, p.y - cx.y, 0)).normalized()
             gap = .02 * h * max(0, 1 - min(u, 1 - u) / .06)  # the two front corners lean apart
             q = p + Vector((0, .006 * h, 0)) + Vector((0, 0, (H - .012 * max(0, 1 - min(u, 1 - u) / .03) ** 2) * h - .006)) - out * (.010 * math.sin(h * 1.6) * (1 - .4 * back) * (1 - 1.5 * min(1, 1.6 * max(0, 1 - min(u, 1 - u) / .34))) + .003 * side - .001)
             q.x += gap * (1 if u < .5 else -1); col.append(bm.verts.new(q))
@@ -286,6 +290,14 @@ def high(co, w):
     for n in ('Head', 'Neck'):
         if n in w: w['Spine2'] = w.get('Spine2', 0) + w.pop(n) * .85
     return w
+w = bmesh.new(); w.from_mesh(waist.data); w.normal_update()
+for v in w.verts: v.co += v.normal * (.0035 - .003 * min(1, max(0, (.93 - v.co.z) / .06)))
+for z, n in ((1.06, 1), (.876, -1)): bmesh.ops.bisect_plane(w, geom=w.verts[:] + w.edges[:] + w.faces[:], plane_co=(0, 0, z), plane_no=(0, 0, n), clear_outer=True)
+bmesh.ops.delete(w, geom=[f for p in sorted(islands(w), key=len)[:-1] for f in p], context='FACES'); uvl = w.loops.layers.uv.new('UVMap')
+for f in w.faces:
+    f.smooth = True
+    for l in f.loops: l[uvl].uv = (.17 + l.vert.co.x * .5, .30 + (l.vert.co.z - .95) * .5)
+w.to_mesh(waist.data); w.free(); weigh(waist)
 weigh(shell, high); collar_w = lambda co, w: {'Spine2': 1 - .35 * max(0, min(1, (co.z - 1.45) / .06)), 'Neck': .35 * max(0, min(1, (co.z - 1.45) / .06)) + 1e-4}
 weigh(collar, collar_w)
 for o in (arm2, slim): bpy.data.objects.remove(o)
@@ -293,21 +305,22 @@ for o in (arm2, slim): bpy.data.objects.remove(o)
 # Buttons down the front.
 bvh_j = BVHTree.FromObject(shell, bpy.context.evaluated_depsgraph_get())
 bm = bmesh.new()
-for z in np.linspace(.90, 1.41, 8):
+for z in np.linspace(1.03, 1.41, 6):
     hit = bvh_j.ray_cast(Vector((.012, -1, z)), Vector((0, 1, 0)))
     bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=8, radius=.0065, matrix=Matrix.Translation(hit[0] + hit[1] * .001) @ hit[1].to_track_quat('Z', 'Y').to_matrix().to_4x4() @ Matrix.Diagonal((1, 1, .55, 1)))
 for f in bm.faces: f.smooth = True
 me = bpy.data.meshes.new('buttons'); bm.to_mesh(me); bm.free(); buttons = bpy.data.objects.new('buttons', me); scene.collection.objects.link(buttons); weigh(buttons)
 
 # ---- hair (hair.py) ----
-hair = grow(head)
+hair = grow_long(head, [shell, collar])
 
 # ---- materials, binding, export ----
 sets = [(head, material('skin', map='face.png', normal='face_normal.png', rough=.5)), (hands, material('hands', map='hands.png', normal='hands_normal.png', rough=.5)),
-        (legs, material('trousers', map='legs.png', normal='body_normal.png', rough=.6)), (lashes, material('lashes', map='lashes.png', alpha=True, rough=.8)),
+        (legs, material('trousers', map='legs.png', normal='body_normal.png', rough=.6)), (waist, None), (lashes, material('lashes', map='lashes.png', alpha=True, rough=.8)),
         (hair, material('hair', map='hair.png', alpha=True, rough=.4)), (buttons, material('buttons', rough=.25))]
 eyem, brocade = material('eyes', map='eye.png', rough=.1), material('brocade', map='brocade.png', normal='brocade_normal.png', orm='brocade_orm.png')
 sets += [(o, eyem) for o in eyes] + [(shell, brocade), (collar, brocade)]
+sets = [(o, m or next(x for y, x in sets if y is legs)) for o, m in sets]
 for o, m in sets:
     o.data.materials.clear(); o.data.materials.append(m)
     for p in o.data.polygons: p.material_index = 0; p.use_smooth = True

@@ -16,7 +16,14 @@ f = np.asarray(src('head_color').convert('RGB'), np.float32) / 255
 for cx, cy in ((.2575, .387), (.7475, .387)):
     y, x = np.mgrid[0:2048, 0:2048]; d = np.hypot(x - cx * 2048, y - cy * 2048); m = np.clip((38 - d) / 10, 0, 1)[..., None]
     ring = (d > 42) & (d < 60); f = f * (1 - m) + f[ring].mean(0) * m
-save(f, 'face.png'); src('head_normal').convert('RGB').save(f'{OUT}/face_normal.png')
+# Young, even skin: one clear tone under the photograph, without its blotches and freckles. Lips, brows, lashes, ears and hair keep theirs.
+y, x = np.mgrid[0:2048, 0:2048].astype(np.float32); blur = lambda a, s: gaussian_filter(a, (s, s, 0) if np.ndim(a) == 3 else s)
+soft = blur(f, 11); warm = soft[..., 0] - soft[..., 1] * 1.28; part = ((soft[..., 0] > .50) & (soft[..., 0] - soft[..., 2] > .10) & ((warm < .10) | ((np.abs(x - 1024) < 75) & (y > 520) & (y < 700)))).astype(np.float32)
+part *= 1 - np.clip(1.6 * np.exp(-((x - 1024) / 120) ** 4 - ((y - 838) / 52) ** 4), 0, 1); part[:, :620][y[:, :620] > 1190] = 0; part = blur(part, 5) * part
+low = blur(f * part[..., None], 42) / (blur(part, 42)[..., None] + 1e-3); TONE = np.array([.870, .682, .575], np.float32); spots = blur(f, 1.6) - blur(f, 15)
+f = np.clip(f + part[..., None] * ((TONE - low) * .82 - spots * .72), 0, 1)
+save(f, 'face.png')
+n = np.asarray(src('head_normal').convert('RGB'), np.float32) / 255; k = (.55 * np.exp(-((x - 1024) / 420) ** 6 - ((y - 740) / 420) ** 6))[..., None]; save(n * (1 - k) + np.array([.5, .5, 1], np.float32) * k, 'face_normal.png')
 
 b = np.asarray(src('body_color').convert('RGB'), np.float32) / 255
 for kind, name in (('body_color', 'hands'), ('body_normal', 'hands_normal')):  # the base's left wrist has a bracelet painted on: cover it with the other wrist, mirrored

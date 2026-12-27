@@ -10,7 +10,7 @@ const swap = (text, from, to) => { if (!text.includes(from)) throw new Error(`th
 const SKIN_LIGHT = swap(LIGHT, 'vec3 irradiance = dotNL * directLight.color;', `vec3 irradiance = dotNL * directLight.color;
   float graze = mix( 0.22, 1.0, smoothstep( -0.85, 0.0, dot( directLight.direction, geometryViewDir ) ) ); irradiance *= graze;
   vec3 seen = vec3( dot( normalize( mix( geometryNormal, skinSmooth, 0.85 ) ), directLight.direction ), dot( normalize( mix( geometryNormal, skinSmooth, 0.55 ) ), directLight.direction ), dot( normalize( mix( geometryNormal, skinSmooth, 0.30 ) ), directLight.direction ) );
-  vec3 creep = mix( vec3( 0.30, 0.11, 0.06 ), vec3( 0.10, 0.08, 0.07 ), skinInside );
+  vec3 creep = mix( vec3( 0.22, 0.12, 0.08 ), vec3( 0.10, 0.08, 0.07 ), skinInside );
   vec3 skinIrradiance = saturate( ( seen + creep ) / ( ( 1.0 + creep ) * ( 1.0 + creep ) ) ) * directLight.color * graze;`)
   .replace(/reflectedLight\.directDiffuse \+= irradiance \* BRDF_Lambert/g, 'reflectedLight.directDiffuse += skinIrradiance * BRDF_Lambert');
 
@@ -81,7 +81,7 @@ export function eyes(o) {
       diffuseColor *= texture2D( map, irisUv );
       // Where this point is, seen from the head: x outward, y up, z forward, in eyeball radii.
       vec3 place = eyeTurn * ( eyeP - eyeAt );
-      float top = mix( 0.46, -0.30, eyeShut ) - 0.35 * place.x * place.x, low = mix( -0.40, -0.44, eyeShut ) + 0.25 * place.x * place.x;
+      float top = mix( 0.52, -0.32, eyeShut ) - 0.35 * place.x * place.x, low = mix( -0.50, -0.50, eyeShut ) + 0.25 * place.x * place.x;
       eyeShade = 1.0 - 0.72 * smoothstep( top - 0.34, top + 0.04, place.y ); eyeShade *= 1.0 - 0.42 * smoothstep( low + 0.20, low - 0.02, place.y );
       eyeShade *= 1.0 - 0.60 * smoothstep( 0.42, 0.86, abs( place.x ) );
       eyeWet = smoothstep( low + 0.075, low + 0.02, place.y );
@@ -150,7 +150,7 @@ export function hair(o, solid = true) {
   };
   return m;
 }
-const SKULL = new THREE.Vector3(0, 1.615, -0.055), KNOT = new THREE.Vector3(0, 1.684, -0.18), HEART = new THREE.Vector3();
+const SKULL = new THREE.Vector3(0, 1.615, -0.055);
 // Which way each strand runs, worked out once from how the hair picture is laid along it.
 export function combStrands(geo) {
   if (geo.attributes.hairDir) return;
@@ -162,8 +162,8 @@ export function combStrands(geo) {
   }
   for (let i = 0; i < P.count; i++) { 
     a.fromArray(D, i * 3).normalize().toArray(D, i * 3);
-    // Light the hair as a rounded mass rather than as flat ribbons: lean every normal outward from the middle of the head, or of the knot.
-    b.fromBufferAttribute(P, i); const knot = 1 - THREE.MathUtils.smoothstep(b.distanceTo(KNOT), 0.050, 0.064); b.sub(HEART.lerpVectors(SKULL, KNOT, knot)).normalize(); c.fromBufferAttribute(geo.attributes.normal, i); if (c.dot(b) < 0) c.negate();
+    // Light the hair as a rounded mass rather than as flat ribbons: lean every normal outward from the middle of the head.
+    b.fromBufferAttribute(P, i); b.sub(SKULL).normalize(); c.fromBufferAttribute(geo.attributes.normal, i); if (c.dot(b) < 0) c.negate();
     c.multiplyScalar(0.35).add(b); c.addScaledVector(a, -c.dot(a)).normalize(); geo.attributes.normal.setXYZ(i, c.x, c.y, c.z);
   }
   geo.setAttribute('hairDir', new THREE.BufferAttribute(D, 3));

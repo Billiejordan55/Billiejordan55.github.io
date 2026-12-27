@@ -79,7 +79,7 @@ function strands(geo) {
     const root = end(g, low), tip = end(g, top), rhythm = (n++ * 0.618034) % 1; let free = 0, follow = 2, knot = 0;
     if (root.distanceTo(TIE) < 0.1 && root.z < -0.13) { knot = 1; follow = 3; free = 1; root.copy(TIE); } // the knot and its stray ends
     else if (tip.distanceTo(MID) < 0.04) free = 0; // swept back
-    else { const side = Math.abs(root.x) > 0.045, len = root.distanceTo(tip); follow = side ? (root.x > 0 ? 0 : 1) : 2; free = side ? Math.min(1, len / 0.13) : 0.45; loose++; }
+    else { const side = Math.abs(root.x) > 0.045, len = root.distanceTo(tip); follow = side || len > 0.2 ? (tip.x > 0 ? 0 : 1) : 2; free = len > 0.2 ? 0.2 : side ? Math.min(1, len / 0.13) : 0.45; loose++; } // long hair rests on her shoulders
     for (const i of g) {
       const t = (uv.getY(i) - low) / (top - low || 1); // 0 at the root, 1 at the tip
       roots.set([root.x, root.y, root.z], i * 3);
