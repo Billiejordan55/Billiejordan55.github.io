@@ -33,7 +33,13 @@ When the user opens the page after four hours or more, she greets them first, to
 
 Calls are Talk with the microphone left open while she speaks. `web/echo.js` drops her own words when the microphone picks them up, so only the viewer can interrupt her. The page can't filter the sound itself, so headphones work best. `web/delivery.js` sets the speed of each line and the pause before it. Calls need the browser's recognition, so Chrome or Edge.
 
-She fills the window, and `aim()` in `web/app.js` frames her in whatever the current screen leaves clear. The screens (welcome, chat, store, memories, profile) are sections of `web/index.html`, switched by `go()`. `web/shop.js` holds the store. Rooms are real: each gives her apartment another mood (`MOODS` in `src/renderer/room.js`) and is saved with her personality. The welcome page's sign-in buttons, every other store item and the membership are placeholders: no accounts, no payments, nothing collected.
+She fills the window, and `aim()` in `web/app.js` frames her in whatever the current screen leaves clear. The screens (welcome, chat, store, memories, profile) are sections of `web/index.html`, switched by `go()`. `web/shop.js` holds the store. Everything in it works and is bought with play coins. The welcome page's sign-in buttons are still placeholders. There are no accounts and no payments, and nothing is collected.
+
+The store's parts:
+- `web/goods.js` lists every item, with its price, the camera spot that shows it and what Mira is told about it. To add an item, add a line here, something to show for it, and a picture in `web/shop/<id>.webp`.
+- `web/wallet.js` holds the coins and what is owned and in use, saved in the user's own `wallet` document. `spend()` and `earn()` are for anything else that uses coins. Everyone starts with 1,000, gets 200 for a daily check-in (every seventh pays 300 more, and missed days cost nothing), 10 a message for up to 10 messages a day, and can add 500 free at any time. Returning an item gives back its price.
+- `web/renderer/props.js` builds the pieces, accessories, jacket colours and effects. `Stage.show(ids)` shows exactly those. None of them adds a light to the scene.
+- `MOODS` in `src/renderer/room.js` holds the lights sold as rooms.
 
 `web/photo.js` is photo mode, opened from the Photo button. It hides everything outside `#stage`, holds her in a pose, and draws the framed part of the view again at 2400 pixels when the shutter is pressed. Its styles are settings on `Film` (`finish()` in `film.js`). Photos show only the 3D scene, and are saved to the user's device through the `downloads` capability, or as a normal download outside claude.ai. To add a pose, add a line to `POSES`; expressions come from `EXPRESSIONS` by themselves.
 

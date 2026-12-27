@@ -12,7 +12,12 @@ const MOODS = {
   ember: { inside: [1.3, 0.86, 0.6], city: [1.5, 0.8, 0.52], rim: '#ff9a55' },
   rose: { inside: [1.25, 0.78, 0.98], city: [1.4, 0.72, 0.98], rim: '#ff9fb4' },
   city: { inside: [0.72, 0.86, 1.4], city: [0.66, 0.88, 1.6], rim: '#ff5fa8' },
+  golden: { inside: [1.75, 1.18, 0.6], city: [2.1, 1.2, 0.55], rim: '#ffc061' },
+  jade: { inside: [0.6, 1.2, 0.86], city: [0.5, 1.3, 0.9], rim: '#7dffc0' },
+  violet: { inside: [0.98, 0.6, 1.7], city: [0.95, 0.55, 1.9], rim: '#b06bff' },
+  blackout: { inside: [0.2, 0.27, 0.4], city: [1, 1.05, 1.2], rim: '#8fc4ff' },
 };
+export const LIGHTS = Object.keys(MOODS);
 
 // Everything the shaders share. `body` holds spheres that darken what they come near: her feet, knees and hips, three for the user’s character, then five for Ruby.
 const shared = {

@@ -17,14 +17,15 @@ import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
 import { feeling } from './feeling.js';
 import { Mind, explain, opening, dayPart } from './mind.js';
 import { DEFAULTS } from './prompts.js';
-import { ROOMS, buildStore, paintRoom } from './shop.js';
+import { Store } from './shop.js';
 import { code, hearing } from './language.js';
 import { validDay, dayName } from './recall.js';
 import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
 import { Table } from './table.js';
 import { Wallet } from './wallet.js';
-import { slotOf } from './goods.js';
+import { GOODS, slotOf, sceneNamed, surroundings } from './goods.js';
+import { Stage } from './renderer/props.js';
 import { Photo } from './photo.js';
 import { moodOf } from './delivery.js';
 import { Music, musicCommand, musicPanel } from './music.js';
@@ -34,8 +35,9 @@ import { Record } from './renderer/record.js';
 const small = LEVEL.small && canUnpack(); // phones download smaller copies, made by avatar/pack-phone.py
 const CHARACTER_BYTES = small ? 3434649 : 20307227;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
-const mind = new Mind();
-let body = null, you = null, sending = false, voice = null, talk = null, table = null, music = null;
+const mind = new Mind(), wallet = new Wallet({ slotOf });
+mind.surroundings = () => surroundings(wallet);
+let body = null, stage = null, you = null, sending = false, voice = null, talk = null, table = null, music = null;
 
 // ---- screens ----
 // Screen names double as address hashes, so no element may have one as its id, or the browser scrolls the page to it.
@@ -49,6 +51,7 @@ function go(to) {
   screen = document.body.dataset.view = to;
   if (to === 'welcome') music?.pause();
   if (to !== 'chat' && talk?.on) talk.press(); // the conversation ends when they leave it
+  if (to !== 'store') store.close();
   for (const id of ['store-page', 'memories-page', 'profile-page']) $(id).hidden = SCREENS[to] !== id;
   document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.go === to) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if (to === 'chat') { document.querySelector('[data-go=chat]').classList.remove('new'); $('log').scrollTop = $('log').scrollHeight; }
@@ -110,12 +113,13 @@ async function start3D() {
   // Load textures through <img>, because the page's security policy may refuse the default route.
   loader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'image-textures' }; });
   const { scene: model } = await loader.parseAsync(await toGLB(JSON.parse(await download(small ? 'character-phone.json' : 'character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; }))), '');
-  dress(model, renderer); paintRoom(scene, mind.person.room);
+  dress(model, renderer);
   scene.add(model, record.disc); body = new Body(model); body.mood = 'warm'; follow.body = body; table.attach(body, scene, renderer, follow);
   you = new You({ scene, renderer, camera, canvas, follow, her: body, playing: what => screen !== 'welcome' && (what === 'seen' || !sheet() && !table.open), onWalk: () => $('hint').classList.add('done'),
     load: async kind => { const r = await fetch(`you/${kind}${small ? '-phone' : ''}.json`); if (!r.ok) throw new Error(`you/${kind}.json: ${r.status}`); return (await loader.parseAsync(await toGLB(await r.json()), '')).scene; },
     recordings: async kind => { const r = await fetch(`you/${kind}-motions${small ? '-phone' : ''}.json`); if (!r.ok) throw new Error(`you/${kind}-motions.json: ${r.status}`); return small ? unpackMotions(await r.json()) : r.json(); } });
   you.stepAside(table.open);
+  stage = new Stage(scene, camera); stage.body = body; stage.people = () => [body, you.body]; stage.rename(mind.person.name); store.dress();
   // Her recorded movement arrives after she does. Until then she moves with computed motion.
   fetch(small ? 'motions-phone.json' : 'motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => small ? unpackMotions(m) : m).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
   loadDog(scene, renderer).then(d => { dog = d; petting = new Petting(d, body); you.others.push(d); const before = you.first; you.first = e => before?.(e) || overDog(e); $('see-dog').hidden = false; }).catch(e => console.warn('Ruby could not be loaded.', e));
@@ -130,7 +134,7 @@ async function start3D() {
   renderer.setAnimationLoop(t => { if (window.__manual || (keepPace.fps && t - drawn < 1000 / keepPace.fps - 3)) return; drawn = t; timer.update(t); frame(timer.getDelta()); });
 }
 const STOOL = { ...PLACE.seat, z: PLACE.seat.z - 0.42, high: PLACE.seat.y, id: 'stool', by: 'at the card table' }; // where they stand before sitting down on it
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' && !talk.speaking || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; if (you.aside && table.cards?.shown > 0.98) you.sitAt(STOOL); you.update(dt); if (dog) dogFrame(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.music = music.now(dt); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); follow.update(dt); draw(); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' && !talk.speaking || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; if (you.aside && table.cards?.shown > 0.98) you.sitAt(STOOL); you.update(dt); if (dog) dogFrame(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.music = music.now(dt); if (scenePlaying && !body.busy) nextInScene(); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); follow.update(dt); stage.tick(dt); draw(); }
 // Ruby, her dog. She arrives after everything else, and the page works without her.
 let dog = null, petting = null, glance = { at: 9, until: 0 }; const PAWS = [['finger_L', 0.07], ['finger_R', 0.07], ['toe_L', 0.07], ['toe_R', 0.07], ['torso', 0.17]], spotAt = new THREE.Vector3();
 function dogWorld() {
@@ -163,10 +167,10 @@ function overDog(e) {
 const didWith = id => dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'ruby', id } })); let met = false;
 function tellDog(what) { if (!dog) return; didWith(what); if (what === 'pet') { if (table?.open) dog.do('praise'); else if (!petting.on) petting.start(); } else { petting.stop(); dog.do(what); } }
 const faceAt = new THREE.Vector3();
-function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, Math.max(faceAt.distanceTo(camera.position), you.body ? follow.now.zoom : 0)); photo?.drawn(); }
+function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, store.looking ? follow.now.zoom : Math.max(faceAt.distanceTo(camera.position), you.body ? follow.now.zoom : 0)); photo?.drawn(); }
 photo = new Photo({ body: () => body, you: () => window.__test.you, follow: () => follow, film: () => film, renderer: () => renderer, camera: () => camera, draw, name: () => mind.person.name, reframe: aim });
 $('open-photo').onclick = () => { if (talk?.on) talk.press(); photo.open(); };
-window.__test = { photo, get music() { return music; }, get dog() { return dog; }, get petting() { return petting; }, tellDog, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform };
+window.__test = { photo, get music() { return music; }, get dog() { return dog; }, get petting() { return petting; }, tellDog, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform, wallet, store: () => store, stage: () => stage };
 $('reset-view').onclick = () => { if (you?.body && !table.open) you.follow(you.watching); else follow?.view('half'); };
 $('look-at').onclick = () => { you.follow(!you.watching); showYou(); };
 $('see-dog').onclick = () => {
@@ -175,13 +179,18 @@ $('see-dog').onclick = () => {
   const people = [you.spot, { x: body.v['body.x'], z: body.v['body.z'] }].filter(Boolean), clear = yaw => people.every(p => { const x = p.x - dog.x, z = p.z - dog.z, along = x * Math.sin(yaw) + z * Math.cos(yaw); return along < 0 || along > 3.2 || Math.abs(x * Math.cos(yaw) - z * Math.sin(yaw)) > 0.55; });
   const g = follow.goal, turn = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.5, -2.5, 3.1].find(a => clear(g.yaw + a)); g.yaw += turn ?? 0;
 };
-const showRoom = buildStore($('shelves'), {
-  onRoom: id => { mind.savePerson({ room: id }); if (scene) paintRoom(scene, id); showRoom(id); },
-  onItem: (item, art) => { $('item-art').replaceChildren(art); $('item-name').textContent = item.name; $('item-about').textContent = item.about; $('item-buy').textContent = item.on ? 'Wearing now' : `Buy for ${item.price}`; $('item').showModal(); },
-});
 const MOVES = { wave: 'Wave', wave_big: 'Big wave', cheer: 'Cheer', laugh: 'Laugh', laugh_hard: 'Laugh hard', giggle: 'Giggle', face_smile: 'Smile', face_wink: 'Wink', wave_small: 'Little wave', wave_goodbye: 'Wave goodbye', roll_eyes: 'Roll eyes', gasp: 'Gasp', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', hug: 'Hug', think: 'Think', tuck_hair: 'Tuck hair', look_around: 'Look around', stretch: 'Stretch', yawn: 'Yawn', roll_neck: 'Roll neck', act_annoyed: 'Annoyed', dance: 'Dance', dance_silly: 'Silly dance', dance_wild: 'Wild dance', dance_slow: 'Slow dance', disco: 'Disco', robot: 'Robot', salsa: 'Salsa', waltz: 'Waltz', twist: 'Twist', macarena: 'Macarena', charleston: 'Charleston', ballet: 'Ballet', spin: 'Spin', handstand: 'Handstand', cartwheel: 'Cartwheel', backflip: 'Backflip', splits: 'Splits', push_ups: 'Push-ups', bow: 'Bow', sit: 'Sit', crouch: 'Crouch', lie_down: 'Lie down', REST: 'Stand normally' };
 $('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRARY[m]).map(([m, name]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => perform(m) })));
+// Scenes that were bought join the ready-made moves.
+function showScenes() { document.querySelectorAll('#moves .scene').forEach(b => b.remove()); $('moves').prepend(...Object.values(GOODS).filter(g => g.kind === 'scene' && wallet.owns(g.id) && g.moves.every(m => LIBRARY[m])).map(g => Object.assign(document.createElement('button'), { type: 'button', className: 'scene', textContent: g.name, onclick: () => playScene(g) }))); }
 $('open-moves').onclick = () => { const open = $('moves').hidden; $('moves').hidden = !open; $('open-moves').setAttribute('aria-expanded', open); $('log').scrollTop = $('log').scrollHeight; aim(); };
+
+let scenePlaying = null;
+function playScene(g) { if (!body) return; perform('REST'); scenePlaying = { ...g, left: [...g.moves] }; if (!g.late) stage.moment(g.effect, 12); }
+function nextInScene() {
+  const s = scenePlaying, move = s.left.shift(); if (s.late && !s.left.length) stage.moment(s.effect, 12);
+  perform(move); scenePlaying = s.left.length ? s : null; // perform() ends a scene, because anything else asked for should
+}
 
 // ---- music ----
 music = new Music(new Audio(), { kept, busy: () => talk?.on && talk.ears?.state === 'listening' && talk.ears.words ? 'heard' : voice && voice.state !== 'idle' ? 'speaking' : talk?.on ? 'listening' : null });
@@ -189,11 +198,10 @@ musicPanel(music, $('open-music')); mind.music = () => music.describe();
 const groove = new Groove(), record = new Record(), dance = () => { if (body?.danceTo) body.danceTo(); else perform('dance'); };
 
 function perform(action, opts) {
-  if (!body) return; petting?.stop();
+  if (!body) return; scenePlaying = null; petting?.stop();
   if (opts) body.play(action, opts); else you.perform(action);
 }
 
-const wallet = new Wallet({ slotOf });
 // ---- blackjack ----
 const CARDS = [PLACE.table.x - PLACE.table.width / 2, PLACE.table.x + PLACE.table.width / 2, PLACE.table.z - PLACE.table.depth / 2, PLACE.seat.z + 0.18]; // the floor the card table and its stool cover
 table = new Table({
@@ -291,25 +299,26 @@ function change(to) {
 }
 
 let interrupted = ''; // said on a call while she was still working out her last answer
-async function send(spoken = false) {
-  const text = $('input').value.trim();
+async function send(spoken = false, gift = null) {
+  const text = gift?.say ?? $('input').value.trim();
   if (text && sending && talk?.call) { interrupted = `${interrupted} ${text}`.trim(); $('input').value = ''; return; }
   if (!text && toWalking) canvas.focus({ preventScroll: true });
   if (!text || sending) return;
   if (toWalking) canvas.focus({ preventScroll: true });
   const emote = you?.body && text.match(/^\/(\w+)$/)?.[1].toLowerCase(); // "/wave", as in a game: a move of their own, not a message
   if (emote) { if (emote === 'sit' || emote === 'stand') you.sit(); else if (!you.emote(emote)) { note(`Try /${Object.keys(EMOTES).join(', /')} or /sit.`); return; } $('input').value = ''; grow(); note(''); return; }
-  $('input').value = ''; grow(); add('me', text); note(''); you?.say(text); sense(text);
+  if (!gift) { $('input').value = ''; grow(); } add('me', text); note(''); you?.say(text); sense(text);
   const speech = voice && (talk?.call || mind.person.speaks !== false) ? new Reply(voice, null, { least: talk?.call ? 4 : 12 }) : null;
   if (voice && voice.state !== 'idle') voice.stop();
   const answered = talk?.sent() ?? (() => {}); let speaking = null;
-  const toDog = dog && askOfDog(text); mind.dog = dog?.describe() ?? null;
-  if (!toDog && table.hear(text)) { answered(); return; } // “hit me”, “stand”, “let’s play blackjack”
-  const tune = toDog ? null : musicCommand(text, music.on), quick = toDog || tune ? null : (you?.body && askedToWalk(text)) || quickMatch(text);
+  const toDog = !gift && dog && askOfDog(text); mind.dog = dog?.describe() ?? null;
+  if (!gift && !toDog && table.hear(text)) { answered(); return; } // “hit me”, “stand”, “let’s play blackjack”
+  const tune = gift || toDog ? null : musicCommand(text, music.on), show = gift || toDog || tune ? null : sceneNamed(text, id => wallet.owns(id)), quick = toDog || tune ? null : gift?.move ?? show?.id ?? ((you?.body && askedToWalk(text)) || quickMatch(text));
   if (toDog) tellDog(toDog); else if (dog && /\bruby\b/i.test(text)) dog.do('look');
   if (tune) { const ready = tune.do === 'dance' && (music.playing || music.play('second-floor')); // she starts once the beat is there to follow, and stops with it
     if (ready) { Promise.resolve(ready).then(() => { if (body) body.music = music.now(); dance(); }); mind.lastMove = 'the ready-made move dance'; } else music.act(tune); }
-  if (quick === 'dance' && music.on) { dance(); mind.lastMove = 'the ready-made move dance'; }
+  if (show) { playScene(show); mind.lastMove = `a short performance called ${show.name}`; }
+  else if (quick === 'dance' && music.on) { dance(); mind.lastMove = 'the ready-made move dance'; }
   else if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
   sending = true; $('send').disabled = true; mind.aloud = !!speech; mind.calling = !!talk?.call;
   const bubble = add('them waiting', '…'); let started = false, commanded = !!(quick || tune || toDog);
@@ -335,7 +344,7 @@ async function send(spoken = false) {
     if (LIBRARY[tag] && body && !commanded && !body.busy) perform(tag); // never cuts across something the user asked for
   });
   try {
-    await mind.reply(text, d => read(d, false), { spoken }); read('', true); if (started && screen !== 'chat') document.querySelector('[data-go=chat]').classList.add('new');
+    await mind.reply(text, d => read(d, false), { spoken }); read('', true); if (!gift) wallet.chatted(); if (started && screen !== 'chat') document.querySelector('[data-go=chat]').classList.add('new');
     if (started) { bubble.textContent = bubble.textContent.trimEnd(); if (speech) speaking = speech.end().then(r => spoke(r, bubble)); } else bubble.remove();
     const to = mind.changeFrom(changes); if (to) change(to);
   } catch (e) {
@@ -509,7 +518,7 @@ function syncSettings() {
 }
 $('settings-form').oninput = () => { $('settings-error').textContent = ''; showEdits(); };
 $('cancel').onclick = () => { for (const [k, el] of Object.entries(FIELDS)) el.value = shown[k] = mind.person[k]; $('set-voice').value = shownVoice; $('settings-error').textContent = ''; showEdits(); };
-function showPerson() { $('name').textContent = mind.person.name; document.querySelectorAll('.her').forEach(e => { e.textContent = mind.person.name; }); $('input').placeholder = `Message ${mind.person.name}`; showRoom(mind.person.room in ROOMS ? mind.person.room : 'dawn'); if (scene) paintRoom(scene, mind.person.room); }
+function showPerson() { $('name').textContent = mind.person.name; document.querySelectorAll('.her').forEach(e => { e.textContent = mind.person.name; }); $('input').placeholder = `Message ${mind.person.name}`; stage?.rename(mind.person.name); store.dress(); }
 $('settings-form').onsubmit = async e => {
   e.preventDefault();
   const edited = {}; if (voice) edited.voice = voice.voice = shownVoice = $('set-voice').value;
@@ -521,9 +530,16 @@ $('settings-form').onsubmit = async e => {
 $('clear').onclick = async () => {
   const b = $('clear'); $('clear-status').textContent = '';
   if (b.textContent !== 'Click again to erase everything') { b.textContent = 'Click again to erase everything'; setTimeout(() => { b.textContent = 'Erase chat and memories'; }, 6000); return; }
-  if (await mind.clear()) { log.replaceChildren(); showMemories(); greet(); $('clear-status').textContent = 'Erased.'; } else $('clear-status').textContent = 'Not everything could be erased. Try again.';
+  if (await mind.clear()) { wallet.forgetGifts(); log.replaceChildren(); showMemories(); greet(); $('clear-status').textContent = 'Erased.'; } else $('clear-status').textContent = 'Not everything could be erased. Try again.';
   b.textContent = 'Erase chat and memories';
 };
+
+// ---- store ----
+const store = new Store($, wallet, {
+  room: () => mind.person.room, setRoom: id => mind.savePerson({ room: id }), scene: () => scene, stage: () => stage, follow: () => follow, her: () => body, alone: yes => { if (you) you.hidden = yes; }, can: move => !!LIBRARY[move], act: playScene,
+  give: g => { if (sending) return 'She’s still answering. Try again in a moment.'; if (!wallet.give(g.id, g.price)) return 'You don’t have enough coins for that yet.'; go('chat'); send(false, g); },
+});
+wallet.watch(() => { store.draw(); showScenes(); table.draw(); });
 
 // ---- start ----
 let scene3D = null;
@@ -537,7 +553,7 @@ async function start(saved) {
   $('send').disabled = true; const ready = await mind.start(); $('send').disabled = false;
   showPerson(); syncSettings(); showMemories();
   if (saved?.settings) { $('set-name').value = saved.settings.name; $('set-personality').value = saved.settings.personality; restoreVoice = saved.settings.voice; showEdits(); }
-  wallet.open(mind.db && mind.wallet, (doc, live) => mind.first(doc, live)).then(() => table.fit()); wallet.watch(() => table.draw());
+  wallet.open(mind.wallet, (ref, live) => mind.first(ref, live)).then(() => table.fit());
   startVoice(); const earlier = drawLog();
   if (!ready.canChat) add('note', 'Chat needs a signed-in Claude account. Simple commands such as “wave” or “sit down” still work.');
   else if (!ready.canSave) add('note', 'Saved chats can’t be reached, so she won’t remember this visit.');

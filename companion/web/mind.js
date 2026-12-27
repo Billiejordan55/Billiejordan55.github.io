@@ -76,7 +76,7 @@ const ALOUD_RULES = `Your replies are being spoken aloud to the user, and they m
 const CALL_RULES = `You are on a voice call with them right now. Answer as people do on the phone: usually one or two short sentences, more only when they ask for a story or an explanation. Open with something very short, such as “Yeah.” or “Oh, really?”, when it comes naturally, and vary it. Don't end every turn with a question. They can talk over you, and if they do, go with what they said and don't pick up your old sentence. Leave emoji out.`;
 
 export class Mind {
-  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.raisedAt = 0; this.brought = []; this.aloud = this.calling = false; this.opening = null; this.saving = 0; this.table = null; this.music = null; this.onChange = () => {}; this.scene = () => ''; this.chunk = null; }
+  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.raisedAt = 0; this.brought = []; this.aloud = this.calling = false; this.opening = null; this.saving = 0; this.table = null; this.music = null; this.onChange = () => {}; this.scene = () => ''; this.surroundings = () => ''; this.chunk = null; }
 
   async start() {
     const claude = window.claude;
@@ -181,7 +181,8 @@ export class Mind {
     if (!this.sample) throw { code: 'sampling_disabled' };
     this.turns++; for (const id of this.unanswered?.m.raised ?? []) this.raised(id);
     const recent = this.recent();
-    const rules = `${system(this.person, this.dog)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.calling ? `\n\n${CALL_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${this.table ? TABLE_RULES(this.table()) : PLAY_RULES}${this.music ? `\n\n${this.music()}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
+    const about = this.surroundings();
+    const rules = `${system(this.person, this.dog)}${about && `\n\n${about}`}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.calling ? `\n\n${CALL_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${this.table ? TABLE_RULES(this.table()) : PLAY_RULES}${this.music ? `\n\n${this.music()}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
     const turn = { role: 'user', content: text.slice(0, 8000), t: Date.now(), ...(spoken && { spoken }) };
     const { text: full } = await this.sample([{ role: 'user', content: rules }, ...recent.map(({ m }) => ({ role: m.role, content: m.lang ? `[[in: ${m.lang}]] ${m.content}` : m.content })), { role: 'user', content: turn.content }],
       { cache: false, effort: 'low', onText: ({ delta }) => onText(delta) });

@@ -17,11 +17,14 @@ const HOME_SEATS = [
 const HOME_BOUNDS = [ROOM.minX, ROOM.maxX, ROOM.minZ + 0.35, ROOM.maxZ]; // the curtains hang in front of the window
 const CELL = 0.1, EDGE = []; let W = 0, H = 0; const grids = new Map();
 // Changes the floor for another place. With nothing given it is her apartment again. bounds: [min x, max x, min z, max z].
-export function setFloor({ blocks = HOME, bounds = HOME_BOUNDS, seats = HOME_SEATS } = {}) {
-  for (const k in BLOCKS) delete BLOCKS[k]; Object.assign(BLOCKS, blocks); SEATS.splice(0, SEATS.length, ...seats); EDGE.splice(0, 4, ...bounds);
+let bought = {}, home = true;
+export function setFloor({ blocks, bounds = HOME_BOUNDS, seats = HOME_SEATS } = {}) {
+  home = !blocks; for (const k in BLOCKS) delete BLOCKS[k]; Object.assign(BLOCKS, blocks ?? { ...HOME, ...bought }); SEATS.splice(0, SEATS.length, ...seats); EDGE.splice(0, 4, ...bounds);
   W = Math.round((EDGE[1] - EDGE[0]) / CELL); H = Math.round((EDGE[3] - EDGE[2]) / CELL); grids.clear();
 }
 setFloor();
+// Pieces bought for the apartment, as blocks of the same kind. They only stand there, so elsewhere they are left out.
+export function furnish(blocks) { if (home) for (const id in bought) delete BLOCKS[id]; bought = blocks; if (home) { Object.assign(BLOCKS, bought); grids.clear(); } }
 // Adds something that stands on the floor for a while, such as the card table, or takes it away again with null.
 export function setBlock(id, box) { if (box) BLOCKS[id] = box; else delete BLOCKS[id]; grids.clear(); }
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));

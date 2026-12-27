@@ -65,6 +65,15 @@ export class FollowCamera {
   }
   // Looks at something else in the room. at: gives its place each frame.
   peek(at, zoom = 2.5, pitch = 0.22) { this.view('half'); this.other = at; Object.assign(this.goal, { zoom, pitch }); }
+  // Glides to a point in the room and stays there, or to one of the views of `her` when there is no point. Her views turn with her.
+  show({ point, view, yaw = 0, pitch = HOME.pitch, zoom = VIEWS[view] ?? HOME.zoom }, her = this.body) {
+    if (her !== this.body || this.chase) this.watch(her); if (!point) yaw += (her?.v['body.turn'] ?? 0) * Math.PI / 180;
+    this.goal = { yaw: yaw + Math.round((this.goal.yaw - yaw) / TURN) * TURN, pitch, zoom }; this.slide.set(0, 0, 0); this.held = this.other = null;
+    if (point) { this.held = zoom; const at = this.lookAt(zoom, this.tmp[0]); this.slide.set(point[0] - at.x - (this.walked?.x ?? 0), point[1] - at.y, point[2] - at.z - (this.walked?.z ?? 0)); }
+  }
+  // Where the user had the camera, to go back to later.
+  get place() { return { goal: { ...this.goal }, slide: this.slide.clone(), held: this.held, body: this.body, chase: this.chase }; }
+  set place(p) { if (p.body !== this.body || p.chase !== this.chase) this.watch(p.body, p.chase); this.goal = { ...p.goal, yaw: p.goal.yaw + Math.round((this.goal.yaw - p.goal.yaw) / TURN) * TURN }; this.slide.copy(p.slide); this.held = p.held; }
   listen() {
     const c = this.canvas, held = new Map(); let gap = 0;
     c.style.touchAction = 'none'; c.style.cursor = 'grab'; c.tabIndex = 0;
