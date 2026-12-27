@@ -2,6 +2,7 @@
 import { DEFAULTS, READER_PROMPT, system, situation, recall } from './prompts.js';
 import { cleanMove, FACE } from './moves.js';
 import { related, about, clip, away, dateOf, isoDay, dayStart } from './recall.js';
+import { manner } from './manner.js';
 
 const KEEP = 60, CHUNK = 40;
 const RECENT = 20;          // messages always sent word for word
@@ -48,7 +49,7 @@ const HIDDEN = /\[\[(remember|forget|done|be|name):[\s\S]*?\]\]/g;
 const usable = l => l.m.content && (!l.m.off || l.m.here);
 const tidy = (t, max) => typeof t === 'string' ? t.replace(/\[\[[\s\S]*?\]\]|\[\[|\]\]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
-const ALOUD_RULES = `Your replies are being spoken aloud to the user, and they may be speaking to you. Write for the ear: short natural sentences, no emoji, symbols or abbreviations that sound odd read out. Their words may have been transcribed slightly wrong, so go with the likely meaning.`;
+const ALOUD_RULES = `Your replies are being spoken aloud to the user, and they may be speaking to you. Write for the ear: short natural sentences, no symbols or abbreviations that sound odd read out. The words are also shown on screen, so an emoji is fine if it suits you and them. It is shown but not spoken, so put it at the end of a sentence and never let it stand in for a word. Their words may have been transcribed slightly wrong, so go with the likely meaning.`;
 
 export class Mind {
   constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.aloud = false; this.opening = null; this.saving = 0; this.onChange = () => {}; this.chunk = null; }
@@ -130,11 +131,11 @@ export class Mind {
     } catch (e) { console.warn('command', e.code, e.message); return null; }
   }
 
-  async reply(text, onText) {
+  async reply(text, onText, { spoken = false } = {}) {
     if (!this.sample) throw { code: 'sampling_disabled' };
     this.turns++; const recent = this.recent();
-    const rules = `${system(this.person)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
-    const turn = { role: 'user', content: text.slice(0, 8000), t: Date.now() };
+    const rules = `${system(this.person)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.manner(text, spoken)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
+    const turn = { role: 'user', content: text.slice(0, 8000), t: Date.now(), ...(spoken && { spoken }) };
     const { text: full } = await this.sample([{ role: 'user', content: rules }, ...recent.map(({ m }) => ({ role: m.role, content: m.content })), { role: 'user', content: turn.content }],
       { cache: false, effort: 'low', onText: ({ delta }) => onText(delta) });
     const tags = [...full.matchAll(/\[\[((?:remember|forget|done):[\s\S]*?)\]\]/g)].map(m => m[1]);
@@ -145,6 +146,12 @@ export class Mind {
     const from = this.saveTurn([turn, answer]);
     for (const tag of tags) this.memoryTag(tag, false, { from, correcting });
     this.catchUp();
+  }
+
+  // How they tend to write, for her to pick up a little of. Counts the message being answered.
+  manner(text, spoken) {
+    const said = this.lines().filter(usable).map(l => l.m); if (text) said.push({ role: 'user', content: text, spoken });
+    const notes = manner(said); return notes && `\n\n${notes}`;
   }
 
   // Everything she knows going into a reply. Old chats are looked up here on the page, and only what fits is sent.
@@ -206,7 +213,7 @@ export class Mind {
     for (const { l, text } of used) { const d = `${dateOf(l.t)}, ${isoDay(l.t)}`; if (d !== day) chat += `\n(${day = d})\n`; chat += `${text}\n`; }
     const known = this.memory.map(m => `- ${m.text}`).join('\n') || 'Nothing.', list = this.coming.map(a => `[${a.id}] ${a.text}${a.on ? ` (${a.on})` : ''}`).join('\n') || 'Nothing.';
     const now = Date.now(), notes = this.past.slice(-3).map(p => `- ${dateOf(p.at)}: ${p.text}`).join('\n');
-    const n = await this.sample.json(`${opening ? `${system(this.person)}\n\n` : ''}${RECAP_RULES}${opening ? `\n\n${OPENING_ASK}` : ''}\n\nIt is now ${new Date(now).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' })}, ${isoDay(now)}.\n\nAlready known about the user:\n${known}\n\nThe list of things to ask about later:\n${list}${notes ? `\n\nNotes on the chats before this one:\n${notes}` : ''}\n\nThe chat:\n${chat}`, { cache: false, effort: 'low' });
+    const n = await this.sample.json(`${opening ? `${system(this.person)}${this.manner()}\n\n` : ''}${RECAP_RULES}${opening ? `\n\n${OPENING_ASK}` : ''}\n\nIt is now ${new Date(now).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' })}, ${isoDay(now)}.\n\nAlready known about the user:\n${known}\n\nThe list of things to ask about later:\n${list}${notes ? `\n\nNotes on the chats before this one:\n${notes}` : ''}\n\nThe chat:\n${chat}`, { cache: false, effort: 'low' });
     if (era !== this.era || used.some(u => u.l.m.off || !u.l.m.content)) return null; // erased or forgotten while she was thinking
     const text = tidy(n?.recap, 600); if (!text) throw { code: 'no_recap' };
     const covers = {}; for (const { l } of used) { const c = covers[l.id] ??= [l.i, l.i + 1]; c[0] = Math.min(c[0], l.i); c[1] = Math.max(c[1], l.i + 1); }
