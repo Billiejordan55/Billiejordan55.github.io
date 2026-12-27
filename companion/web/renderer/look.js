@@ -32,7 +32,8 @@ export function dress(model, renderer) {
 }
 
 // Her apartment, lit for her: dim and cool with soft light from one side, and warm light behind her that catches the hair.
-export function setTheScene(scene, renderer) {
+// Without the room there is only her, lit the same way, on nothing: that is how she stands on the desktop.
+export function setTheScene(scene, renderer, { room: indoors = true } = {}) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const room = new THREE.Scene(), panel = (color, power, w, h, x, y, z) => {
@@ -49,6 +50,7 @@ export function setTheScene(scene, renderer) {
   spot('#e6eef0', 27, [-1.7, 2.3, 2.6], [0, 1.2, 0], 0.5, true); spot('#a3bcc6', 8, [2.4, 1.5, 2.4], [0, 1.2, 0], 0.6);
   spot('#ffbd85', 26, [1.5, 2.3, -2.0], [0, 1.4, 0], 0.55, true, 2); spot('#ffcfa3', 16, [-1.7, 2.1, -1.9], [0, 1.4, 0], 0.55, true, 2);
 
+  if (!indoors) { scene.background = null; scene.fog = null; return; }
   buildRoom(scene, renderer); neonGlow.value = 0.3; // film.js adds the rest of the glow
 }
 

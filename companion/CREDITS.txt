@@ -1,7 +1,9 @@
 Character: head, hands, legs and body shape from the Microsoft Rocketbox avatar library, github.com/microsoft/Microsoft-Rocketbox (MIT, notice below).
 Recorded motion (web/motions.json): 70 recordings from the same library, converted by motion/convert.py (MIT, notice below).
 Eyes, hair, jacket, textures for them and lighting: made for this project (avatar/ and src/renderer/look.js).
-Software: Electron (MIT), three.js (MIT), Anthropic SDK (MIT), Zod (MIT).
+Software: Electron (MIT), three.js (MIT), Anthropic SDK (MIT).
+Windows app, speech: sherpa-onnx (Apache 2.0) with ONNX Runtime (MIT); Moonshine English speech recognition by Moonshine AI (MIT); Silero VAD (MIT).
+Windows app, her voice: Supertonic 2 by Supertone Inc. The code is MIT; the voice model is under the OpenRAIL-M licence, https://huggingface.co/Supertone/supertonic-2/blob/main/LICENSE, whose use restrictions apply to anyone using it. Her voice is machine-generated.
 
 Microsoft Rocketbox
 MIT License

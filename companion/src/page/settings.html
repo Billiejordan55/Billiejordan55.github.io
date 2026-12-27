@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Settings</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<link rel="stylesheet" href="settings.css"></head>
+<body>
+<h1>Settings</h1>
+<section><h2>Claude API key</h2>
+  <p id="key-state"></p>
+  <form id="key-form" class="row"><input id="key" type="password" autocomplete="off" spellcheck="false" aria-label="Claude API key" placeholder="sk-ant-…"><button class="primary">Save key</button></form>
+  <p class="hint">Chatting is billed to this key by Anthropic. You can set a monthly spending limit in the same account. <button type="button" class="link" id="get-key">Get a key</button> <button type="button" class="link" id="drop-key">Remove key</button></p>
+  <label>Chat model <select id="model"></select></label>
+</section>
+<section><h2>Her</h2>
+  <form id="her"><label>Name <input id="name" maxlength="40"></label><label>Personality <textarea id="personality" rows="5" maxlength="4000"></textarea></label><button class="primary">Save</button> <span id="her-state" role="status"></span></form>
+  <label>Voice <select id="voice"></select></label>
+  <label class="tick"><input type="checkbox" id="speaks"> Speak aloud</label><label class="tick"><input type="checkbox" id="onTop"> Stay on top of other windows</label>
+  <p class="hint">Her voice is made on this PC by a computer model. The microphone is on only while Talk is on, and its sound stays on this PC. The words go to Claude.</p>
+</section>
+<section><h2>What she remembers</h2><ul id="memories"></ul><button type="button" class="danger" id="clear">Erase chats and memories</button> <span id="clear-state" role="status"></span></section>
+<script src="settings.js"></script>
+</body></html>

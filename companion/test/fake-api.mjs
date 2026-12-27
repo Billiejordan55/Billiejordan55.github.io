@@ -1,6 +1,6 @@
 // A stand-in for the Claude API, so the app can be tested without a key. Shapes only; it says nothing about reply quality.
 import http from 'node:http';
-export function fakeApi({ reply = 'Hey you. [[face_smile]]How was your day?', move = null, facts = { add: [], remove: [] }, status = 200 } = {}) {
+export function fakeApi({ reply = 'Hey you. [[face_smile]]How was your day?', move = null, notes = {}, status = 200 } = {}) {
   const seen = [];
   const server = http.createServer((req, res) => {
     let b = ''; req.on('data', d => b += d); req.on('end', () => {
@@ -8,9 +8,9 @@ export function fakeApi({ reply = 'Hey you. [[face_smile]]How was your day?', mo
       if (status !== 200) { res.writeHead(status, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } })); }
       const base = { id: 'msg_1', type: 'message', role: 'assistant', model: body.model, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } };
       if (!body.stream) {
-        const out = body.output_config.format.schema.properties.steps ? (move ?? { action: 'none', steps: [], repeat: 1, after: 'rest' }) : facts;
+        const out = body.system ? (move ?? { action: 'none' }) : notes; // the movement reader is the only quick question with a system prompt
         res.writeHead(200, { 'content-type': 'application/json' });
-        return res.end(JSON.stringify({ ...base, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(out) }] }));
+        return res.end(JSON.stringify({ ...base, stop_reason: 'end_turn', content: [{ type: 'text', text: `Here it is:\n${JSON.stringify(out)}` }] }));
       }
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       const ev = (type, d) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...d })}\n\n`);
