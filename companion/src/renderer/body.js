@@ -1,7 +1,8 @@
 import { Vector3 as V3, Quaternion as Q4, Matrix4, MathUtils } from 'three';
 import { JOINTS, HANDS, EXPRESSIONS, GAZE, LIBRARY, rest, isRecorded, recorded, unrecorded } from '../moves.js';
 import { SCENES, TONE, STILL_HANDS } from '../scenes.js';
-import { Clips } from './clips.js';
+import { Clips, plain } from './clips.js';
+import { runUp, route } from './floor.js';
 import { Acting } from './acting.js';
 import { keepTime } from './rhythm.js';
 import { Spring, glide, through, wander, smooth, turnBy } from './motion.js';
@@ -24,7 +25,7 @@ const FINGERS = { thumb: 'Thumb', index: 'Index', middle: 'Middle', ring: 'Ring'
 const ease = t => t * t * t * (10 - 15 * t + 6 * t * t);
 const SIDES = ['left', 'right'], ONE = new Q4(), CAP = { left: 'Left', right: 'Right' };
 const part = (q, k) => new Q4().slerp(q, k), inv = q => q.clone().invert(); // `part` is a share of a rotation
-const SOFA = { x: 0, z: -1.75, drop: 0.06 }; // where she stands to sit down, and how much lower the sofa is than the recorded chair
+const SOFA = { x: 0, z: -1.75, turn: 0, high: 0.44 }, CHAIR = 0.5; // where she stands to sit down, the way she faces and how high it is, and how high the recorded chair was
 // Loose parts trail the parts that carry them and settle a moment later: [speed, settling].
 const TRAIL = { 'head.turn': [30, 0.85], 'head.nod': [34, 0.8], 'head.tilt': [22, 0.85] };
 for (const s of SIDES) { Object.assign(TRAIL, { [`${s}Arm.wrist`]: [24, 0.6], [`${s}Arm.wave`]: [30, 0.6], [`${s}Arm.palm`]: [26, 0.8] });
@@ -51,7 +52,7 @@ export class Body {
     for (const j in JOINTS) { this.v[j] = this.base[j] = rest(j); this.speed[j] = 0; if (!j.startsWith('face.')) this.carry[j] = new Spring(); if (TRAIL[j]) this.trail[j] = new Spring(rest(j)); }
     const sp = n => Object.fromEntries(n.map(k => [k, new Spring()]));
     this.s = sp(['calm', 'soft', 'shift', 'sink', 'armSwing', 'turnRate', 'lookYaw', 'lookPitch', 'glanceYaw', 'glancePitch', 'talk', 'beatNod', 'beatTilt', 'beatTwist', 'leftBeat', 'rightBeat', 'leftStroke', 'rightStroke', 'clips', 'leftFree', 'rightFree', 'leftGrip', 'rightGrip', 'leftLift', 'rightLift', 'fingers', 'headYaw', 'headPitch']); this.s.leftFree.x = this.s.rightFree.x = 1;
-    this.acting = null; this.C = {}; this.listening = false; this.music = null; this.dancing = null; this.danceT = 0; this.beatPace = 1;
+    this.acting = null; this.seat = null; this.C = {}; this.listening = false; this.music = null; this.others = []; this.dancing = null; this.danceT = 0; this.beatPace = 1;
     this.s.calm.x = 1; this.frozen = false; this.effort = 0; this.breathAt = 0;
     this.stance = 0.7; this.stanceAt = 4; this.glance = [0, 0]; this.glanceAt = 3; this.beatAt = 0; this.beatGoal = { left: 0, right: 0 }; this.strokeGoal = 0; this.beatEnd = 0;
     this.feet = null; this.plant = 0; this.drift = { x: 0, z: 0 }; this.origin = null; this.contact = null; this.hair = Hair.of(root);
@@ -144,7 +145,7 @@ export class Body {
     const parts = [];
     for (const j in this.base) { if (j.startsWith('face.') || /Reach\./.test(j) && !this.touch[j.startsWith('left') ? 'left' : 'right'].reach) continue; const x = this.base[j]; if (Math.abs(x - rest(j)) > (JOINTS[j][1] <= 1.5 ? 0.06 : 2)) parts.push(`${j} ${+x.toFixed(JOINTS[j][1] <= 1.5 ? 2 : 0)}`); }
     for (const side of SIDES) for (const n in this.touch[side]) if (n !== 'reach' && this.touch[side][n] > 0.5) parts.push(`${side}Touch ${n}`);
-    const p = this.acting?.posture, how = this.dancing || SCENES[this.active?.scene]?.dance ? 'dancing' : p === 'sit' ? 'sitting on the sofa' : p === 'crouch' ? 'crouching' : '';
+    const p = this.acting?.posture, how = this.dancing || SCENES[this.active?.scene]?.dance ? 'dancing' : p === 'sit' ? `sitting ${this.seat?.by ?? 'on the sofa'}` : p === 'crouch' ? 'crouching' : '';
     return parts.length ? (how ? `${how}, ` : '') + parts.join(', ') : how || 'standing normally, arms hanging';
   }
 
@@ -165,13 +166,14 @@ export class Body {
     return Math.max(step.seconds, walk > 0.05 ? 0.35 + walk / 0.7 : 0, turn > 20 ? 0.4 + turn / 170 : 0);
   }
 
-  // Walks over to the sofa, turns round and sits.
+  // Walks over to the sofa, or to `seat` when it is set, turns round and sits.
   toSofa(step) {
-    this.unwind(); const b = this.base, dx = SOFA.x - b['body.x'], dz = SOFA.z - b['body.z'], go = (seconds, joints) => ({ seconds, hold: 0, joints: Object.entries(joints).map(([joint, value]) => ({ joint, value })), poses: [] }), out = [];
+    const to = this.seat ?? SOFA;
+    this.unwind(); const b = this.base, dx = to.x - b['body.x'], dz = to.z - b['body.z'], go = (seconds, joints) => ({ seconds, hold: 0, joints: Object.entries(joints).map(([joint, value]) => ({ joint, value })), poses: [] }), out = [];
     let yaw = b['body.turn'];
-    if (Math.hypot(dx, dz) > 0.35) { yaw += turnBy(deg(Math.atan2(dx, dz)) - yaw); out.push(go(0.5, { 'body.turn': yaw }), go(0.5, { 'body.x': SOFA.x, 'body.z': SOFA.z })); }
-    else out.push(go(0.5, { 'body.x': SOFA.x, 'body.z': SOFA.z }));
-    out.push(go(0.4, { 'body.turn': yaw > 90 ? 360 : yaw < -90 ? -360 : 0 }), { ...step, clip: 'sit_down', pace: 1.3 * step.pace }); return out;
+    if (Math.hypot(dx, dz) > 0.35) { yaw += turnBy(deg(Math.atan2(dx, dz)) - yaw); out.push(go(0.5, { 'body.turn': yaw }), go(0.5, { 'body.x': to.x, 'body.z': to.z })); }
+    else out.push(go(0.5, { 'body.x': to.x, 'body.z': to.z }));
+    out.push(go(0.4, { 'body.turn': yaw + turnBy(to.turn - yaw) }), { ...step, clip: 'sit_down', pace: 1.3 * step.pace }); return out;
   }
   // Whether a step needs her on her feet.
   needsLegs(step) {
@@ -187,6 +189,14 @@ export class Body {
       if (step.clip === 'sit') { if (A.posture !== 'sit') { this.queue.unshift(...this.toSofa(step)); return; } step = { ...step, clip: null }; }
       else if (step.clip === 'crouch' && A.posture === 'crouch') step = { ...step, clip: null };
       if (A.posture !== 'stand' && this.needsLegs(step)) { this.queue.unshift(clip(A.posture === 'sit' ? 'sit_up' : 'crouch_up'), step); return; }
+      // Something that covers ground begins where there is room for it, and she walks back afterwards.
+      const goes = SCENES[step.clip]?.goes; if (goes && !step.placed) {
+        const b = this.base, at = { x: b['body.x'], z: b['body.z'], turn: b['body.turn'] }, to = runUp(at, goes, SCENES[step.clip].side, this.others), go = p => ({ seconds: 0.6, hold: 0, joints: Object.entries(p).map(([k, value]) => ({ joint: `body.${k}`, value })), poses: [] });
+        // Round the furniture, turning on the first stretch.
+        const walk = (a, b) => { const way = route([a.x, a.z], [b.x, b.z]); return way.length ? way.map(([x, z], i) => go(i === way.length - 1 ? b : { x, z, turn: b.turn })) : [go(b)]; };
+        const yaw = to && to.turn * Math.PI / 180, end = to && { x: to.x + Math.cos(yaw) * goes[0] + Math.sin(yaw) * goes[1], z: to.z - Math.sin(yaw) * goes[0] + Math.cos(yaw) * goes[1] };
+        this.queue.unshift(...(to ? [...walk(at, to), { ...step, placed: true }, ...walk(end, at)] : unrecorded(step))); return;
+      }
       if (step.clip) length = A.perform(step.clip, step.pace, step.forever);
       else if (step.under && !A.scene) A.perform(step.under, 1, true);
       if (step.back && A.posture !== 'stand') step = { ...step, back: { slots: step.back.slots, used: new Set([...step.back.used].filter(j => !/^body\./.test(j))) }, goals: null };
@@ -208,7 +218,9 @@ export class Body {
     }
     // A hand that starts reaching from rest goes straight to the spot instead of travelling by way of the last one.
     for (const side of SIDES) if (touch[side] === 'reach' && !this.touch[side].reach) for (const k of ['out', 'up', 'front']) { const j = `${side}Reach.${k}`; this.base[j] = to[j] ?? rest(j); this.speed[j] = 0; this.carry[j].x = this.carry[j].v = 0; }
-    const seconds = this.length(step, this.base), hold = Math.max(step.hold, 0) + Math.max(0, length - seconds), from = {}, v0 = {}, v1 = {};
+    // A recording that has just taken her somewhere isn't counted in `base` yet.
+    const g = this.path && new V3(this.path[0], 0, this.path[1]).applyQuaternion(rot(Y, this.v['body.turn'])), here = g ? { ...this.base, 'body.x': this.base['body.x'] + g.x, 'body.z': this.base['body.z'] + g.z } : this.base;
+    const seconds = this.length(step, here), hold = Math.max(step.hold, 0) + Math.max(0, length - seconds), from = {}, v0 = {}, v1 = {};
     // Look one step ahead, so she flows through a pose that she isn't asked to hold.
     const next = !hold && this.queue[0], then = next && this.goals(next), nextSeconds = next && this.length(next, { ...this.base, ...to });
     for (const j in to) {
@@ -487,9 +499,9 @@ export class Body {
     for (const p of support) { const w = Math.exp(-(p.y - this.ankle - low) / 0.05); sx += p.x * w; sz += p.z * w; sw += w; }
     // The recordings are of someone whose hips are 0.923 m up. A taller or shorter character moves in proportion.
     const h = B.Hips.position, hips = this.acting?.main.pose.hips.map(k => k * this.size), off = new V3(v['body.x'], -low + v['body.jump'], v['body.z']), slid = new V3();
-    if (W) { off.y += (hips[1] - this.rest.Hips.pos.y + v['body.jump'] - off.y) * W; off.add(new V3(hips[0], 0, hips[2]).applyQuaternion(rot(Y, v['body.turn'])).multiplyScalar(W)); }
+    if (W) { off.y += (hips[1] - this.rest.Hips.pos.y + v['body.jump'] - off.y) * W; off.add(new V3(hips[0] + (this.path?.[0] ?? 0), 0, hips[2] + (this.path?.[1] ?? 0)).applyQuaternion(rot(Y, v['body.turn'])).multiplyScalar(W)); }
     const centred = 1 - smooth(20, 50, over); if (centred && sw > 1e-3) { off.x -= sx / sw * (1 - g) * (1 - plant) * centred; off.z -= (sz / sw - this.rest.LeftFoot.pos.z) * (1 - g) * (1 - plant) * centred; }
-    this.flatten(low, over); this.pivot(off, low, smooth(12, 35, over) * (1 - smooth(0.01, 0.05, v['body.jump']))); off.x += this.drift.x; off.z += this.drift.z;
+    this.flatten(low, this.path ? deg(Y.angleTo(Y.clone().applyQuaternion(this.C.Hips))) * W : over); this.pivot(off, low, smooth(12, 35, over) * (1 - smooth(0.01, 0.05, v['body.jump']))); off.x += this.drift.x; off.z += this.drift.z;
     if (plant > 0) { // hips slide over the standing leg, and go back as she bends forward
       const slide = new V3(shift * 0.034 - v['torso.lean'] / 40 * 0.05, 0, -v['torso.bend'] / 90 * 0.17 + w(9, 0.3) * 0.004).applyQuaternion(rot(Y, v['body.turn'])).multiplyScalar(plant); off.add(slide); slid.copy(slide);
     }
@@ -526,7 +538,7 @@ export class Body {
   // Back on her feet, she stands where the move took her, and walks home once she has nothing else to do.
   settle() {
     const d = this.drift; if (this.plant > 0.6 && (d.x || d.z)) {
-      if (Math.hypot(d.x, d.z) > 0.05) this.origin ??= { x: this.base['body.x'], z: this.base['body.z'] };
+      if (Math.hypot(d.x, d.z) > 0.05) { const to = this.active?.to ?? {}; this.origin ??= { x: to['body.x'] ?? this.base['body.x'], z: to['body.z'] ?? this.base['body.z'] }; }
       for (const k of ['x', 'z']) { const j = `body.${k}`, a = this.active; this.base[j] += d[k]; this.last[k] += d[k]; this.v[j] += d[k]; if (a && j in a.to) { a.from[j] += d[k]; } d[k] = 0; }
     }
     if (this.origin && !this.busy && !this.frozen && this.plant > 0.95 && this.tilt(this.base) < 1) { const o = this.origin; this.origin = null; this.queue.push({ seconds: 1, hold: 0, home: true, joints: [{ joint: 'body.x', value: o.x }, { joint: 'body.z', value: o.z }], poses: [] }); }
@@ -573,6 +585,8 @@ export class Body {
     const A = this.acting, S = this.s, v = this.v; if (!A) return 0;
     const yaw = v['body.turn'] * Math.PI / 180, mood = this.exprTarget === 'neutral' ? this.mood : this.exprTarget;
     A.update(dt, { talking: S.talk.x > 0.3, listening: this.listening, tone: TONE[mood] ?? 'calm', ahead: vx * Math.sin(yaw) + vz * Math.cos(yaw), moving: Math.hypot(vx, vz), still: this.frozen, music: this.active?.beat ? { bpm: 120 * this.beatPace, beat: this.danceT * 2 } : this.music, held: this.busy || S.leftFree.x < 0.5 || S.rightFree.x < 0.5 });
+    // Once a recording that took her somewhere is over, or broken off, she stays where it left her.
+    const path = A.main.path; if (this.path && !path) { const g = new V3(this.path[0], 0, this.path[1]).applyQuaternion(rot(Y, v['body.turn'])); this.drift.x += g.x; this.drift.z += g.z; } this.path = path;
     const m = A.main.pose.turns, o = A.over.pose.turns, C = this.C, to = this.active?.to ?? {}, touch = this.active?.touch ?? {};
     for (const b in m) C[b].fromArray(m[b]);
     this.legSpine = C.Spine.clone(); this.shoulder = {}; this.shoulderNeck = {};
@@ -591,13 +605,13 @@ export class Body {
     }
     if (A.overW > 0.01) for (const [b, k] of [['Neck', 1], ['Head', 1], ['Spine1', 0.5], ['Spine2', 0.5]]) C[b].slerp(new Q4().fromArray(o[b]), A.overW * k);
     const f = Z.clone().applyQuaternion(C.Head).applyQuaternion(C.Neck); S.headYaw.to(deg(Math.atan2(f.x, f.z)), 3, 1, dt); S.headPitch.to(deg(Math.asin(clamp(f.y, -1, 1))), 3, 1, dt);
-    S.fingers.to(STILL_HANDS.includes((A.overW > 0.5 ? A.over : A.main).current.name) ? 0 : 1, 4, 1, dt);
+    S.fingers.to(STILL_HANDS.includes(plain((A.overW > 0.5 ? A.over : A.main).current.name)) ? 0 : 1, 4, 1, dt);
     return S.clips.to(1, 6, 1, dt) * plant;
   }
 
   // The sofa is lower than the chair in the recording: lowers her and bends her legs to match.
   sink(W) {
-    const down = SOFA.drop * smooth(0.15, 0.42, -this.acting.main.pose.hips[2]) * W; if (down < 0.001) return;
+    const down = (CHAIR - (this.seat ?? SOFA).high) * smooth(0.15, 0.42, -this.acting.main.pose.hips[2]) * W; if (Math.abs(down) < 0.001) return;
     const B = this.bones; B.Hips.updateMatrixWorld(true);
     const legs = SIDES.map(side => { const S = CAP[side]; return { side, S, a: this.pos(`${S}Foot`), foot: this.delta(`${S}Foot`) }; });
     B.Hips.position.add(new V3(0, -down, 0).applyQuaternion(this.parentInv).divideScalar(this.parentScale)); B.Hips.updateMatrixWorld(true);
@@ -661,7 +675,7 @@ export class Body {
   }
 }
 // This face's shapes are gentle, so some are pushed past their usual limit, and her lips rest just closed.
-const GAIN = { mouthSmile: 2, mouthFrown: 1.8, cheekSquint: 1.8, browDown: 1.8, browInnerUp: 1.5, browOuterUp: 1.7, eyeWide: 1.6, eyeSquint: 1.4, noseSneer: 1.6, mouthPucker: 1.8, mouthStretch: 1.4, mouthShrugLower: 1.3 };
+const GAIN = { mouthSmile: 2.9, mouthFrown: 1.8, cheekSquint: 2.6, browDown: 1.8, browInnerUp: 1.5, browOuterUp: 1.7, eyeWide: 1.6, eyeSquint: 1.4, noseSneer: 1.6, mouthPucker: 1.8, mouthStretch: 1.4, mouthShrugLower: 1.3 };
 // How much of an expression's mouth is left while she speaks. The rest makes room for her lips.
 const KEPT = { mouthSmile: 0.55, mouthFrown: 0.55 };
 const gain = n => GAIN[n.replace(/(Left|Right)$/, '')] ?? 1;

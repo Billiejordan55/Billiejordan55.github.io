@@ -1,5 +1,6 @@
 import { setRoom } from './renderer/room.js';
 import { GOODS, KINDS, inKind, slotOf } from './goods.js';
+import { FIRST_OUTFIT, hasOutfit, outfitOf, putOn } from './clothes.js';
 import { COIN } from './wallet.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -19,7 +20,7 @@ const money = n => `${n.toLocaleString()} ${n === 1 ? COIN.one : COIN.many}`;
 // The store page. Touching something shows it on her or in the room straight away, and nothing is spent until it is bought.
 export class Store {
   constructor($, wallet, app) {
-    this.$ = $; this.wallet = wallet; this.app = app; this.kind = 'home'; this.picked = null; this.before = null;
+    this.$ = $; this.wallet = wallet; this.app = app; this.kind = 'outfit'; this.picked = null; this.before = null;
     $('kinds').append(...[...Object.entries(KINDS).map(([id, k]) => [id, k.name]), ['yours', 'Yours']].map(([id, name]) => el('button', { type: 'button', value: id, textContent: name, onclick: () => { this.pick(null); this.kind = id; this.draw(); } })));
     $('daily').onclick = $('check-in-take').onclick = () => this.checkIn(); $('check-in-later').onclick = () => { this.later = true; this.drawCheckIn(); }; $('top-up').textContent = `Add ${COIN.topUp} free`; $('top-up').onclick = () => wallet.topUp();
     $('offer-close').onclick = () => this.pick(null); this.draw();
@@ -27,15 +28,19 @@ export class Store {
   get room() { const r = this.app.room(); return GOODS[r]?.kind === 'room' && this.owns(GOODS[r]) ? r : 'dawn'; }
   // Whether the camera is on a thing in the room and not on her, so that thing is what's sharp.
   get looking() { return !!GOODS[this.picked]?.look?.point; }
-  owns(g) { return g.price === 0 || this.wallet.owns(g.id) || (g.kind === 'room' && !this.wallet.ready); }
-  uses(g) { return g.kind === 'room' ? this.room === g.id : this.wallet.uses(g.id); }
+  owns(g) { return g.kind === 'outfit' ? hasOutfit(this.wallet, g.id) : g.price === 0 || this.wallet.owns(g.id) || (g.kind === 'room' && !this.wallet.ready); }
+  uses(g) { return g.kind === 'room' ? this.room === g.id : g.kind === 'outfit' ? outfitOf(this.wallet.using) === g.id : this.wallet.uses(g.id); }
 
   // Puts what is in use, and whatever is being looked at, on her and in the room.
   dress() {
     const { scene, stage } = this.app, p = this.picked && GOODS[this.picked]; if (!stage()) return;
     const ids = this.wallet.using.filter(id => id !== p?.id && !(p?.slot && slotOf(id) === p.slot)); if (p) ids.push(p.id);
-    stage().show(ids); setRoom(scene(), p?.kind === 'room' ? p.id : this.room);
+    this.app.wear(p?.kind === 'jacket' ? FIRST_OUTFIT : outfitOf(ids)); stage().show(ids); setRoom(scene(), p?.kind === 'room' ? p.id : this.room);
   }
+  // Opens one section of the store, such as her wardrobe.
+  show(kind) { this.kind = kind; this.pick(null); }
+  // Puts a thing to use. Only one outfit shows at a time, so a new jacket colour brings the jacket with it.
+  use(g) { if (g.kind === 'outfit') { if (putOn(this.wallet, g.id)) did('outfit', g.id); } else { this.wallet.use(g.id); if (g.kind === 'jacket') putOn(this.wallet, FIRST_OUTFIT); } }
   pick(id, how) {
     const follow = this.app.follow(), g = GOODS[id]; this.picked = g ? id : null; this.said = '';
     if (follow && g?.look) { this.before ??= follow.place; follow.show(g.look, this.app.her()); } else if (follow && this.before && !g?.look) { follow.place = this.before; this.before = null; }
@@ -52,12 +57,13 @@ export class Store {
     $('check-in-text').textContent = this.thanks ?? (wallet.dailyWorth > COIN.daily ? `Seventh check-in: ${wallet.dailyWorth} play coins for you` : `Today’s ${wallet.dailyWorth} play coins are here`);
     $('check-in-take').hidden = $('check-in-later').hidden = !!this.thanks;
   }
+  tell(text) { this.said = text; this.drawOffer(); }
   close() { if (this.picked || this.before) this.pick(null); }
 
   tile(g) {
     const art = el('span', { className: 'art' }), on = this.uses(g), mine = this.owns(g) && g.kind !== 'gift';
     art.append(GIFTS[g.id] ? line(GIFTS[g.id]) : el('img', { src: `shop/${g.id}.webp`, alt: '', loading: 'lazy', width: 240, height: 240 }));
-    const b = el('button', { type: 'button', value: g.id, onclick: () => this.pick(this.picked === g.id && g.kind !== 'scene' ? null : g.id, 'try') }, art, g.name, el('small', { className: on ? 'on' : '', textContent: on ? 'In use' : mine ? (g.price ? 'Yours' : 'Free') : money(g.price) }));
+    const b = el('button', { type: 'button', value: g.id, onclick: () => this.pick(this.picked === g.id && g.kind !== 'scene' ? null : g.id, 'try') }, art, g.name, el('small', { className: on ? 'on' : '', textContent: on ? (g.kind === 'outfit' ? 'Wearing' : 'In use') : g.reward && !mine ? 'Achievement' : mine ? (g.price || g.reward ? 'Yours' : 'Free') : money(g.price) }));
     b.setAttribute('aria-pressed', this.picked === g.id); return b;
   }
   draw() {
@@ -66,7 +72,7 @@ export class Store {
     $('daily').textContent = wallet.dailyReady || !wallet.ready ? `Collect today’s ${wallet.dailyWorth}` : 'Collected for today'; $('daily').disabled = !wallet.dailyReady; $('top-up').disabled = !wallet.ready;
     $('earn-hint').textContent = `${wallet.untilBonus === 1 ? 'Your next check-in' : `Every ${COIN.every}th check-in`} pays ${COIN.bonus} extra${wallet.untilBonus === 1 ? '' : ` (${wallet.untilBonus} to go)`}. Miss as many days as you like, the count stays. Chatting earns ${COIN.message} a message, up to ${COIN.message * COIN.messages} a day (${COIN.message * wallet.messagesToday} so far).${wallet.ready && !wallet.saved ? ' Your coins can’t be saved right now, so changes last for this visit only.' : ''}`;
     $('kinds').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.value === this.kind));
-    const able = g => !g.moves || g.moves.every(this.app.can), all = this.kind === 'yours' ? Object.values(GOODS).filter(g => wallet.owns(g.id)) : inKind(this.kind), focused = $('shelf').contains(document.activeElement) && document.activeElement.value;
+    const able = g => !g.moves || g.moves.every(this.app.can), all = this.kind === 'yours' ? Object.values(GOODS).filter(g => wallet.owns(g.id) && (g.price || g.reward)) : inKind(this.kind), focused = $('shelf').contains(document.activeElement) && document.activeElement.value;
     $('kind-about').textContent = KINDS[this.kind]?.about ?? 'Everything you’ve bought. Return anything for what you paid.';
     $('shelf').replaceChildren(...all.filter(able).map(g => this.tile(g)), ...(all.length ? [] : [el('p', { className: 'none', textContent: 'Nothing yet. Start with something for the apartment.' })]));
     if (focused) $('shelf').querySelector(`[value="${focused}"]`)?.focus({ preventScroll: true });
@@ -78,14 +84,16 @@ export class Store {
     const act = (text, fn, primary) => buttons.push(el('button', { type: 'button', textContent: text, className: primary ? 'primary' : '', disabled: !wallet.ready, onclick: fn }));
     const say = t => { this.said = t; this.drawOffer(); };
     if (g.kind === 'gift') { if (short <= 0) act(`Give it to her for ${money(g.price)}`, () => { const no = this.app.give(g); if (no) say(no); else did('gift', g.id); }, true); }
-    else if (!this.owns(g)) { if (short <= 0) act(`Buy for ${money(g.price)}`, () => { if (!wallet.buy(g.id, g.price)) return; if (g.kind === 'room') this.app.setRoom(g.id); else if (g.kind !== 'scene') wallet.use(g.id); did('bought', g.id); this.said = g.kind === 'scene' ? 'It’s yours. You’ll find it under Moves in chat.' : 'It’s yours, and in use now.'; this.draw(); }, true); }
+    else if (g.reward && !this.owns(g)) this.said = 'Unlocked by an achievement.';
+    else if (!this.owns(g)) { if (short <= 0) act(`Buy for ${money(g.price)}`, () => { if (!wallet.buy(g.id, g.price)) return; if (g.kind === 'room') this.app.setRoom(g.id); else if (g.kind !== 'scene') this.use(g); did('bought', g.id); this.said = g.kind === 'scene' ? 'It’s yours. You’ll find it under Moves in chat.' : g.kind === 'outfit' ? 'It’s yours, and she’s wearing it.' : 'It’s yours, and in use now.'; this.draw(); }, true); }
     else {
       if (g.kind === 'scene') act('Play it', () => this.app.act(g), true);
       else if (g.kind === 'room') { if (!this.uses(g)) act('Use', () => { this.app.setRoom(g.id); this.draw(); }, true); }
-      else if (this.uses(g)) act('Put away', () => { wallet.use(g.id, false); this.pick(null); }); else act('Use', () => wallet.use(g.id), true);
-      if (wallet.owns(g.id)) act(`Return for ${money(wallet.state.owned[g.id])}`, () => { const back = this.uses(g); wallet.refund(g.id); if (g.kind === 'room' && back) this.app.setRoom('dawn'); this.pick(null); });
+      else if (g.kind === 'outfit') { if (this.uses(g)) this.said ||= 'She’s wearing it.'; else act('Wear it', () => { this.said = ''; this.use(g); this.draw(); }, true); }
+      else if (this.uses(g)) act('Put away', () => { wallet.use(g.id, false); this.pick(null); }); else act('Use', () => this.use(g), true);
+      if (wallet.state.owned[g.id] > 0) act(`Return for ${money(wallet.state.owned[g.id])}`, () => { const back = this.uses(g); wallet.refund(g.id); if (g.kind === 'room' && back) this.app.setRoom('dawn'); this.pick(null); });
     }
-    if ((g.kind === 'gift' || !this.owns(g)) && short > 0 && wallet.ready) { this.said = ''; $('offer-status').textContent = `You need ${money(short)} more.`; act(`Add ${COIN.topUp} free`, () => wallet.topUp(), true); }
+    if ((g.kind === 'gift' || !this.owns(g)) && !g.reward && short > 0 && wallet.ready) { this.said = ''; $('offer-status').textContent = `You need ${money(short)} more.`; act(`Add ${COIN.topUp} free`, () => wallet.topUp(), true); }
     else $('offer-status').textContent = this.said ?? '';
     $('offer-do').replaceChildren(...buttons);
   }

@@ -57,13 +57,21 @@ def beats(hips, period):  # when she lands on each beat: the low points of her h
     while t >= 0: out.append(round(float(t) / 30, 3)); t = back[t]
     return out[::-1]
 
+def forward(M):  # starts her on the spot facing ahead, and has her face ahead again at the end: what is missing is spread over the turning she does anyway
+    at = {b: i for i, b in enumerate(BONES.values())}; side = M[:, at['LeftUpLeg'], :3, 3] - M[:, at['RightUpLeg'], :3, 3]; yaw = np.unwrap(np.arctan2(side[:, 1], side[:, 0]))
+    gone = np.concatenate([[0], np.cumsum(np.abs(np.diff(yaw)))]); short = np.round((yaw[-1] - yaw[0]) / (2 * np.pi)) * 2 * np.pi - (yaw[-1] - yaw[0]); a = short * gone / max(gone[-1], 1e-6) - yaw[0]; c, s, o = np.cos(a), np.sin(a), 0 * a
+    T = np.stack([c, -s, o, s, c, o, o, o, o + 1], 1).reshape(-1, 3, 3); start = np.array([[c[0], -s[0], 0], [s[0], c[0], 0], [0, 0, 1]]); hips = M[:, :1, :3, 3].astype(float); path = (hips - hips[0] * [1, 1, 0]) @ start.T
+    out = M.copy(); out[..., :3, :3] = T[:, None] @ M[..., :3, :3]; out[..., :3, 3] = np.einsum('tij,tbj->tbi', T, M[..., :3, 3] - hips) + path; return out
+
 def write(src, out, listing):
-    rests = {k: np.load(f'{src}/{k}.npy') for k in ('rest', 'rest_m')}; tall = {k: turns(M, M)[0][0, 1] for k, M in rests.items()}; clips = {}; pulse = {}; data = bytearray()
+    rests = {k: np.load(f'{src}/{k}.npy') for k in ('rest', 'rest_m')}; tall = {k: turns(M, M)[0][0, 1] for k, M in rests.items()}; clips = {}; pulse = {}; travels = []; data = bytearray()
     for line in open(listing):
         line = line.split('#')[0].split()
         if not line: continue
         name, lo, hi, rate = line[0], *map(float, line[1:4]); more = line[4] if len(line) > 4 else '0'; period = float(more[5:]) if more.startswith('beat=') else 0; more = '0' if period else more
         M = np.load(f'{src}/{name}.npy'); M = M[int(lo * 30):int(hi * 30) + 1]
+        if name.startswith('c_'): M = forward(M)
+        if more == 'travel': travels.append(name); more = '0'
         who = 'rest_m' if name.startswith('m_') else 'rest'; hips, q, feet = turns(M, rests[who]); hips = hips * (tall['rest'] / tall[who])  # a man's steps, scaled to her legs
         stride = float(hips[-1, 2] - hips[0, 2]) if more == 'walk' else 0  # a walk is stored on the spot, with its length
         if stride: hips[:, 2] -= np.linspace(0, stride, len(M))
@@ -74,7 +82,7 @@ def write(src, out, listing):
         q /= np.linalg.norm(q, axis=-1, keepdims=True); q *= np.where(q[..., 3:] < 0, -1, 1)
         frame = np.concatenate([np.clip(hips * 8000, -32767, 32767), (q[..., :3] * 32767).reshape(n, -1)], 1).round().astype('<i2')
         clips[name] = [len(data) // frame[0].nbytes, n, round((n - 1) / ((len(M) - 1) / 30), 3)] + ([round(stride, 3)] if stride else []); data += frame.tobytes()
-    json.dump({'bones': ORDER, 'clips': clips, 'beats': pulse, 'data': base64.b64encode(bytes(data)).decode()}, open(out, 'w'), separators=(',', ':'))
+    json.dump({'bones': ORDER, 'clips': clips, 'beats': pulse, 'travels': travels, 'data': base64.b64encode(bytes(data)).decode()}, open(out, 'w'), separators=(',', ':'))
     print(len(clips), 'clips', round(sum(c[1] / c[2] for c in clips.values())), 'seconds', os.path.getsize(out) // 1000, 'KB')
 
 if __name__ == '__main__':

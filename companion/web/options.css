@@ -1,5 +1,5 @@
 /* Settings, the reset window, the tutorial, captions, and the looks that settings switch on. */
-.title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; } #open-settings-here { display: none; align-items: center; gap: 8px; padding: 6px 16px 6px 12px; }
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; } #more-settings { display: none; } #open-settings-here { display: none; align-items: center; gap: 8px; padding: 6px 16px 6px 12px; }
 #options-page { --sheet: min(760px, 60vw); width: var(--sheet); display: flex; flex-direction: column; padding: 28px 0 0; overflow: hidden; }
 #options-page header { display: flex; align-items: center; gap: 20px; padding: 0 clamp(18px, 3vw, 32px) 18px; } #options-page h1 { flex: 1; } #find-setting { width: min(230px, 45%); border-radius: 22px; }
 .set-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 212px minmax(0, 1fr); }
@@ -33,14 +33,14 @@ dialog.reset { width: min(540px, calc(100vw - 24px)); padding: 26px; } dialog.re
 #undo-toast { position: fixed; z-index: 7; left: 50%; top: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 20px; border-radius: 28px; background: var(--panel); border: 1px solid var(--line); white-space: nowrap; }
 .times #log p[data-time]::after { content: attr(data-time); display: block; margin-top: 3px; font-size: 13px; opacity: .75; }
 
-.contrast { --panel: #06090a; --raised: #1d2b31; --line: #a9b8bb; --quiet: #e4eaea; --silk: #fff; --gold: #ffd97f; --night: #000; } .contrast :is(#nav, #views, #form) { background: #06090a; border: 1px solid var(--line); } .contrast #log p { background: #06090a; border: 1px solid var(--line); } .contrast #log .me { background: #6d1219; } .contrast button:not(#nav *, .link) { border-color: var(--line); } .contrast :focus-visible { outline-width: 4px; } .contrast .set-row, .contrast .pick-part { border-color: #6d7c80; }
+.contrast { --panel: #06090a; --raised: #1d2b31; --line: #a9b8bb; --quiet: #e4eaea; --silk: #fff; --gold: #ffd97f; --night: #000; } .contrast :is(#nav, #open-more, #more, #form) { background: #06090a; border: 1px solid var(--line); } .contrast #log p { background: #06090a; border: 1px solid var(--line); } .contrast #log .me { background: #6d1219; } .contrast button:not(#nav *, .link) { border-color: var(--line); } .contrast :focus-visible { outline-width: 4px; } .contrast .set-row, .contrast .pick-part { border-color: #6d7c80; }
 .plain { --display: Figtree, "Segoe UI", system-ui, sans-serif; } .plain :is(h1, h2) { font-weight: 600; }
 .calm *, .calm *::before, .calm *::after { transition: none !important; }
 
 @media (max-width: 1080px) { #options-page { --sheet: min(760px, 66vw); } .set-main { grid-template-columns: 176px minmax(0, 1fr); } }
 /* Narrow: sections in a row above, and Settings opens from Profile, so the bar keeps its five buttons. */
 @media (max-width: 640px), (max-width: 860px) and (orientation: portrait), (max-height: 500px) and (orientation: landscape) {
-  #nav-settings { display: none !important; } #open-settings-here { display: flex; }
+  #nav-settings { display: none !important; } #open-settings-here { display: flex; } #more-settings { display: block; }
   #options-page { padding-top: 20px; } #options-page header { padding: 0 18px 10px; } #options-page h1 { font-size: 28px; }
   .set-main { display: flex; flex-direction: column; } .set-tabs { flex: none; flex-direction: row; gap: 4px; padding: 0 14px 10px; overflow: auto hidden; } .set-tabs button { white-space: nowrap; background: #0f181b; border-radius: 22px; } .set-body { flex: 1; min-height: 0; padding: 4px 18px 32px; }
   .set-row { gap: 12px; } .set-row.range-row, .set-row.choice-row { flex-direction: column; align-items: stretch; gap: 6px; } .set-row.range-row .set-control input { flex: 1; width: auto; order: -1; } .set-row.choice-row select { flex: 1; max-width: none; }
