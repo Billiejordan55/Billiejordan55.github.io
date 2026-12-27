@@ -9,7 +9,7 @@
 .set-body > p { margin: 8px 0; max-width: 62ch; } .set-body a { color: var(--gold); }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 13px 0; border-top: 1px solid #2a393f; } h2 + .set-row, h3 + .set-row { border-top: 0; }
 .set-row > :first-child { flex: 1; } .sheet .set-row label { margin: 0; font-weight: 500; } .set-row small { display: block; margin-top: 2px; color: var(--quiet); font-size: 14px; font-weight: 400; max-width: 52ch; }
-.set-control { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 10px; } .set-control select { width: auto; max-width: 230px; } .set-row output { min-width: 48px; text-align: end; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.set-control { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 10px; } .set-control select { width: auto; max-width: calc(230px * var(--text, 1)); } .set-row output { min-width: 48px; text-align: end; color: var(--quiet); font-variant-numeric: tabular-nums; }
 .set-control input[type=range] { width: 168px; min-height: 44px; padding: 0; border: 0; background: none; accent-color: var(--gold); }
 .switch { flex: none; position: relative; width: 56px; min-height: 44px; padding: 0; background: none !important; } .switch::before { content: ''; position: absolute; inset: 7px 2px; border-radius: 15px; background: #0d1518; border: 1px solid var(--line); }
 .switch::after { content: ''; position: absolute; top: 12px; left: 7px; width: 20px; height: 20px; border-radius: 50%; background: var(--quiet); transition: transform .15s; } .switch[aria-checked=true]::before { background: var(--red); border-color: var(--red-up); } .switch[aria-checked=true]::after { transform: translateX(22px); background: var(--silk); }
@@ -47,3 +47,4 @@ dialog.reset { width: min(540px, calc(100vw - 24px)); padding: 26px; } dialog.re
   #undo-toast { max-width: calc(100vw - 20px); padding-left: 14px; }
 }
 @media (max-width: 640px), (max-width: 860px) and (orientation: portrait) { #options-page { --sheet: auto; top: 22%; } }
+#nav { --text: var(--rail, 1); }

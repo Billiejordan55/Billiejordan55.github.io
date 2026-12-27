@@ -7,7 +7,7 @@ const DAY = 864e5, SLICE = 60000, LISTS = ['chat', 'past', 'memory', 'ahead'], L
 // A new list under lists/, or a new key in browser storage, has to be added here.
 export const PARTS = {
   chats: { label: 'Chats', about: 'Every message, and her notes on past chats.', lists: ['chat', 'past'] },
-  memories: { label: 'Memories', about: 'What she knows about you, and what she meant to ask. If your chats stay, you can still read them, but she no longer uses them.', lists: ['memory', 'ahead'], quiets: true },
+  memories: { label: 'Memories', about: 'What she knows about you, and what she meant to ask. If your chats stay, you can still read them, but she no longer uses them. She still knows what you gave her from the store.', lists: ['memory', 'ahead'], quiets: true },
   her: { label: 'Who she is', about: 'Her name, personality and room go back to how they came.', fields: ['name', 'personality', 'before', 'room'] },
   play: { label: 'Play money, purchases and achievements', about: 'Coins, everything bought or won, gifts, achievements and any blackjack hand in progress.', docs: ['wallet', 'achievements'], local: ['blackjack'] },
   settings: { label: 'Settings', about: 'Everything on the settings screen, your shortcuts, her voice and your character.', docs: ['settings'], local: ['companion.settings', 'entered', 'folded', 'music-volume'], restOfPerson: true },

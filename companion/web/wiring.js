@@ -57,7 +57,7 @@ export class Wiring {
   page() {
     scaleText(document.styleSheets); addEventListener('load', () => scaleText(document.styleSheets));
     const css = (id, name) => settings.watch(id, on => root.classList.toggle(name, !!on));
-    settings.watch('a11y.text', v => { root.style.setProperty('--text', v); requestAnimationFrame(() => this.app.aim()); });
+    settings.watch('a11y.text', v => { root.style.setProperty('--text', v); root.style.setProperty('--rail', Math.min(v, 1.2)); /* the menu is narrow */ requestAnimationFrame(() => this.app.aim()); });
     css('a11y.contrast', 'contrast'); css('a11y.plain', 'plain'); css('chat.times', 'times');
     settings.watch('a11y.motion', v => { calm.forced = v === 'auto' ? null : v === 'on'; root.classList.toggle('calm', calm.matches); });
     settings.watch('a11y.captions', on => { if (!on) this.say(''); });
