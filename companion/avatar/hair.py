@@ -124,8 +124,10 @@ def grow(head, marks=None, weight_to='Head', seed=7):
     o.vertex_groups.new(name=weight_to).add(range(len(me.vertices)), 1, 'REPLACE'); print('hair triangles', len(me.polygons) * 2); return o
 
 
-def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11, tied=False):
-    """Thick, loosely waved hair to the upper chest, parted a little off centre, with a soft curtain fringe. `over` are the meshes it must lie on top of."""
+def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11, tied=False, record=None):
+    """Thick, loosely waved hair to the upper chest, parted a little off centre, with a soft curtain fringe. `over` are the meshes it must lie on top of.
+    record: a list that receives every strip as (group, points, outward directions, width, lock), for groom.py."""
+    group = ['scalp']
     m = {**MIRA, **(marks or {})}; rnd = random.Random(seed); U, N = rnd.uniform, rnd.gauss
     sx = m['half_width'] / MIRA['half_width']; sy = (m['back'] - m['front']) / (MIRA['back'] - MIRA['front']); sz = (m['top'] - m['brow']) / (MIRA['top'] - MIRA['brow'])
     here = lambda x, y, z: Vector((m['centre_x'] + x * sx, m['front'] + (y - MIRA['front']) * sy, m['brow'] + (z - MIRA['brow']) * sz))
@@ -149,6 +151,7 @@ def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11, ti
         return p
     bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap'); col = bm.loops.layers.color.new('Color')
     def strip(pts, width, lock, normal, taper, tone, root=.6):
+        if record is not None: record.append((group[0], list(pts), [normal(p) for p in pts], width, lock))
         n = len(pts); rows = []; wide = width > .0125; flip = rnd.random() < .5; warm = 1 + .10 * rnd.random()
         for i, p in enumerate(pts):
             t = i / (n - 1); d = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized(); nn = normal(p); side = d.cross(nn).normalized(); w = width * min(1, root + 3 * t) * (1 - (1 - taper) * t ** 3) / 2
@@ -159,7 +162,7 @@ def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11, ti
                 for l, (a, b) in zip(f.loops, [(i, k), (i, k + 1), (i + 1, k + 1), (i + 1, k)]):
                     u = b / (len(rows[0]) - 1); u = 1 - u if flip else u; T = a / (n - 1); c = tone * (1 + .10 * T); l[uvl].uv = ((lock + .004 + u * .992) / 8, 1 - T); l[col] = (min(1, c * warm), min(1, c * .97), min(1, c * .93), 1)
     around = lambda p: Vector((p.x - mid.x, (p.y - mid.y) * .8, max(0, p.z - mid.z))).normalized()
-    line = lambda a: float(np.interp(abs(a) / math.pi, [0, .22, .34, .42, .5, .6, .75, 1], [.76 - .09 * tied, .68 - .06 * tied, .42, .12, .05, -.30, -.55, -.62]))  # height of the hairline, as in grow()
+    line = lambda a: float(np.interp(abs(a) / math.pi, [0, .22, .34, .42, .5, .6, .75, 1], m.get('hairline') or [.76 - .09 * tied, .68 - .06 * tied, .42, .12, .05, -.30, -.55, -.62]))  # height of the hairline, as in grow()
     def lock_path(u, side, t0, lift, length, ph, swing, rows, turn=None):
         th = lerp(.86, 2.25, u); top = Vector((.10 - .035 * side, -math.cos(th), math.sin(th))).normalized(); a0 = math.atan2(top.x, -top.y); el0 = math.asin(top.z); az = side * math.radians(turn or lerp(50, 188, u ** .85)); pts = []
         for i in range(9):
@@ -189,10 +192,10 @@ def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11, ti
                 pts.append(q + o * (.35 + tip * 1.6 * g) + Vector((math.cos(ph + 9 * t), math.sin(ph + 8 * t), 0)) * curl * k * g)
             strip([clear(p, .0025) for p in pts], width * U(.7, 1.25), rnd.choice(locks), around, .3, tone + .12 * rnd.random())
     if tied:  # drawn back loosely to a low tie: scattered roots, many small locks at different heights, a parted fringe and strands that have worked loose
-        TIE = here(0, .168, 1.578); back = (TIE - mid).normalized(); PART = -.045
+        TIE = Vector(m['tie']) if 'tie' in m else here(0, .168, 1.578); back = (TIE - mid).normalized(); PART = -.045
         def swept(u, side, t0, lift, ph, am, rise, drift, across=.002, n=20):
             """From the parting (u: 0 at the forehead, 1 behind the crown) or from further down the scalp (t0) back to the tie."""
-            th = lerp(.70, 2.30, u); top = Vector((PART + .016 * math.sin(th * 9) + side * across, -math.cos(th), math.sin(th))).normalized(); pts = []
+            th = lerp(line(0) + .03, 2.30, u); top = Vector((PART + .016 * math.sin(th * 9) + side * across, -math.cos(th), math.sin(th))).normalized(); pts = []
             way = Vector((side * lerp(1.05, .0, u ** 1.5), lerp(-.60, .95, u ** .8), lerp(.16, .62, u ** .7) + drift)); far = Vector((side * lerp(.92, -.02, u ** 1.3), lerp(.42, .95, u), lerp(-.16, .10, u) + drift * .5))
             for k in range(n):
                 s = k / (n - 1); t = lerp(t0, 1, s); d = (top * (1 - t) ** 3 + way * 3 * t * (1 - t) ** 2 + far * 3 * t * t * (1 - t) + back * t ** 3).normalized()
@@ -218,7 +221,26 @@ def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11, ti
             a = U(-3.1, 3.1); e = line(a) - U(-.03, .06); d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))); goal = Vector((d.x * .9 + (.16 if a > 0 else -.16), .55, d.z + .10)) if abs(a) < 1.7 else back; far = U(.25, .5)
             strip([skin(d.lerp(goal, t * far), .0005 + .0075 * t) for t in np.linspace(0, 1, 7)], U(.003, .007), rnd.choice([4, 5, 5, 6, 6]), around, .5, .55 + .15 * rnd.random(), root=.3)
         # The tail falls from the tie and comes forward over her right shoulder.
-        path = bez([TIE, TIE + Vector((-.012, .030, -.020)), TIE + Vector((-.055, .030, -.085)), TIE + Vector((-.115, -.020, -.150)), TIE + Vector((-.105, -.150, -.215)), TIE + Vector((-.085, -.205, -.315))], 22)
+        if record is not None:  # single hairs show the furrow behind the parting that strips hide, so hair from the front is drawn straight back over it
+            for i in range(190 if 'roots' in m else 110):
+                th, x, high, ph = U(line(0) + .02 if 'roots' in m else .98, 1.75), N(0, .085), U(.7, 1.1), U(0, 6.3); top = Vector((PART + x, -math.cos(th), math.sin(th))).normalized(); over_ = Vector((PART * .5 + x * 1.7, .75, .85)); pts = []
+                for k in range(20):
+                    t = k / 19; d = (top * (1 - t) ** 2 + over_ * 2 * t * (1 - t) + back * t * t).normalized(); p = skin(d, .001 + .0225 * high * smooth(0, .20, t) * smooth(1, .62, t) + .001 * math.sin(ph + 7 * t)); pts.append(p.lerp(TIE, smooth(.86, 1, t)))
+                strip(pts, U(.006, .010), 2, around, .5, .6)
+            for i in range(420 if 'roots' in m else 230):  # and the nape, which the head's own picture shades dark for the strips, is combed up to the tie
+                a = rnd.choice((1, -1)) * U(1.62, 3.14); e = lerp(line(a), -.12, U(0, 1) ** 1.3); d0 = (Vector(rnd.choice(m['roots'])) + Vector((N(0, .004), N(0, .004), N(0, .004))) - mid).normalized() if 'roots' in m else Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))); high = U(.002, .008); pts = []
+                for k in range(16):
+                    t = k / 15; up = .0008 + high * math.sin(math.pi * min(1, t * 1.1))
+                    if 'roots' in m: q, n, _, _ = skull.find_nearest(skin(d0, 0).lerp(TIE, t)); pts.append((q + n * up).lerp(TIE, smooth(.55, 1, t)))  # a long neck: up over the skin, not outward from the middle of the head
+                    else: pts.append(skin(d0.lerp(back, t), up).lerp(TIE, smooth(.75, 1, t)))
+                strip(pts, U(.006, .010), 2, around, .5, .5)
+            for i in range(520 if 'roots' in m else 0):  # a denser layer from all over the scalp, close to the skin
+                d0 = (Vector(rnd.choice(m['crown'])) + Vector((N(0, .004), N(0, .004), N(0, .004))) - mid).normalized(); high, ph, pts = U(.004, .011) * (.5 + .7 * max(0, d0.z)), U(0, 6.3), []; side = 1 if d0.x > PART * .5 else -1
+                bend = Vector((side * .55 * max(0, -d0.y), 0, .10)) if d0.y < 0 else Vector((0, 0, 0))
+                for k in range(18): t = k / 17; pts.append(skin(d0 * (1 - t) + bend * math.sin(math.pi * t) + back * t, .0008 + high * smooth(0, .3, t) * smooth(1, .7, t) + .0008 * math.sin(ph + 8 * t)).lerp(TIE, smooth(.84, 1, t)))
+                strip(pts, U(.006, .010), 2, around, .5, .55)
+        group[0] = 'tail'; path = bez([TIE, TIE + Vector((-.012, .030, -.020)), TIE + Vector((-.055, .030, -.085)), TIE + Vector((-.115, -.020, -.150)), TIE + Vector((-.105, -.150, -.215)), TIE + Vector((-.085, -.205, -.315))], 22)
+        if 'roots' in m: path = bez([TIE + Vector(v) for v in ((0, 0, 0), (-.012, .030, -.020), (-.055, .025, -.080), (-.110, -.020, -.120), (-.115, -.100, -.090), (-.100, -.170, -.130), (-.095, -.175, -.280))], 22)  # over a shoulder about 12 cm below the tie
         bits = [(U(0, 6.3), U(.15, 1) ** .6, U(0, 6.3), U(.70, 1), .52 + .22 * rnd.random()) for _ in range(46)]
         for i in range(360):
             a, r0, ph, own, tone = bits[i % 46]; a += N(0, .10); r0 += N(0, .05); ph += N(0, .2); own *= U(.90, 1.0); pts = []
@@ -228,16 +250,22 @@ def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11, ti
             strip(pts, U(.004, .009), rnd.choice([1, 2, 2, 3, 3, 4, 5]), lambda p, o=Vector((math.cos(a), math.sin(a), .1)): o.normalized(), .2, tone + U(-.05, .05))
         for i in range(70): b = U(0, 6.3); strip([TIE + Vector((math.cos(b + 1.2 * t) * .012, .004 + .010 * t - .005, math.sin(b + 1.2 * t) * .012)) for t in np.linspace(0, 1, 6)], .006, rnd.choice((0, 1)), lambda p: (p - TIE).normalized(), .8, .5)
         # The fringe: soft pieces from beside the parting that open over the brows and curve in beside the cheekbones.
+        m_brow = MIRA['brow'] + .007
         for side in (1, -1):
+            group[0] = 'fringe'
+            lean = (.67 - line(0)) * 1.25 if 'roots' in m else 0; tip = lambda d: Vector((d.x, d.y * math.cos(lean) - d.z * math.sin(lean), d.z * math.cos(lean) + d.y * math.sin(lean)))  # a lower hairline brings the roots forward
             for i in range(21):
-                q = min(1, (i + rnd.random()) / 20); drop = lerp(1.638, 1.578, max(0, q - .15) / .85) + N(0, .004); x0 = PART * .07; tx = side * lerp(.014, .078, q ** .8); bow = U(.8, 1.3)
-                root = skin(Vector((PART + side * (.004 + .26 * q), -.52 + .34 * rnd.random() * (1 - q), .87)), .001)
-                P = bez([root, skin(Vector((PART + side * (.10 + .50 * q), -.84, .74)), .0135 * bow), face(x0 + side * (.012 + .046 * q), 1.676, .012 * bow), face(tx * U(.80, .95), lerp(drop, 1.676, .5), .009 * bow), face(tx * U(.98, 1.10), lerp(drop, 1.676, .12), .0075), face(min(.080, abs(tx) * U(1.05, 1.25)) * side, drop, .006)], 16)
+                q = min(1, (i + rnd.random()) / 20); drop = lerp(1.638, 1.578, max(0, q - .15) / .85) + N(0, .004) + m.get('fringe_up', 0); x0 = PART * .07; tx = side * lerp(.014, .078, q ** m.get('fringe_open', .8)); bow = U(.8, 1.3)
+                if 'roots' in m and drop < m_brow and abs(tx) < .062: drop = m_brow + U(0, .006)  # short pieces stop above the brows, long ones pass beside them
+                root = skin(tip(Vector((PART + side * (.004 + .26 * q), -.52 + .34 * rnd.random() * (1 - q), .87))), .001)
+                P = bez([root, skin(tip(Vector((PART + side * (.10 + .50 * q), -.84, .74))), .0135 * bow), face(x0 + side * (.012 + .046 * q), 1.676, .012 * bow), face(tx * U(.80, .95), lerp(drop, 1.676, .5), .009 * bow), face(tx * U(.98, 1.10), lerp(drop, 1.676, .12), .0075), face(min(.080, abs(tx) * U(1.05, 1.25)) * side, drop, .006)], 16)
                 wisp([clear(p, .0035) for p in P], round(lerp(5, 11, min(1, q * 2))), .0030, .0050, [4, 5, 5, 6, 6, 7] if q < .3 else [3, 4, 4, 5, 5, 6], .58 + .16 * rnd.random())
             # Loose strands in front of and behind the ears, each with its own bend.
+            group[0] = 'face'
             for a, l, sway, count in ((.92, .140, .030, 7), (1.02, .205, .046, 11), (1.14, .240, .056, 14), (1.30, .170, -.034, 7), (1.50, .225, .050, 9), (1.95, .150, .040, 6)):
-                e = line(side * a) + .10; r = skin(Vector((side * math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))), .0015); l *= U(.88, 1.12); out = Vector((side, -.35, 0)).normalized(); sway *= U(.8, 1.2); y = U(-.012, .012)
+                e = line(side * a) + (.24 if 'roots' in m else .10); r = skin(Vector((side * math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))), .0015); l *= U(.88, 1.12); out = Vector((side, -.35, 0)).normalized(); sway *= U(.8, 1.2) * (1.55 if 'roots' in m else 1); y = U(-.012, .012) if 'roots' not in m else rnd.choice((-1, 1)) * U(.022, .042)
                 wisp(bez([r, r + out * .014 + Vector((0, y * .5, -l * .16)), r + out * (.014 + sway) + Vector((0, y, -l * .42)), r + out * (.002 - sway) + Vector((0, -y, -l * .72)), r + out * (.010 + sway * 1.3) + Vector((0, -y, -l * .88)), r + out * (.022 - sway * .4) + Vector((0, 0, -l))], 22), count, .0022, .0036, [4, 5, 5, 6, 7], .52 + .10 * rnd.random(), .55, .006)
+        group[0] = 'flyaways'
         for i in range(230):  # single hairs that lift off the outline and curl over
             a = U(-3, 3); e = math.asin(U(math.sin(line(a) + .15), .97)); d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))); p = skin(d, .010); n = (p - mid).normalized(); l = U(.025, .085); w = (n.cross(Vector((0, 0, 1))) * U(-1, 1) + Vector((0, .7, -.1))).normalized(); up = U(.06, .30)
             strip(bez([p, p + w * l * .3 + n * l * up, p + w * l * .7 + n * l * up * 1.5, p + w * l * 1.1 + n * l * up * .6, p + w * l * 1.2 + n * l * U(-.2, .1) + Vector((0, 0, -l * .15))], 12), U(.0010, .0017), rnd.choice((3, 4, 5)), around, .3, .55)
