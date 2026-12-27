@@ -31,7 +31,7 @@ async function write() { // turns each finished stretch of speech into words
 }
 port.on('message', ({ data: m }) => {
   if (m.kind === 'say') next(async () => {
-    const a = await voice().generateAsync({ text: m.text, sid: m.voice, speed: 1, enableExternalBuffer: false, generationConfig: { sid: m.voice, speed: 1, numSteps: 8, silenceScale: 0.2, extra: { lang: 'en' } } });
+    const a = await voice().generateAsync({ text: m.text, sid: m.voice, speed: m.speed, enableExternalBuffer: false, generationConfig: { sid: m.voice, speed: m.speed, numSteps: 8, silenceScale: 0.2, extra: { lang: m.lang } } });
     send({ kind: 'said', id: m.id, rate: a.sampleRate, samples: a.samples });
   });
   if (m.kind === 'listen') next(() => { hearing(); vad.reset(); spare = new Float32Array(0); on = true; send({ kind: 'ready' }); });

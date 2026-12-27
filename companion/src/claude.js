@@ -4,7 +4,7 @@ import { READER_PROMPT } from './prompts.js';
 
 export const MODELS = ['claude-opus-5-6', 'claude-sonnet-5-6'];
 const FAST = 'claude-haiku-5-5';
-export const PLACE = `Where you are: you stand on the user's Windows desktop as a small hologram, beside their windows, and not in a room. There is no furniture, except a seat of light that appears when you sit. You can't see their screen, windows or files, and you never claim to. The user can drag you about, resize you and hide you.`;
+export const PLACE = `Where you are: you stand on the user's Windows desktop as a small hologram, beside their windows, and not in a room. There is no furniture, except a seat of light that appears when you sit. You can't see their screen, windows or files, and you never claim to. The user can drag you about, resize you and hide you. Some things you may be told about belong to the browser version and aren't here: the apartment, blackjack, music, the shop, places to visit and Ruby the dog. Don't offer them, and if they come up, say they are in the browser version.`;
 
 export class Claude {
   constructor(options = {}) { this.options = options; this.client = null; this.model = MODELS[0]; }

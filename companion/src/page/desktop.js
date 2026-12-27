@@ -8,9 +8,13 @@ import { LIBRARY, quickMatch } from '../moves.js';
 import { Mind, opening } from '../../web/mind.js';
 import { Voice, Reply, Ears } from '../../web/voice.js';
 import { Talk } from '../../web/talk.js';
+import { learnWords, fitToSound } from '../../web/lipsync.js';
+import { moodOf } from '../../web/delivery.js';
+import { code } from '../../web/language.js';
+import { feeling } from '../feeling.js';
 import { Holo, Lens, EFFECTS } from './holo.js';
 import { localClaude, explain } from './local.js';
-import { localVoice, localEars } from './sound.js';
+import { localVoice, localEars, speaks } from './sound.js';
 import { Pace } from './pace.js';
 
 const $ = id => document.getElementById(id), desk = window.desk, canvas = $('view'), log = $('log');
@@ -21,12 +25,13 @@ let renderer, camera, scene, film, holo, lens; const pace = new Pace(), faceAt =
 async function start3D() {
   renderer = new THREE.WebGLRenderer({ canvas, alpha: true, premultipliedAlpha: true, antialias: false });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor(0, 0);
-  scene = new THREE.Scene(); setTheScene(scene, renderer, { room: false }); renderer.toneMappingExposure = 1.2;
+  scene = new THREE.Scene(); setTheScene(scene, renderer, { room: false }); renderer.toneMappingExposure = 1.35;
   camera = new THREE.PerspectiveCamera(24, 1, 0.5, 20); lens = new Lens(camera); lens.view(settings.view);
   film = new Film(renderer, { clear: true }); holo = new Holo(scene);
   const { scene: model } = await new GLTFLoader().loadAsync('character.json');
   dress(model, renderer); scene.add(model); body = new Body(model); body.mood = 'warm';
   fetch('motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(r.status))).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
+  fetch('words.txt').then(r => r.ok ? r.text() : Promise.reject(new Error(r.status))).then(learnWords).catch(e => console.warn('Pronunciations not loaded.', e));
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); lens.resize(w, h); };
   new ResizeObserver(size).observe(canvas); size(); $('loading').textContent = '';
   renderer.setAnimationLoop(t => { if (window.__manual) return; const dt = pace.step(t, busy()); if (dt) frame(dt); });
@@ -96,7 +101,7 @@ function withButton(p, label, f) { const b = Object.assign(document.createElemen
 const trouble = e => { const p = add('note', explain(e)); if (['no_key', 'bad_key', 'no_model', 'sampling_disabled'].includes(e?.code)) withButton(p, 'Open Settings', () => desk.openSettings()); };
 
 // Splits streamed text into words to show and [[tags]] to act on, even when a tag arrives in pieces.
-const LONG = /^\[\[(be|name|remember|forget|done):/;
+const LONG = /^\[\[(be|name|remember|forget|done|in|language):/;
 function tagReader(onWords, onTag) {
   let buf = '';
   return (d, end) => {
@@ -114,11 +119,11 @@ const strip = t => t.replace(/\[\[[\s\S]*?\]\] ?/g, '').trim();
 
 async function send() {
   const text = $('input').value.trim(); if (!text || sending) return;
-  $('input').value = ''; grow(); add('me', text);
+  $('input').value = ''; grow(); add('me', text); const f = feeling(text); if (f) body?.feel(f.look, f.strength);
   const quick = quickMatch(text); if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
   if (!hasKey) { if (!quick) trouble({ code: 'no_key' }); return; }
   if (voice?.state !== 'idle') voice?.stop();
-  const speech = voice && settings.speaks ? new Reply(voice) : null, answered = talk?.sent() ?? (() => {}); let speaking = null, started = false, commanded = !!quick;
+  let speech = voice && settings.speaks ? new Reply(voice) : null; const answered = talk?.sent() ?? (() => {}); let speaking = null, started = false, commanded = !!quick;
   sending = true; $('send').disabled = true; mind.aloud = !!speech; const bubble = add('them waiting', '…');
   if (!quick) mind.readCommand(text, body?.describe()).then(c => { if (c) { commanded = true; perform(c.action === 'stop' ? 'STOP' : c.action === 'rest' ? 'REST' : c.move); } });
   const changes = [], read = tagReader(w => {
@@ -126,7 +131,10 @@ async function send() {
     if (!started) { started = true; bubble.classList.remove('waiting'); bubble.textContent = ''; w = w.trimStart(); }
     bubble.textContent += w; if (speech) speech.feed(w); else body?.say(w); log.scrollTop = log.scrollHeight; wake();
   }, tag => {
-    if (/^(remember|forget|done):/.test(tag)) return; // memory, which mind.reply() deals with
+    if (/^(remember|forget|done|language):/.test(tag)) return; // mind.reply() deals with these
+    if (/^in:/.test(tag)) { const l = code(tag.slice(3)); if (l) { bubble.lang = l; if (speech && speaks(l)) speech.language = l; else speech = null; } return; } // in other languages she only writes
+    if (speech) speech.mood = moodOf(tag) ?? speech.mood;
+    if (/^face_/.test(tag)) { body?.feel(tag.slice(5), 0.85, 30); return; }
     if (/^(be|name):/.test(tag)) changes.push(tag); else if (LIBRARY[tag] && body && !commanded && !body.busy) perform(tag);
   });
   try {
@@ -151,7 +159,7 @@ async function greet() {
   if (mind.justMet) { if (!mind.opening) add('them', mind.opening = opening(mind.person.name)); return; }
   if (!mind.cameBack || mind.looking) return;
   const line = await mind.welcomeBack(); if (!line) return; add('them', line);
-  if (voice && settings.speaks && voice.state === 'idle') { const s = new Reply(voice); s.feed(line); s.end().then(spoke); } else body?.say(line);
+  if (voice && settings.speaks && voice.state === 'idle' && speaks(mind.language)) { const s = new Reply(voice, mind.language); s.feed(line); s.end().then(spoke); } else body?.say(line);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) greet(); else { voice?.stop(); talk?.pause(); } });
 
@@ -160,7 +168,9 @@ let quietly = false;
 function spoke(r) { if (r === true || r === 'stopped' || quietly) return; quietly = true; add('note', 'My voice isn’t working on this PC right now, so I’ll write instead.'); }
 function startVoice(can) {
   if (can.canSpeak) {
-    voice = new Voice(localVoice(desk, { onLength: (id, ms) => { const t = voice.tracks.get(id); if (t?.total) voice.pace = Math.min(1.8, Math.max(0.55, ms / t.total)); } }));
+    voice = new Voice(localVoice(desk, { onSound: (id, samples, rate) => { // the sound is here before it plays, so her lips can follow it exactly
+      const t = voice.tracks.get(id); if (t && !t.fitted) voice.tracks.set(id, Object.assign(fitToSound(t, samples, rate), { rate: 1 }));
+    } }));
     voice.voice = settings.voice; voice.onState = s => { $('hush').hidden = s === 'idle'; showTalk(); if (s === 'idle') talk?.resume(); };
   }
   if (!can.canHear || !navigator.mediaDevices) return;

@@ -77,12 +77,17 @@ function apply() { win.setAlwaysOnTop(!!settings.onTop, 'floating'); tell('setti
 
 // ---- her look ----
 // The page serves her model and movements from the app, or from the newer copy in the data folder when there is one.
+// look.json holds a number that goes up with each new look, so an older one on the page never replaces a newer one here.
+const lookIn = dir => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'look.json'), 'utf8')).version || 0; } catch { return 0; } };
 let updating = false;
 async function newestLook() {
   updating = true; act('note', 'Fetching her newest look…');
   try {
+    const about = await net.fetch(`${NEWEST}look.json`), there = about.ok ? (await about.json()).version : about.status === 404 ? 0 : NaN; if (!(there >= 0)) throw new Error('look.json');
+    if (there <= Math.max(lookIn(web), lookIn(data('look')))) { act('note', 'This is already my newest look.'); updating = false; return; }
     const got = await Promise.all(LOOK.map(async f => { const r = await net.fetch(NEWEST + f); if (!r.ok) throw new Error(`${f}: ${r.status}`); const t = await r.text(); JSON.parse(t); return [f, t]; }));
     fs.rmSync(data('look.new'), { recursive: true, force: true }); fs.mkdirSync(data('look.new')); for (const [f, t] of got) fs.writeFileSync(data('look.new', f), t);
+    fs.writeFileSync(data('look.new', 'look.json'), JSON.stringify({ version: there }));
     fs.rmSync(data('look'), { recursive: true, force: true }); fs.renameSync(data('look.new'), data('look')); win.reload();
   } catch (e) { console.error('look', e.message); act('note', 'Her newest look couldn’t be fetched. Check the internet connection and try again.'); }
   updating = false;
@@ -110,6 +115,7 @@ function lock(w) { w.removeMenu(); w.webContents.setWindowOpenHandler(() => ({ a
 const state = () => ({ settings, hasKey: !!claude.client, models: MODELS, docs: [...store.docs], side: sideOf(), canSpeak: fs.existsSync(path.join(models, 'voice')), canHear: fs.existsSync(path.join(models, 'ears')) });
 
 app.whenReady().then(() => {
+  if (fs.existsSync(data('look')) && lookIn(data('look')) <= lookIn(web)) fs.rmSync(data('look'), { recursive: true, force: true }); // the app has caught up with it
   protocol.handle('app', req => {
     const name = path.normalize(decodeURIComponent(new URL(req.url).pathname)).replace(/^[\\/]+/, ''), newer = data('look', name);
     const file = LOOK.includes(name) && fs.existsSync(newer) ? newer : path.join(web, name);
