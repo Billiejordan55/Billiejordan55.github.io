@@ -1,6 +1,6 @@
 // A game of eight-ball with Mira in the games room: whose turn it is, how the user aims, where she stands, and what she says about it. The rules and the balls are in pool.js, what is seen of them in renderer/pool-table.js.
 import { Plane, Raycaster, Vector2, Vector3 } from 'three';
-import { settings } from './settings.js';
+import { knock } from './knock.js';
 import { Eight, MOUTHS, R, SIDE, END, STEP, chances, moving, place, rack, sight, step, strike, think, watch } from './pool.js';
 import { TABLE } from './renderer/pool-table.js';
 import { isFree } from './renderer/floor.js';
@@ -10,11 +10,6 @@ const pick = l => l[Math.floor(Math.random() * l.length)], DEG = 180 / Math.PI, 
 export const WAITS = { x: 7.56, z: 2.05, turn: 270 }; // where she waits, across the table from the view
 const TALL = { x: 6.45, z: 3.6, turn: 180 }; // and in a tall window, where the table is seen from its end
 
-let audio = null;
-function knock(hard, hz = 1900, long = 0.05) {
-  const loud = settings.level('sound.effects') * Math.min(1, hard); if (loud < 0.01) return;
-  try { const c = audio ??= new AudioContext(), o = c.createOscillator(), g = c.createGain(), t = c.currentTime; c.resume(); o.type = 'triangle'; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(hz * 0.55, t + long); g.gain.setValueAtTime(loud * 0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + long); o.connect(g).connect(c.destination); o.start(t); o.stop(t + long + 0.01); } catch { /* no sound here */ }
-}
 const heard = tell => (what, a, b, hard) => { tell(what, a, b, hard); if (what === 'ball' && hard > 0.05) knock(hard / 3); else if (what === 'rail' && hard > 0.3) knock(hard / 9, 240, 0.07); else if (what === 'pot') knock(0.7, 170, 0.16); };
 
 export function startPool(d) {
@@ -47,11 +42,7 @@ export function startPool(d) {
     if (hold) hold(); else if (G.holds) { if (!d.body.busy && d.body.dChest) H.grip('right', grip); if (grip.lengthSq()) T.stand(T.hers, grip.x, grip.z, you.them.going ? 0.06 : 0); }
   };
   const carry = () => { hold = null; G.holds = true; H.leanTo = 0; H.to('right', [0.2, -0.16, 0.27], 0.7, 'tool'); H.free('left'); };
-  // She walks somewhere near the table. Nobody waits for ever if the way is blocked.
-  async function stand({ x, z, turn }) {
-    const w = you.them, b = d.body; d.spot = null; if (!await d.until(() => !b.busy, 8)) b.interrupt(); let there = false; if (Math.hypot(w.x - x, w.z - z) > 0.12) { w.goTo(x, z, { then: () => { there = true; } }); await d.until(() => there || !w.going, 25); }
-    w.halt(); const now = b.base['body.turn'], near = now + ((turn - now + 180) % 360 + 360) % 360 - 180; d.spot = { x: w.x, z: w.z, turn: near }; w.face = near; await d.until(() => Math.abs(near - b.base['body.turn']) < 7, 3);
-  }
+  const stand = to => d.stroll(to);
   const quietly = p => { p.catch(() => {}); return p; };
   // Where to stand for a shot: behind the white ball, or beside the table when that is in the way.
   function stance(c, angle) {
