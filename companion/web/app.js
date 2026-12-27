@@ -12,6 +12,7 @@ import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
 import { Mind, explain, opening, dayPart } from './mind.js';
 import { DEFAULTS } from './prompts.js';
 import { ROOMS, buildStore, paintRoom } from './shop.js';
+import { code, hearing } from './language.js';
 import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
 import { Table } from './table.js';
@@ -158,10 +159,10 @@ new ResizeObserver(aim).observe($('table'));
 
 // ---- chat ----
 const log = $('log');
-function add(cls, text) { const p = document.createElement('p'); p.className = cls; p.textContent = text; log.append(p); log.scrollTop = log.scrollHeight; return p; }
+function add(cls, text) { const p = document.createElement('p'); p.className = cls; p.dir = 'auto'; p.textContent = text; log.append(p); log.scrollTop = log.scrollHeight; return p; }
 
 // Splits streamed text into words to show and [[tags]] to act on, even when a tag arrives in pieces.
-const LONG_TAG = /^\[\[(be|name|remember|forget|done):/;
+const LONG_TAG = /^\[\[(be|name|remember|forget|done|in|language):/;
 function tagReader(onWords, onTag) {
   let buf = '';
   return (d, end) => {
@@ -194,7 +195,7 @@ async function comeBack() {
   if (screen !== 'chat') document.querySelector('[data-go=chat]').classList.add('new');
   // A browser stays silent until the page has been clicked, so before that the line is only shown.
   if (!voice || voice.state !== 'idle' || mind.person.speaks === false || !navigator.userActivation?.hasBeenActive) { body?.say(line); return; }
-  const answered = talk?.sent() ?? (() => {}), speech = new Reply(voice); speech.feed(line);
+  const answered = talk?.sent() ?? (() => {}), speech = new Reply(voice, mind.language); speech.feed(line);
   speech.end().then(r => spoke(r, bubble)).finally(answered);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && screen !== 'welcome') comeBack(); });
@@ -239,6 +240,8 @@ async function send(spoken = false) {
     if (log.scrollHeight - log.scrollTop - log.clientHeight < 160) log.scrollTop = log.scrollHeight;
   }, tag => {
     if (/^(remember|forget|done):/.test(tag)) return; // memory, which mind.reply() deals with
+    if (/^language:/.test(tag)) return; // mind.reply() keeps it
+    if (/^in:/.test(tag)) { const l = code(tag.slice(3)); if (l) { bubble.lang = l; if (speech) speech.language = l; } return; }
     if (/^(be|name):/.test(tag)) { changes.push(tag); return; } // applied once the whole reply has arrived
     if (/^ruby:/.test(tag)) { const what = tag.slice(5).trim(); if (!toDog && DOG_ACTS.includes(what)) tellDog(what); return; }
     if (tag === 'play') { table.start(); return; }
@@ -266,7 +269,7 @@ function spoke(result, bubble) {
   if (result === 'not_granted' || result === 'unavailable') { add('note', 'Her voice isn’t available right now.'); return; }
   if (result === 'rate_limited') add('note', 'She has talked a lot. Her voice will be back in a while.');
   const text = bubble.textContent, b = Object.assign(document.createElement('button'), { className: 'replay', textContent: 'Hear it' });
-  b.onclick = () => { b.remove(); voice.say(text).then(r => spoke(r, bubble)); }; bubble.append(b);
+  b.onclick = () => { b.remove(); voice.say(text, false, bubble.lang || null).then(r => spoke(r, bubble)); }; bubble.append(b);
 }
 function showSpeaks() { const on = mind.person.speaks !== false; $('speaks').setAttribute('aria-pressed', on); $('speaks').textContent = on ? 'Voice on' : 'Voice off'; }
 let restoreVoice = null; // a voice picked but not saved before the page reloaded
@@ -283,8 +286,9 @@ async function startVoice() {
   // The browser's recognition can stay on for a whole conversation. Dictation needs a press for each turn, so it comes second.
   const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition, engines = [];
   const [d, allowed] = await Promise.all([use('dictation'), use('permissions')?.then(p => p?.state?.('speech')).catch(() => null)]);
-  if (window.claude && Recognition && allowed !== 'unavailable') engines.push(new Ears(browserDictation(Recognition, navigator.language), { patience: 60000 }));
-  if (d) engines.push(new Ears(d));
+  const listenIn = () => hearing(mind.language);
+  if (window.claude && Recognition && allowed !== 'unavailable') engines.push(new Ears(browserDictation(Recognition, navigator.language), { patience: 60000, language: listenIn }));
+  if (d) engines.push(new Ears(d, { language: listenIn }));
   if (!engines.length) return;
   talk = new Talk(engines, {
     voice: () => voice, blocked: () => sending || document.hidden || screen !== 'chat' || !!$('input').value.trim(),
@@ -302,7 +306,7 @@ $('hush').onclick = () => voice.stop();
 $('speaks').onclick = () => { const on = mind.person.speaks === false; if (!on) voice.stop(); mind.savePerson({ speaks: on }); showSpeaks(); };
 $('try-voice').onclick = () => {
   const saved = voice.voice; voice.voice = $('set-voice').value;
-  voice.say(`Hi, I’m ${$('set-name').value.trim() || mind.person.name}. This is how I’d sound.`).then(r => { if (r !== true && r !== 'stopped') $('settings-error').textContent = 'That voice couldn’t be played. Wait a moment, then try again.'; });
+  voice.say(`Hi, I’m ${$('set-name').value.trim() || mind.person.name}. This is how I’d sound.`, false, 'en').then(r => { if (r !== true && r !== 'stopped') $('settings-error').textContent = 'That voice couldn’t be played. Wait a moment, then try again.'; });
   voice.voice = saved;
 };
 

@@ -124,7 +124,7 @@ for t, r0, p in zip(angles, rr, pick):
 m = len(prof)
 for i in range(ring):
     for j in range(m): a, b, c, d = i * m + j, i * m + (j + 1) % m, (i + 1) % ring * m + j, (i + 1) % ring * m + (j + 1) % m; CT += [[a, b, c], [b, d, c]]
-CV, CT, CW = np.array(CV), np.array(CT), np.array(CW); front = mid + fwd * (rr[ring // 2] + .007)
+CV, CT, CW = np.array(CV), np.array(CT), np.array(CW); CW = sum(np.roll(CW, k * m, 0) for k in range(-9, 10)) / 19; front = mid + fwd * (rr[ring // 2] + .007)
 
 # ---- paint ----
 SIZE = 2048; rng = np.random.default_rng(7)

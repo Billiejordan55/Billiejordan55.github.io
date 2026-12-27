@@ -24,7 +24,7 @@ const POSES = {
   sit: { y: -0.062, z: -0.03, pitch: -33, curl: 34, neck: -6, tail: 0, fo: 0.005, ff: -0.02, ho: 0.085, hu: 0.004, hf: 0.40, hs: 76 },
   lie: { y: -0.262, z: 0, pitch: -3, curl: 24, neck: -14, tail: 0, fo: 0.0, fu: 0.004, ff: 0.21, fs: 74, ho: 0.10, hu: 0.004, hf: 0.40, hs: 80 },
   sleep: { y: -0.262, z: 0, pitch: 0, roll: 3, curl: 26, neck: 80, tail: 0, eyes: 1, fo: 0.02, fu: 0.004, ff: 0.21, fs: 74, ho: 0.10, hu: 0.004, hf: 0.40, hs: 82, skew: 12 },
-  bow: { y: -0.15, z: -0.05, pitch: 25, curl: -14, neck: -40, tail: 40, ff: 0.17, fs: 60 },
+  bow: { y: -0.13, z: -0.05, pitch: 25, curl: -14, neck: -40, tail: 40, ff: 0.19, fs: 66 },
 };
 for (const k in POSES) POSES[k] = { ...POSES.stand, ...POSES[k] };
 
@@ -246,7 +246,7 @@ export class Dog {
     if (who && !asleep) { const v = this.toHer(new V3(who.x, 0, who.z)), h = this.w.skull.p; v.z += 0; yaw = Math.atan2(v.x, v.z - h.z) / RAD; pitch = Math.atan2(h.y - (who.y ?? 1.55), Math.hypot(v.x, v.z - h.z)) / RAD; if (Math.abs(yaw) > 125) { yaw = 0; pitch = 0; } }
     else if (!asleep && this.aside && !walking) [yaw, pitch] = this.aside;
     if (walking) { yaw = clamp(yaw, -28, 28) + this.s.turnRate.x * 14; pitch = clamp(pitch, -8, 10); }
-    if (sniffing) { yaw = Math.sin(T * 0.9) * 26; pitch = 0; } if (asleep) yaw = pitch = 0; if (this.pets === 'on') pitch = Math.min(pitch, -14);
+    if (sniffing) { yaw = Math.sin(T * 0.9) * 26; pitch = 0; } if (asleep) yaw = pitch = 0; if (this.pets === 'on') pitch = 4;
     S.lookYaw.to(clamp(yaw, -78, 78), walking ? 4 : 5.5, 0.95, dt); S.lookPitch.to(clamp(pitch, -44, 34), 5, 0.95, dt); S.sniff.to(sniffing ? 1 : 0, 3.2, 1, dt);
     if (who && !walking && !asleep && this.cockAt < T) { this.cocked = this.rand() < 0.4 ? (this.rand() - 0.5) * 34 : 0; this.cockAt = T + 2.5 + this.rand() * 5; } this.cockAt ??= 3; S.cock.to(asleep || walking ? 0 : this.cocked ?? 0, 5, 0.8, dt);
     // Tail: faster and wider the happier she is.
@@ -338,7 +338,7 @@ export class Petting {
   // Where her hand belongs, in the terms her body uses for reaching.
   reach() {
     const b = this.body, d = this.dog, slide = 0.5 - 0.5 * Math.cos(this.t * 2.1); d.root.updateMatrixWorld(true);
-    const p = new V3(0, 0.098 - 0.02 * slide, 0.035 - 0.13 * slide).applyMatrix4(d.bones.skull.matrixWorld).sub(b.pos('Spine2')).applyQuaternion(b.dChest.clone().invert()).add(b.rest.Spine2.pos);
+    const p = new V3(0, 0.086 - 0.02 * slide, 0.015 - 0.12 * slide).applyMatrix4(d.bones.skull.matrixWorld).sub(b.pos('Spine2')).applyQuaternion(b.dChest.clone().invert()).add(b.rest.Spine2.pos);
     return { 'rightReach.out': clamp(-p.x - 0.02, -0.4, 0.75), 'rightReach.up': clamp(p.y - 1.38, -0.75, 0.65), 'rightReach.front': clamp(p.z - 0.02, -0.3, 0.6) };
   }
   update(dt) {
@@ -351,7 +351,7 @@ export class Petting {
       steps.push(step(0.3, {}, { expression: 'warm' })); body.play({ steps, repeat: 1, after: 'hold' }); this.go('down');
     } else if (this.phase === 'down') {
       if (body.busy && this.t < 9) return;
-      body.play({ steps: [step(0.9, { ...this.reach(), 'torso.bend': body.acting?.posture === 'sit' ? 26 : 12 }, { rightHand: 'open', expression: 'warm' }, 8)], repeat: 1, after: 'hold' }); this.go('stroke');
+      body.play({ steps: [step(0.9, { ...this.reach(), 'rightArm.wrist': 14, 'torso.bend': body.acting?.posture === 'sit' ? 26 : 12 }, { rightHand: 'open', expression: 'warm' }, 8)], repeat: 1, after: 'hold' }); this.go('stroke');
     } else if (this.phase === 'stroke') {
       const a = body.active; if (a && 'rightReach.out' in a.to) Object.assign(a.to, this.reach());
       if (this.t > 7.5 || !a && this.t > 0.5) { this.stop(); dog.glanceAt = 0; body.relax(); }

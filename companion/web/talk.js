@@ -1,5 +1,6 @@
 // Keeps a spoken conversation going: one press turns it on, and she listens again after each answer until it is turned off.
 import { explainMic } from './voice.js';
+import { nameOf } from './language.js';
 
 const QUIET_LIMIT = 10 * 60 * 1000; // an open microphone nobody is using turns itself off
 
@@ -53,6 +54,9 @@ export class Talk {
   failed(code, e) {
     if (!this.on || e !== this.ears || ['stopped', 'ended', 'time_limit', 'hidden'].includes(code)) return;
     if (code === 'viewer_stopped') { this.off(); return; }
+    if (code === 'unavailable' && e.using) { // this language, not the microphone
+      e.refused.add(e.using); this.off(`I can’t listen in ${nameOf(e.using)} here. You can type it, or press Talk to speak your usual language.`); return;
+    }
     if (code === 'no_gesture') { this.off('Press Talk to answer.'); return; }
     if (e.d.handsFree && this.engines.length > 1) {
       this.engines.shift();
