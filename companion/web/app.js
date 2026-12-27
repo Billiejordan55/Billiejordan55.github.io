@@ -248,7 +248,8 @@ async function send(spoken = false) {
   const answered = talk?.sent() ?? (() => {}); let speaking = null;
   if (table.hear(text)) { answered(); return; } // “hit me”, “stand”, “let’s play blackjack”
   const tune = musicCommand(text, music.on), quick = tune ? null : (you?.body && askedToWalk(text)) || quickMatch(text);
-  if (tune) { music.act(tune); if (tune.do === 'dance') { dance(); mind.lastMove = 'the ready-made move dance'; } }
+  if (tune) { const ready = tune.do === 'dance' && (music.playing || music.play('second-floor')); // she starts once the beat is there to follow, and stops with it
+    if (ready) { Promise.resolve(ready).then(() => { if (body) body.music = music.now(); dance(); }); mind.lastMove = 'the ready-made move dance'; } else music.act(tune); }
   if (quick === 'dance' && music.on) { dance(); mind.lastMove = 'the ready-made move dance'; }
   else if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
   sending = true; $('send').disabled = true; mind.aloud = !!speech;
