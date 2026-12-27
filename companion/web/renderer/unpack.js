@@ -10,7 +10,7 @@ function table(flat, at, rows, cols, put) {
 }
 export async function unpackMotions(file) {
   const cols = 3 + 3 * file.bones.length, data = new Int16Array(file.rows * cols); table(await open(file.packed), 0, file.rows, cols, (i, x) => { data[i] = x; });
-  return { bones: file.bones, clips: file.clips, data };
+  return { ...file, packed: null, data };
 }
 export async function unpack(gltf) {
   const { shapes, pictures, views } = gltf.packed; delete gltf.packed;
