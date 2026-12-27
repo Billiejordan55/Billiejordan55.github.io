@@ -121,8 +121,8 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
   float d1 = dot( t1, H ), d2 = dot( t2, H ), dl = dot( T, L );
   float gleam = pow( sqrt( max( 0.0, 1.0 - d1 * d1 ) ), 140.0 ) * smoothstep( -1.0, 0.0, d1 ), tinted = pow( sqrt( max( 0.0, 1.0 - d2 * d2 ) ), 26.0 ) * smoothstep( -1.0, 0.0, d2 );
   float through = pow( saturate( - dot( geometryViewDir, L ) ), 5.0 ) * sqrt( max( 0.0, 1.0 - dl * dl ) );
-  vec3 base = material.diffuseContribution, bright = sqrt( base ); bright = mix( bright, vec3( dot( bright, vec3( 0.3, 0.6, 0.1 ) ) ), 0.45 );
-  vec3 light = mix( directLight.color, vec3( dot( directLight.color, vec3( 0.3, 0.6, 0.1 ) ) ), 0.4 );
+  vec3 base = material.diffuseContribution, bright = sqrt( base ); bright = mix( bright, vec3( dot( bright, vec3( 0.3, 0.6, 0.1 ) ) ), 0.15 );
+  vec3 light = mix( directLight.color, vec3( dot( directLight.color, vec3( 0.3, 0.6, 0.1 ) ) ), 0.25 );
   reflectedLight.directDiffuse += light * base * RECIPROCAL_PI * mix( soft, sqrt( max( 0.0, 1.0 - dl * dl ) ) * soft, 0.6 ) * 1.3;
   reflectedLight.directSpecular += light * soft * ( vec3( 0.060, 0.050, 0.041 ) * gleam * hairSpark + bright * 0.10 * tinted ) + light * bright * base * through * 0.9;
 }

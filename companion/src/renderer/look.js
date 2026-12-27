@@ -26,7 +26,7 @@ export function dress(model, renderer) {
   });
   for (const o of eye) watchLids(o, face);
   // Two more passes over the hair: soft see-through strands, then their depth alone, so that the camera's blur knows they are there.
-  for (const o of soft) for (const [name, order, look] of [['hair-edges', 2, { transparent: true, depthWrite: false, alphaTest: 0.02 }], ['hair-depth', 3, { transparent: true, colorWrite: false, alphaTest: 0.45 }]].slice(0, LEVEL.name === 'low' ? 1 : 2)) {
+  for (const o of soft) for (const [name, order, look] of [['hair-edges', 2, { transparent: true, depthWrite: false, alphaTest: 0.02 }], ['hair-depth', 3, { transparent: true, colorWrite: false, alphaTest: 0.8 }]].slice(0, LEVEL.name === 'low' ? 1 : 2)) {
     const s = o.clone(), m = hair(o.material, false); Object.assign(m, { alphaToCoverage: false, name }, look);
     s.material = m; s.castShadow = false; s.renderOrder = order; s.frustumCulled = false; o.parent.add(s); if (s.isSkinnedMesh) s.bind(o.skeleton, o.bindMatrix);
   }

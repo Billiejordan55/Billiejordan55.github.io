@@ -35,6 +35,7 @@ export class Hair {
     material.onBeforeCompile = (s, r) => {
       before?.call(material, s, r); Object.assign(s.uniforms, this.uniforms);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${PLACE}`);
+      if (!lit) s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'if ( vMapUv.x > 0.375 ) discard;\n#include <map_fragment>'); // thin strands would cast dashes, not shadows
       if (lit) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = bendBy( objectNormal, strandTurn() );');
     };
     material.customProgramCacheKey = () => `hair-${lit}`; material.needsUpdate = true; return material;
@@ -79,7 +80,7 @@ function strands(geo) {
     const root = end(g, low), tip = end(g, top), rhythm = (n++ * 0.618034) % 1; let free = 0, follow = 2, knot = 0;
     if (root.distanceTo(TIE) < 0.03) { const len = root.distanceTo(tip); follow = tip.x > 0 ? 0 : 1; free = len > 0.1 ? 0.16 : 0; root.copy(TIE); } // the tail, resting on her shoulder
     else if (tip.distanceTo(TIE) < 0.045) free = 0; // swept back
-    else { const side = Math.abs(root.x) > 0.045, len = root.distanceTo(tip); follow = side || len > 0.2 ? (tip.x > 0 ? 0 : 1) : 2; free = len > 0.2 ? 0.2 : side ? Math.min(1, len / 0.13) : 0.45; loose++; } // long hair rests on her shoulders
+    else { const side = Math.abs(root.x) > 0.045, len = root.distanceTo(tip); follow = side || len > 0.2 ? (tip.x > 0 ? 0 : 1) : 2; free = tip.z > 0.025 && tip.y > 1.53 ? 0.15 : len > 0.2 ? 0.2 : side ? Math.min(1, len / 0.13) : 0.45; loose++; } // the fringe stays out of her eyes, and long hair rests on her shoulders
     for (const i of g) {
       const t = (uv.getY(i) - low) / (top - low || 1); // 0 at the root, 1 at the tip
       roots.set([root.x, root.y, root.z], i * 3);

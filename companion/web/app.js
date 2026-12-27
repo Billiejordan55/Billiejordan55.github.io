@@ -43,7 +43,7 @@ import { Record } from './renderer/record.js';
 // How English words are said, for her lips. Until it arrives, or without it, they follow spelling rules.
 fetch('words.txt').then(r => r.ok ? r.text() : Promise.reject(new Error(`words.txt: ${r.status}`))).then(learnWords).catch(e => console.warn('Pronunciations not loaded.', e));
 const small = LEVEL.small && canUnpack(); // phones download smaller copies, made by avatar/pack-phone.py
-const CHARACTER_BYTES = small ? 3840961 : 22929242;
+const CHARACTER_BYTES = small ? 4012862 : 25325344;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind(), wallet = new Wallet({ slotOf }), achievements = setUpAchievements($, wallet);
 const did = (what, id) => dispatchEvent(new CustomEvent('companion:did', { detail: { what, id } })); // see achievements.js
