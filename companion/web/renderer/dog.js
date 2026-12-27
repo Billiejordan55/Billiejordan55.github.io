@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Spring, wander, smooth } from './motion.js';
-import { route, isFree, keepOut } from './floor.js';
+import { route, isFree, keepOut, groundAt } from './floor.js';
 
 // Ruby, the dog. Her shape comes from dog/convert.py; everything she does is worked out here.
 // In her own space x is her left, y is up and z is the way she faces. Every bone's rest rotation is zero, so turns can be written in those axes.
@@ -177,6 +177,7 @@ export class Dog {
     for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4, 3.1]) { const a = base + off, p = [w.x + Math.sin(a) * far, w.z + Math.cos(a) * far]; if (isFree(...p, WIDE) && !others.some(o => Math.hypot(o.x - p[0], o.z - p[1]) < o.r + WIDE - 0.06)) tries.push([p, Math.abs(off) + 0.35 * Math.hypot(p[0] - this.x, p[1] - this.z)]); }
     return tries.length ? tries.reduce((a, b) => a[1] < b[1] ? a : b)[0] : keepOut(w.x + Math.sin(base) * far, w.z + Math.cos(base) * far, WIDE, others);
   }
+  free(x, z) { return keepOut(x, z, WIDE + 0.05, this.others ?? []); }
   walkTo(p, pace) { this.path = route([this.x, this.z], p, WIDE); this.want = pace; if (this.path.length) this.pose = 'stand'; }
   decide() {
     const T = this.time; if (this.path.length || this.pets === 'on' || this.act) return;
@@ -216,7 +217,7 @@ export class Dog {
     this.others = ['mira', 'you'].filter(k => world[k]).map(k => ({ x: world[k].x, z: world[k].z, r: 0.27 }));
     if (this.plan[0] === 'roam' && !this.path.length && T >= this.until && !this.act) { this.plan.shift(); const p = this.wanderOff(); if (p) this.walkTo(p, 0.7); }
     else this.decide();
-    this.move(dt); this.feel(dt); this.stand(dt); this.root.position.set(this.x, 0, this.z); this.root.rotation.y = this.turn;
+    this.move(dt); this.feel(dt); this.stand(dt); this.root.position.set(this.x, groundAt(this.x, this.z), this.z); this.root.rotation.y = this.turn;
   }
   move(dt) {
     const T = this.time, before = this.turn; let goal = 0, toward = null;
@@ -244,7 +245,7 @@ export class Dog {
     // Something to look at: whoever called her, Mira while she's near or talking, the person watching, or nothing in particular.
     if (T > this.glanceAt) { const r = this.rand(); this.lookAt = this.facing ?? (r < 0.34 ? 'mira' : r < 0.66 ? 'caller' : r < 0.8 ? 'you' : null); this.aside = [(this.rand() - 0.5) * 90, (this.rand() - 0.4) * 24]; this.glanceAt = T + 2 + this.rand() * 5; }
     let yaw = 0, pitch = 0, asleep = this.pose === 'sleep', sniffing = this.act?.name === 'sniff'; const who = this.lookAt && W[this.lookAt], walking = this.pace > 0.25;
-    if (who && !asleep) { const v = this.toHer(new V3(who.x, 0, who.z)), h = this.w.skull.p; v.z += 0; yaw = Math.atan2(v.x, v.z - h.z) / RAD; pitch = Math.atan2(h.y - (who.y ?? 1.55), Math.hypot(v.x, v.z - h.z)) / RAD; if (Math.abs(yaw) > 125) { yaw = 0; pitch = 0; } }
+    if (who && !asleep) { const v = this.toHer(new V3(who.x, 0, who.z)), h = this.w.skull.p; v.z += 0; yaw = Math.atan2(v.x, v.z - h.z) / RAD; pitch = Math.atan2(h.y - (who.y === undefined ? 1.55 : who.y - this.root.position.y), Math.hypot(v.x, v.z - h.z)) / RAD; if (Math.abs(yaw) > 125) { yaw = 0; pitch = 0; } }
     else if (!asleep && this.aside && !walking) [yaw, pitch] = this.aside;
     if (walking) { yaw = clamp(yaw, -28, 28) + this.s.turnRate.x * 14; pitch = clamp(pitch, -8, 10); }
     if (sniffing) { yaw = Math.sin(T * 0.9) * 26; pitch = 0; } if (asleep) yaw = pitch = 0; if (this.pets === 'on') pitch = 4;

@@ -1,9 +1,9 @@
-import { Vector3 as V3, Plane, Raycaster, Vector2, Mesh, MeshBasicMaterial, RingGeometry, MathUtils, Group, PointLight } from 'three';
+import { Vector3 as V3, Raycaster, Vector2, Mesh, MeshBasicMaterial, RingGeometry, MathUtils, Group, PointLight } from 'three';
 import { Body } from './body.js';
 import { Clips } from './clips.js';
 import { Acting } from './acting.js';
 import { turnBy } from './motion.js';
-import { keepOut, route, routeRound, SEATS, roomOf, seatIn, seatFor, inReach } from './floor.js';
+import { keepOut, route, routeRound, SEATS, roomOf, seatIn, seatFor, inReach, groundAt, onGround, wide } from './floor.js';
 import { LIBRARY, isRecorded, recorded, rest } from '../moves.js';
 
 // The user's own character: a person who walks round the apartment, seen from behind like in an MMO. Mira is someone else in the same room.
@@ -77,6 +77,11 @@ class Moving extends Acting {
     Object.defineProperty(p, 'pace', { get: () => pace, set: v => { pace = v * k; } });
   }
 }
+// Mira's own recordings have no run in them, because at home there is nowhere to run to. run: { clip: [frames, rate, metres], data } from web/adventure/run.json.
+export function teachRun(body, run) {
+  const A = body.acting; if (!A || A instanceof Moving) return; const raw = atob(run.data), bytes = Uint8Array.from(raw, c => c.charCodeAt(0)), more = new Int16Array(bytes.buffer), old = A.main.data, data = new Int16Array(old.length + more.length); data.set(old); data.set(more, old.length);
+  A.main.list.run_neutral_01 = [old.length / A.main.wide, ...run.clip]; for (const c of Object.values(A)) if (c instanceof Clips) c.data = data; Object.setPrototypeOf(A, Moving.prototype); A.running = false;
+}
 const INSTEAD = [[/^idle_/, 'idle_neutral_01'], [/^gestic_listen_deny/, 'gestic_listen_deny_02'], [/^gestic_listen_accept_0[1-3]/, 'gestic_listen_accept_01'], [/^gestic_listen/, 'gestic_listen_neutral_01'], [/^gestic_talk_excited/, 'gestic_talk_excited_01'], [/^gestic_talk/, 'gestic_talk_neutral_01'], [/^cheer/, 'cheer_01'], [/^clap/, 'claphands_01'], [/^dancing/, 'dancing_neutral'], [/^sit_chair/, 'sit_chair_idle_relaxed_01'], [/^gestic/, 'gestic_shrug_02']];
 class YourBody extends Body {
   seat = { x: 0, z: 0, turn: 0, high: 0.44 };
@@ -115,11 +120,12 @@ export class You {
     this.them = new Walker(her, { pace: 1.15 }); this.follows = false; this.lately = null; this.away = 0; this.asked = 0;
     this.ring = new Mesh(new RingGeometry(0.13, 0.165, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#dcb970', transparent: true, opacity: 0, depthWrite: false, fog: false })); this.ring.position.y = 0.012; this.ring.renderOrder = 1; scene.add(this.ring);
     // Her lights stay with her. Away from her, this one keeps them from being only a dark shape.
-    this.lamp = new PointLight('#c9dbe2', 0, 5, 1.6); scene.add(this.lamp);
+    this.lamp = new PointLight('#c9dbe2', 0, 5, 1.6); scene.add(this.lamp); this.dim = 1; // dim: how much of it is wanted, less in daylight
+    this.saddle = this.herSaddle = this.use = null; // from web/riding.js: what each of them sits on, { step, seat, goTo, … }, and use(), asked first when E is pressed
     this.listen();
   }
   // Where they stand, for anything else in the room. Null without a body, or while it is put aside.
-  get spot() { return this.body && !this.aside ? { x: this.walker.x, z: this.walker.z, turn: this.walker.turn, r: ROUND } : null; }
+  get spot() { return this.body && !this.aside ? { x: this.walker.x, z: this.walker.z, turn: this.walker.turn, r: this.saddle ? 0.8 : ROUND } : null; }
   get seated() { return this.seat && !this.walker.up ? this.seat : null; }
 
   // kind: man, woman, or null for no body.
@@ -132,7 +138,7 @@ export class You {
       body = new YourBody(model); body.mood = 'warm'; body.learn(file);
     }
     if (this.group) { this.scene.remove(this.group); this.group.traverse(o => { if (o.isMesh) { o.geometry.dispose(); for (const k of ['map', 'normalMap']) o.material[k]?.dispose(); o.material.dispose(); } }); }
-    this.kind = kind; this.group = group; this.body = body; this.seat = null; this.walker = body && new Walker(body); if (!body) this.follows = false;
+    this.saddle?.drop(); this.kind = kind; this.group = group; this.body = body; this.seat = null; this.walker = body && new Walker(body); if (!body) this.follows = false;
     if (body) { const s = was ?? this.clear(START); this.walker.place(s.x, s.z, s.turn); body.update(0); }
     this.follow(); return true;
   }
@@ -140,7 +146,7 @@ export class You {
   near() { const h = this.them; return [{ x: h.x, z: h.z, r: 0.22 }, ...this.others]; }
   // Puts them somewhere at once.
   stand({ x, z, turn = 0 }) { if (!this.body) return; this.seat = null; if (!this.walker.up) this.body.acting.posture = 'stand'; this.walker.place(x, z, turn); }
-  arrive(s = START) { if (!this.body) return; this.stand(this.clear(s)); this.follow(); }
+  arrive(s = START) { this.trail = null; this.follows = wide() && !!this.body; if (!this.body) return; this.stand(this.clear(s)); this.follow(); }
 
   // A walking stick on the screen: sideways and forward from -1 to 1, as the camera sees it. Pushed all the way it runs; 0, 0 lets go.
   steer(x, y) { this.stick.x = clamp(x, -1, 1); this.stick.y = clamp(y, -1, 1); }
@@ -179,7 +185,7 @@ export class You {
   act(name) { return isRecorded(name) && this.body.acting?.can(name) ? recorded(name) : from(this.body, LIBRARY[name]); }
   say(text) { this.body?.say(text.slice(0, 140)); }
   sit(seat) {
-    if (!this.body) return; if (this.seated) { this.standUp(); return; } if (seat && this.byHer(seat)) seat = null;
+    if (!this.body || this.saddle) return; if (this.seated) { this.standUp(); return; } if (seat && this.byHer(seat)) seat = null;
     const here = roomOf(this.walker), near = SEATS.filter(s => this.free(s) && !this.byHer(s)), same = near.filter(s => roomOf(s) === here); seat ??= (same.length ? same : near).map(s => [Math.hypot(s.x - this.walker.x, s.z - this.walker.z), s]).sort((a, b) => a[0] - b[0])[0]?.[1]; if (!seat) return;
     // The last step goes straight to the seat, which is nearer the furniture than walking allows.
     this.toward = seat; this.walker.goTo(seat.x, seat.z, { then: () => { this.seat = seat; this.body.seat = seat; if (this.camera3.within > 0.5) this.camera3.face(seat.turn); this.body.play({ steps: [clip('sit', 1)], repeat: 1, after: 'hold' }); } });
@@ -194,7 +200,8 @@ export class You {
   // Her moves are written for someone standing in the middle of the room facing the camera. Here they start from where she is.
   perform(action, ask = null) { // ask: where she was told to sit, from askedToSit() in web/rooms.js. Returns false when that is taken
     const b = this.her, w = this.them, y = this.spot; b.others = y ? [y, ...this.others] : this.others;
-    if (action === 'STOP') { this.follows = false; w.halt(); b.stop(); return; }
+    if (action === 'STOP') { this.follows = false; w.halt(); b.stop(); this.herSaddle?.wait(true); return; }
+    if (this.herSaddle) { this.herSaddle.perform(action, () => this.perform(action, ask)); return; }
     // She sits in the room the user is in, or her own when they have no body. The sofa is for the living room and for what is done on it.
     const sofa = this.sofa, plan = typeof action !== 'string' ? action : isRecorded(action) ? recorded(action) : LIBRARY[action];
     if (plan?.steps[0]?.clip === 'sit' && w.up) { const room = roomOf(y ?? w); b.seat = !this.sofa && room && room !== 'living' ? seatIn(room, w, s => !this.free(s) || y && this.byThem(s)) : null; } this.sofa = false;
@@ -225,13 +232,24 @@ export class You {
     w.goTo(x, z, { then: () => { w.face = face(); then?.(); } });
   }
   attend(dt) {
-    const w = this.them, b = this.her, y = this.spot; if (!y) { if (w.going || w.face !== null && !b.busy) w.update(dt, this.others); return; }
+    const w = this.them, b = this.her, y = this.spot; if (this.herSaddle) return; if (wide() && y && this.follows) this.keepUp(dt); if (!y) { if (w.going || w.face !== null && !b.busy) w.update(dt, this.others); return; }
     const dx = y.x - w.x, dz = y.z - w.z, d = Math.hypot(dx, dz), to = Math.atan2(dx, dz) / RAD;
     if (b.low && !w.going) { w.face = null; w.speed = 0; return; } // on the floor she stays as she lies
-    if (this.follows && !b.busy && !w.going && d > 1.9) this.come(1.1);
+    if (this.follows && !b.busy && !w.going && d > 1.9 && !wide()) this.come(1.1);
     // She turns to face them once they have moved well round her, and her eyes and head follow all the while.
     if (!b.busy && !b.frozen && w.up && !w.going && w.face === null && d > 0.3) { this.away = Math.abs(turnBy(to - w.turn)) > 32 ? this.away + dt : 0; if (this.away > 0.45) { this.away = 0; w.face = to; } }
     if (w.going || w.face !== null) w.update(dt, [y, ...this.others]); else w.speed = 0;
+  }
+
+  // Out in the open she comes along by herself, running when she falls behind. Left far behind, out of sight, she is simply there again.
+  keepUp(dt) {
+    const w = this.them, b = this.her, y = this.spot, d = Math.hypot(y.x - w.x, y.z - w.z), t = this.trail ??= { x: 1e9, z: 0, wait: 0 }; t.wait -= dt;
+    if (b.busy && !w.going && d < 6 || !w.up && d < 4 || this.seated) return;
+    if (d > 28) { const a = this.camera3.now.yaw, [x, z] = keepOut(y.x + Math.sin(a) * 9, y.z + Math.cos(a) * 9, ROUND); w.place(x, z, a / RAD + 180); t.x = 1e9; return; }
+    const moved = Math.hypot(y.x - t.x, y.z - t.z); if (d < 1.9 || moved < 0.8 && (w.going || d < 2.6) || t.wait > 0) { if (w.going && this.trailing) w.hurry = clamp((d - 0.6) * 1.1, 1.15, 3.3); return; }
+    // Beside them, on whichever side she is, and a little behind.
+    const s = Math.sin(y.turn * RAD), c = Math.cos(y.turn * RAD), side = (w.x - y.x) * c - (w.z - y.z) * s > 0 ? 1 : -1, [x, z] = keepOut(y.x + c * side * 0.95 - s * 0.35, y.z - s * side * 0.95 - c * 0.35, ROUND);
+    Object.assign(t, { x: y.x, z: y.z, wait: 0.3 }); this.trailing = true; w.goTo(x, z, { pace: clamp((d - 0.6) * 1.1, 1.15, 3.3), then: () => { this.trailing = false; } });
   }
 
   // Tells the chat where they both are, in plain words.
@@ -240,7 +258,8 @@ export class You {
     const rooms = [roomOf(this.spot), roomOf(this.them)], y = this.spot, w = this.them, d = Math.hypot(y.x - w.x, y.z - w.z), off = Math.abs(turnBy(Math.atan2(w.x - y.x, w.z - y.z) / RAD - y.turn));
     const where = this.seated ? (this.her.acting?.posture !== 'sit' && this.seated.id.startsWith('sofa') ? 'sitting on the sofa' : `sitting ${this.seated.by}`) : rooms[0] !== rooms[1] ? 'in another room, within earshot' : `standing ${d < 1.1 ? 'close to you' : `about ${Math.round(d)} metre${Math.round(d) === 1 ? '' : 's'} from you`}${off > 100 ? ', facing away' : ''}`;
     const did = this.lately && this.body.time - this.lately.at < 25 ? ` They just ${this.lately.text}.` : '';
-    return `The user is here in the room with you, in a body of their own that they walk around in. Right now they are ${where}${this.walker.speed > 0.3 ? ', walking' : ''}${this.follows ? ', and you are following them around' : ''}.${did} You can both see each other, so you don't need to describe it. Mention it only when it fits.`;
+    if (this.saddle) return `The user is here with you, in a body of their own. ${this.saddle.describe()}${did} You can both see each other. Mention it only when it fits.`;
+    return `The user is here ${wide() ? 'with you' : 'in the room with you'}, in a body of their own that they walk around in. Right now they are ${where}${this.walker.speed > 0.3 ? ', walking' : ''}${this.follows ? ', and you are following them around' : ''}.${did} You can both see each other, so you don't need to describe it. Mention it only when it fits.`;
   }
 
   // ---- keys, clicks and taps ----
@@ -250,7 +269,7 @@ export class You {
     addEventListener('keydown', e => {
       if (!this.body || typing() || e.ctrlKey || e.metaKey || e.altKey || !this.playing()) return;
       const does = this.keyFor(e.code); if (!does) return;
-      if (does !== 'run') e.preventDefault(); if (does !== 'sit') this.keys.add(does); else if (!e.repeat) this.sit();
+      if (does !== 'run') e.preventDefault(); if (does !== 'sit') this.keys.add(does); else if (!e.repeat && !this.use?.()) this.sit();
     });
     addEventListener('keyup', e => this.keys.delete(this.keyFor(e.code)));
     addEventListener('blur', () => this.keys.clear()); document.addEventListener('focusin', () => { if (typing()) this.keys.clear(); });
@@ -263,12 +282,12 @@ export class You {
   click(e) {
     if (!this.body || !this.playing() || this.first?.(e) || this.watching) return; // first(event): people and things go before walking, and it returns true when one was hit
     const box = this.canvas.getBoundingClientRect(), ray = new Raycaster(); ray.setFromCamera(new Vector2((e.clientX - box.left) / box.width * 2 - 1, 1 - (e.clientY - box.top) / box.height * 2), this.camera);
-    const floor = ray.ray.intersectPlane(new Plane(new V3(0, 1, 0), 0), new V3()); // people and seats are found by web/react.js, through first()
+    const floor = onGround(ray.ray.origin, ray.ray.direction); // people and seats are found by web/react.js, through first()
     if (floor) this.walk(floor.x, floor.z);
   }
   walk(x, z, then) {
-    if (!inReach(x, z)) return; this.standUp(); this.walker.goTo(x, z, { then }); this.onWalk(); const end = this.walker.path.at(-1);
-    if (end) { this.ring.position.set(end[0], 0.012, end[1]); this.ring.material.opacity = 0.9; }
+    if (!inReach(x, z)) return; const on = this.saddle; if (on) on.goTo(x, z, then); else { this.standUp(); this.walker.goTo(x, z, { then }); } this.onWalk(); const end = (on ?? this.walker).path.at(-1);
+    if (end) { this.ring.position.set(end[0], groundAt(...end) + (wide() ? 0.05 : 0.012), end[1]); this.ring.scale.setScalar(on ? 2.4 : 1); this.ring.material.opacity = 0.9; }
   }
 
   // Before her body moves each frame, and after the last camera move.
@@ -280,26 +299,29 @@ export class You {
     if (ahead || side) {
       // Up the screen is away from the camera.
       const yaw = this.camera3.now.yaw / RAD + 180; w.steer = { turn: yaw - Math.atan2(side, ahead) / RAD, speed: k.has('run') || push > 0.95 ? RUN : push > 0.12 ? WALK * Math.max(0.45, push) : WALK };
+      if (this.saddle) { this.saddle.steer = { turn: w.steer.turn, push: k.has('run') ? 2 : push > 0.12 ? push : 1 }; w.steer = null; }
       if (w.going) w.halt(); w.face = null;
       if (this.seated) this.standUp(); else if (w.up && b.busy && !this.settling) { b.interrupt(); this.settle(); this.settling = true; }
       if ((this.watching || this.camera3.other) && !document.body.classList.contains('shooting')) this.follow(); this.camera3.recentre(); this.onWalk();
     } else {
-      w.steer = null; const yaw = this.camera3.now.yaw / RAD + 180;
-      if (this.camera3.within > 0.5 && !b.busy && !this.seated && w.up && !w.going && Math.abs(turnBy(yaw - w.turn)) > 25) w.face = yaw; // in first person they face what the user looks at
+      w.steer = null; if (this.saddle) this.saddle.steer = null; const yaw = this.camera3.now.yaw / RAD + 180;
+      if (this.camera3.within > 0.5 && !this.saddle && !b.busy && !this.seated && w.up && !w.going && Math.abs(turnBy(yaw - w.turn)) > 25) w.face = yaw; // in first person they face what the user looks at
     }
     if (!b.busy) this.settling = false;
-    if (!b.busy || w.steer) w.update(dt, this.seated ? [] : this.near());
+    if (this.saddle) this.saddle.step(dt); else if (!b.busy || w.steer) w.update(dt, this.seated ? [] : this.near());
     // They look at her when she is somewhere in front of them.
     const s = this.spot, to = Math.abs(turnBy(Math.atan2(this.them.x - s.x, this.them.z - s.z) / RAD - s.turn)); b.viewer = to < 75 ? this.head(h, this.hers ??= new V3()) : null;
-    b.update(dt);
-    const c = this.camera.position, l = Math.hypot(c.x - s.x, c.z - s.z) || 1; this.lamp.position.set(s.x + (c.x - s.x) / l * 1.3 + 0.5, 2.2, s.z + (c.z - s.z) / l * 1.3);
-    this.lamp.intensity = 2.5 + 5 * clamp((Math.hypot(this.them.x - s.x, this.them.z - s.z) - 1) / 2, 0, 1);
+    b.update(dt); if (this.saddle) this.saddle.seat(dt); else this.stands(b, dt);
+    const c = this.camera.position, l = Math.hypot(c.x - s.x, c.z - s.z) || 1; this.lamp.position.set(s.x + (c.x - s.x) / l * 1.3 + 0.5, (b.high ?? 0) + 2.2, s.z + (c.z - s.z) / l * 1.3);
+    this.lamp.intensity = this.dim * (2.5 + 5 * clamp((Math.hypot(this.them.x - s.x, this.them.z - s.z) - 1) / 2, 0, 1));
     // The view leaves room on whichever side she is, so both of them stay in it.
     const yaw = this.camera3.now.yaw, across = (this.them.x - s.x) * Math.cos(yaw) - (this.them.z - s.z) * Math.sin(yaw), chase = this.camera3.chase;
     if (chase) { if (Math.abs(across) > 0.3) this.lean = clamp(across * 0.5, -0.6, 0.6); chase.side += ((this.lean ?? 0.3) - chase.side) * Math.min(1, dt * 2.5); }
     // Out of the way when the camera is inside their head.
     const eye = this.head(b, this.mine ??= new V3()); this.group.visible = !this.hidden && this.playing('seen') && this.camera3.within < 0.6 && eye.distanceTo(this.camera.position) > 0.42;
   }
+  // Lifts someone onto the land after their pose has been worked out, easing over steps and edges.
+  stands(b, dt) { const up = groundAt(b.v['body.x'] + b.drift.x, b.v['body.z'] + b.drift.z), was = b.level ?? up; if (!up && !was) { b.high = b.level = 0; return; } b.lift(Math.abs(up - was) > 1 ? up : was + (up - was) * (1 - Math.exp(-dt * 16))); }
   // Brings back whatever an interrupted emote had moved.
   settle() { const b = this.body, joints = {}; for (const j in b.base) if (!/^(body|face)\.|Reach\./.test(j) && Math.abs(b.base[j] - rest(j)) > 0.01) joints[j] = rest(j); b.play({ steps: [{ ...step(0.35, joints), poses: [{ slot: 'leftTouch', value: 'none' }, { slot: 'rightTouch', value: 'none' }, { slot: 'expression', value: 'neutral' }] }], repeat: 1, after: 'hold' }); }
   head(b, out) { return out.setFromMatrixPosition(b.bones.Head.matrixWorld).setY(out.y + 0.09); }

@@ -13,7 +13,7 @@ const RUBY = ['praise', 'praise', 'paw', 'spin', 'bow', 'shake'];
 export class React {
   constructor(app) {
     Object.assign(this, app); this.last = new Map(); this.look = null; this.t = 0; this.said = -9; this.thought = -99; this.turnTo = null; this.taps = []; this.run = 0;
-    this.reach = new Reach({ ...app, people: () => { const { you, body, dog } = this, l = []; if (body) l.push({ item: PEOPLE.mira, body }); if (dog()) l.push({ item: PEOPLE.ruby, dog: dog() }); if (you.body && you.group.visible) l.push({ item: PEOPLE.you, body: you.body, wide: 0.14 }); return l; } });
+    this.reach = new Reach({ ...app, people: () => { const { you, body, dog } = this, l = []; if (body) l.push({ item: PEOPLE.mira, body }); if (dog()) l.push({ item: PEOPLE.ruby, dog: dog() }); if (you.body && you.group.visible) l.push({ item: PEOPLE.you, body: you.body, wide: 0.14 }); l.push(...this.more?.() ?? []); return l; } });
     this.tip = document.getElementById('do-tip'); this.listen();
   }
   listen() {
@@ -26,15 +26,16 @@ export class React {
   under(e) { return this.ready() ? this.reach.pick(e) : null; }
   // The mouse is over something: it glows, and says so in words only when a click starts something.
   point(hit, e) {
-    const i = hit?.item, t = this.tip, says = i?.record ? this.music()?.playing ? 'Stop the music' : 'Play music' : i?.start && i.start !== this.doing.on ? ACTIVITIES[i.start].name : i?.sit && this.you.body && !this.sitting(i) ? 'Sit' : '';
+    const i = hit?.item, t = this.tip, says = i?.record ? this.music()?.playing ? 'Stop the music' : 'Play music' : i?.start && i.start !== this.doing.on ? ACTIVITIES[i.start].name : i?.sit && this.you.body && !this.sitting(i) ? 'Sit' : i?.tip ?? '';
     this.reach.show(hit && !i.person && !i.plain ? hit : null); this.canvas.style.cursor = i && !i.plain ? 'pointer' : 'grab'; t.hidden = !says; if (says) { t.textContent = says; t.style.left = `${Math.min(e.clientX + 14, innerWidth - 170)}px`; t.style.top = `${e.clientY + 16}px`; }
   }
   sitting(i) { return i.sit.includes(this.you.seated?.id); }
   // Returns true when the click was on something, and false when it should be a walk.
   click(e) {
     if (!this.ready()) return false; const hit = this.reach.pick(e), { you, body } = this; this.tip.hidden = true;
-    if (!hit) { if (!you.body && body) this.react(FLOORS[place.id], body.pos('Hips').setY(0)); return false; }
+    if (!hit) { if (!you.body && body) this.react(FLOORS[place.id], body.pos('Hips').setY(body.level ?? 0)); return false; }
     const i = hit.item; if (e.pointerType !== 'mouse' && !i.person && !i.plain) this.reach.show(hit, 0.7);
+    if (i.act) { i.act(); return true; }
     if (i.person) { this.person(i); return true; }
     if (i.record) { this.music()?.toggle(); this.notice(hit.at); return true; }
     if (i.start) { if (i.start !== this.doing.on) { this.doing.start(i.start); return true; } this.notice(hit.at); return true; }

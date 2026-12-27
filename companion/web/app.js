@@ -25,6 +25,7 @@ import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
 import { Places, place, onPlace } from './renderer/places.js';
 import { OUT, whereTo } from './outings.js';
+import { Adventure } from './adventure.js';
 import { SPOTS, roomName, roomRules, whichRoom, askedToSit } from './rooms.js';
 import { Table } from './table.js';
 import { Activities } from './activities.js';
@@ -49,7 +50,7 @@ const CHARACTER_BYTES = small ? 3434525 : 20307019;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind(), wallet = new Wallet({ slotOf }), achievements = setUpAchievements($, wallet);
 const did = (what, id) => dispatchEvent(new CustomEvent('companion:did', { detail: { what, id } })); // see achievements.js
-mind.surroundings = () => [clothesRules(wallet), place.id === 'home' && you ? roomRules(roomOf(you.them), you.spot && roomOf(you.spot)) : '', surroundings(wallet, Date.now(), place.id === 'home')].filter(Boolean).join('\n\n');
+mind.surroundings = () => [clothesRules(wallet), place.id === 'home' && you ? roomRules(roomOf(you.them), you.spot && roomOf(you.spot)) : '', surroundings(wallet, Date.now(), place.id === 'home'), adventure?.describe() ?? ''].filter(Boolean).join('\n\n');
 let body = null, wardrobe = null, stage = null, you = null, sending = false, voice = null, talk = null, table = null, music = null, doing = null, wiring = null;
 
 // ---- screens ----
@@ -151,6 +152,7 @@ async function start3D() {
   fetch(small ? 'motions-phone.json' : 'motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => small ? unpackMotions(m) : m).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
   loadDog(scene, renderer).then(d => { dog = d; petting = new Petting(d, body); you.others.push(d); $('see-dog').hidden = false; }).catch(e => console.warn('Ruby could not be loaded.', e));
   $('loading').hidden = true;
+  adventure = doing.adventure = new Adventure({ you, body, follow, film, scene, dog: () => dog, wallet, say: line => { remarkOn(line); aside(line); }, aside, note: t => add('note', t), did: (what, id) => dispatchEvent(new CustomEvent('companion:did', { detail: { what, id } })), name: () => mind.person.name }); adventure.board = () => doing.start('board'); react.more = () => adventure.world ? [...adventure.world.horses.map((horse, i) => ({ item: { id: `horse-${i}`, tip: adventure.riding.riding ? 'Get off' : 'Ride', act: () => adventure.riding.toggle() }, horse })), ...adventure.things.all.map(ball => ({ item: ball.item, ball }))] : [];
   places = new Places({ scene, renderer, camera, body, cover, atHome: [home => { if (!home) { if (table.open) table.leave(); if (doing.on) doing.end(false); } stage.home(home); }] });
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); aim(); follow.resize(w, h); };
   new ResizeObserver(size).observe(canvas); size();
@@ -163,7 +165,7 @@ async function start3D() {
   renderer.setAnimationLoop(t => { if (window.__manual || wiring.skips(t)) return; timer.update(t); const dt = timer.getDelta(); frame(dt); wiring.drew(dt); });
 }
 const STOOL = { ...PLACE.seat, z: PLACE.seat.z - 0.42, high: PLACE.seat.y, id: 'stool', by: 'at the card table' }; // where they stand before sitting down on it
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' && !talk.speaking || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; if (you.aside && table.cards?.shown > 0.98) you.sitAt(STOOL); you.update(dt); if (dog) dogFrame(dt); react?.before(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); doing.before(dt, !!(photo?.on && photo.pose)); body.music = music.now(dt); if (scenePlaying && !body.busy) nextInScene(); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); doing.after(dt); places?.update(dt); follow.update(dt); stage.tick(dt); react?.after(dt); draw(); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' && !talk.speaking || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; if (you.aside && table.cards?.shown > 0.98) you.sitAt(STOOL); you.update(dt); if (dog) dogFrame(dt); react?.before(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); doing.before(dt, !!(photo?.on && photo.pose)); adventure?.before(dt); body.music = music.now(dt); if (scenePlaying && !body.busy) nextInScene(); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); doing.after(dt); adventure?.after(dt); places?.update(dt); follow.update(dt); stage.tick(dt); react?.after(dt); draw(); }
 // Ruby, her dog. She arrives after everything else, and the page works without her.
 let dog = null, petting = null, glance = { at: 9, until: 0 }; const PAWS = [['finger_L', 0.07], ['finger_R', 0.07], ['toe_L', 0.07], ['toe_R', 0.07], ['torso', 0.17]], spotAt = new THREE.Vector3();
 function dogWorld() {
@@ -191,7 +193,7 @@ const faceAt = new THREE.Vector3();
 function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, store.looking ? follow.now.zoom : doing.focus(camera.position) ?? Math.max(faceAt.distanceTo(camera.position), you.body ? follow.now.zoom : 0)); photo?.drawn(); }
 photo = new Photo({ body: () => body, you: () => window.__test.you, follow: () => follow, film: () => film, renderer: () => renderer, camera: () => camera, draw, name: () => mind.person.name, reframe: aim });
 $('open-photo').onclick = () => { if (talk?.on) talk.press(); photo.open(); };
-window.__test = { photo, get wardrobe() { return wardrobe; }, get dressing() { return dressing; }, get music() { return music; }, get dog() { return dog; }, get petting() { return petting; }, get react() { return react; }, tellDog, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, get doing() { return doing; }, get places() { return places; }, place, goOut, visit, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform, wallet, store: () => store, stage: () => stage };
+window.__test = { photo, get adventure() { return adventure; }, get wardrobe() { return wardrobe; }, get dressing() { return dressing; }, get music() { return music; }, get dog() { return dog; }, get petting() { return petting; }, get react() { return react; }, tellDog, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, get doing() { return doing; }, get places() { return places; }, place, goOut, visit, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform, wallet, store: () => store, stage: () => stage };
 $('reset-view').onclick = () => { if (you?.body && !table.open) you.follow(you.watching); else follow?.view('half'); };
 $('look-at').onclick = () => { you.follow(!you.watching); showYou(); };
 $('see-dog').onclick = () => {
@@ -249,7 +251,7 @@ async function goOut(id) {
   if (mind.going !== id) return there; // somewhere else was picked on the way
   mind.going = null; $('going').textContent = ''; if (!there) add('note', `${OUT[id].name} couldn’t be loaded. Check your connection, then try again.`); return there;
 }
-onPlace(({ id }) => { if (body) body.seat = null; you?.arrive(); follow?.face(180); petting?.stop(); dog?.arrive(); music?.suggest(id === 'home' ? 'apartment' : id); mind.place = document.body.dataset.place = id; dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'place', id } })); });
+onPlace(({ id }) => { if (body) { body.seat = null; body.level = body.high = 0; } you?.arrive(); follow?.face(180); petting?.stop(); dog?.arrive(); music?.suggest(id === 'home' ? 'apartment' : id); mind.place = document.body.dataset.place = id; dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'place', id } })); });
 document.body.dataset.place = 'home';
 // To another room of the apartment, on foot: she leads the way, and the user's own character comes too. The camera follows as always.
 async function visit(id) {
@@ -266,7 +268,7 @@ function perform(action, opts) {
 }
 
 // ---- clicking things ----
-let react = null, remarked = null;
+let react = null, remarked = null, adventure = null;
 // What she says about something they clicked. Only the latest stays in the chat.
 function remarkOn(line) {
   if (remarked?.isConnected && remarked === $('log').lastElementChild) remarked.remove(); remarked = add('them', line); if (!voice || !aloud()) body?.say?.(line);
@@ -291,7 +293,7 @@ new ResizeObserver(aim).observe($('table'));
 table.onOpen = () => { if (doing.on) doing.end(false); you?.stepAside(true); }; table.onClose = () => you?.stepAside(false);
 
 // ---- things to do in the apartment ----
-doing = new Activities({ rooms: Object.keys(SPOTS).map(id => ({ id, name: roomName(id), go: () => visit(id) })), goHome: () => place.id === 'home' && !places?.going ? null : goOut('home'), out: () => place.id !== 'home', trips: Object.entries(OUT).map(([id, { name }]) => ({ id, name, go: () => goOut(id) })), where: () => place.id === 'home' && you ? ['home', roomOf(you.spot ?? you.them)] : place.id, blackjack: () => table.start(), wardrobe: () => { go('store'); store.show('outfit'); },
+doing = new Activities({ rooms: Object.keys(SPOTS).map(id => ({ id, name: roomName(id), go: () => visit(id) })), goHome: () => place.id === 'home' && !places?.going ? null : goOut('home'), out: () => place.id !== 'home', trips: Object.entries(OUT).map(([id, { name }]) => ({ id, name, go: () => goOut(id) })), travel: id => goOut(id), where: () => place.id === 'home' && you ? ['home', roomOf(you.spot ?? you.them)] : place.id, blackjack: () => table.start(), wardrobe: () => { go('store'); store.show('outfit'); },
   speak: aside, perform: sofa, kept, ready: () => screen === 'chat' && !!body, record: () => music, hush: on => music?.hush(on),
   changed: on => { mind.doing = on ? () => doing.describe() : null; if (on && (upright.matches || sideways.matches)) fold(true); aim(); },
 });
@@ -390,6 +392,7 @@ async function send(spoken = false, gift = null) {
   if (voice && voice.state !== 'idle') voice.stop();
   const answered = talk?.sent() ?? (() => {}); let speaking = null;
   if (!gift && wiring.hears(text, t => add('note', t))) { answered(); return; } // “open settings”, “reset everything”: opens the screen, nothing more
+  if (!gift && adventure?.hear(text)) mind.lastMove = 'getting off the horses';
   const toDog = !gift && dog && askOfDog(text); mind.dog = dog?.describe() ?? null;
   if (!gift && !toDog && table.hear(text)) { answered(); return; } // “hit me”, “stand”, “let’s play blackjack”
   const asked = gift || toDog ? null : outfitNamed(text), changed = asked && changeInto(asked); // “wear the dress”
@@ -649,7 +652,7 @@ async function start(saved) {
   showPerson(); syncSettings(); showMemories();
   if (saved?.settings) { $('set-name').value = saved.settings.name; $('set-personality').value = saved.settings.personality; restoreVoice = saved.settings.voice; showEdits(); }
   wallet.open(mind.wallet, (ref, live) => mind.first(ref, live)).then(() => table.fit());
-  achievements.open(mind.achievements, (ref, live) => mind.first(ref, live)); lookBack();
+  achievements.open(mind.achievements, (ref, live) => mind.first(ref, live)); lookBack(); scene3D.then(() => adventure?.quests.open(mind.adventure, (ref, live) => mind.first(ref, live)));
   await wiring.stored(!mind.history.length && !mind.memory.length); startVoice(); const earlier = drawLog();
   if (!ready.canChat) add('note', 'Chat needs a signed-in Claude account. Simple commands such as “wave” or “sit down” still work.');
   else if (!ready.canSave) add('note', 'Saved chats can’t be reached, so she won’t remember this visit.');

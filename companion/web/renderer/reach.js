@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { place } from './places.js';
+import { onGround, inReach } from './floor.js';
 import { LEVEL } from './quality.js';
 import { goneAt, onRoom, BOUNDS } from './room.js';
 import { PLACES, PIECES, THINGS } from '../touchables.js';
@@ -9,12 +10,13 @@ import { PLACES, PIECES, THINGS } from '../touchables.js';
 const V3 = THREE.Vector3, step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const size = b => (b[1] - b[0]) * (b[3] - b[2]) * (b[5] - b[4]), small = i => !i.floor && [...(i.boxes ?? []), ...(i.solid ?? [])].every(b => Math.max(b[1] - b[0], b[3] - b[2], b[5] - b[4]) < 0.5);
 const inside = (b, x, y, z) => x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] && z >= b[4] && z <= b[5];
-const SUN = new V3(Math.sin(0.419), 0.0733, -Math.cos(0.419)).normalize(), GROUND = /^(floor|sand|deck|sea|sky|window)$/;
+const SUN = new V3(Math.sin(0.419), 0.0733, -Math.cos(0.419)).normalize(), GROUND = /^(floor|sand|deck|sea|sky|window|land|water|grass)$/;
 // Which of the boxes a point belongs to: the smallest one round it, or -1.
 export function boxAt(items, x, y, z) { let best = -1, least = Infinity; items.forEach((it, i) => { for (const b of it.boxes ?? []) if (inside(b, x, y, z)) { const s = size(b); if (s < least) { least = s; best = i; } } for (const b of it.solid ?? []) if (inside(b, x, y, z)) { const s = size(b); if (s < least) { least = s; best = i; } } }); return best; }
 // Whether a side of the room has dissolved for this camera. The same rule as gone() in room.js and melt() in places.js.
 export function dissolved(id, p, c, back = 1) {
   if (id === 'cafe') return p.z > 3.4 && back > 0 && step(2.8, 3.4, c.z) > 0.5;
+  if (id === 'adventure') return !!place.now?.gone(p, c);
   return id === 'home' && goneAt(p) > 0.4;
 }
 
@@ -71,8 +73,8 @@ export class Reach {
       const h = this.ray.intersectObject(root, true).find(h => !h.object.isPoints && h.object.visible && h.object.material.blending !== THREE.AdditiveBlending && h.point.y > 0.02); if (h) take(item, h.point, root);
     }
     // The floor hides whatever is under it, and a click there means walking.
-    const down = ray.direction.y < 0 ? -eye.y / ray.direction.y : Infinity, floor = down > 0 && down < Infinity ? ray.at(down, new V3()) : null, on = { home: f => f.x > BOUNDS[0] && f.x < BOUNDS[1] && f.z > BOUNDS[2] && f.z < BOUNDS[3], beach: f => f.z > -6.8 && Math.hypot(f.x, f.z) < 60, cafe: f => Math.abs(f.x) < 5.2 && Math.abs(f.z) < 5.5 }[id];
-    const walks = floor && on(floor); if (walks && down < near - 0.004) { near = down; best = null; }
+    const land = onGround(eye, ray.direction), floor = land && new V3(land.x, land.y, land.z), down = floor ? floor.distanceTo(eye) : Infinity, on = { adventure: f => inReach(f.x, f.z), home: f => f.x > BOUNDS[0] && f.x < BOUNDS[1] && f.z > BOUNDS[2] && f.z < BOUNDS[3], beach: f => f.z > -6.8 && Math.hypot(f.x, f.z) < 60, cafe: f => Math.abs(f.x) < 5.2 && Math.abs(f.z) < 5.5 }[id];
+    const walks = floor && on(floor); if (walks && down < near - (id === 'adventure' ? -0.06 : 0.004)) { near = down; best = null; }
     for (const w of this.people()) this.person(w, take);
     if (best && !best.item) best = { ...best, item: OTHER[id] };
     if (!best && !walks) best = this.beyond(ray, id);
@@ -83,15 +85,17 @@ export class Reach {
     for (const n in THINGS) if (t?.[n]) { seen.add(t[n]); yield [THINGS[n], t[n]]; }
     for (const id of s?.on ?? []) if (PIECES[id] && s.made[id]) yield [{ id, ...PIECES[id] }, s.made[id].root];
   }
-  person({ item, body, dog, wide = 0.17 }, take) {
+  person({ item, body, dog, horse, ball, wide = 0.17 }, take) {
     const ray = this.ray.ray, on = new V3(), hit = (a, b, r) => { if (ray.distanceSqToSegment(a, b, on) < r * r && on.distanceTo(ray.origin) > 0.4) take(item, on); };
-    if (dog) { const h = dog.headAt(); hit(h, h.clone().setY(h.y + 0.001), 0.17); hit(new V3(dog.x, 0.14, dog.z), new V3(dog.x, 0.42, dog.z), 0.2); return; }
+    if (dog) { const h = dog.headAt(), y = dog.root.position.y; hit(h, h.clone().setY(h.y + 0.001), 0.17); hit(new V3(dog.x, y + 0.14, dog.z), new V3(dog.x, y + 0.42, dog.z), 0.2); return; }
+    if (horse) { const at = (x, y, z) => horse.root.localToWorld(new V3(x, y, z)); hit(at(0, 1.1, -0.6), at(0, 1.1, 0.5), 0.42); hit(at(0, 1.3, 0.6), at(0, 1.75, 1.3), 0.2); hit(at(0, 0.2, 0.6), at(0, 0.9, 0.6), 0.22); hit(at(0, 0.2, -0.6), at(0, 0.9, -0.6), 0.22); return; }
+    if (ball) { const c = new V3(ball.x, ball.y + 0.25, ball.z); hit(c, c.clone().setY(c.y + 0.3), 0.4); return; }
     const head = body.pos('Head'), hips = body.pos('Hips'); head.y += 0.12; hit(head, hips, wide); for (const s of ['Left', 'Right']) { const knee = body.pos(`${s}Leg`); hit(hips, knee, wide * 0.7); hit(knee, body.pos(`${s}Foot`), wide * 0.6); hit(body.pos(`${s}Arm`), body.pos(`${s}Hand`), 0.08); }
   }
   // Too far away to have a shape here.
   beyond(ray, id) {
     const d = ray.direction, of = n => PLACES[id].find(i => i.id === n), at = ray.at(40, new V3());
-    const item = id === 'home' ? of('window') : id === 'cafe' ? of(d.y > 0.12 ? 'sky' : 'city') : d.angleTo(SUN) < 0.09 ? of('sun') : of(d.y > 0.01 || d.z > 0.2 ? 'sky' : 'sea');
+    const item = id === 'home' ? of('window') : id === 'cafe' ? of(d.y > 0.12 ? 'sky' : 'city') : id === 'adventure' ? of(d.y > 0.02 ? 'sky' : 'hills') : d.angleTo(SUN) < 0.09 ? of('sun') : of(d.y > 0.01 || d.z > 0.2 ? 'sky' : 'sea');
     return { item, at, far: Infinity };
   }
 
@@ -116,9 +120,11 @@ export const OTHER = {
   home: { id: 'wall', what: 'the wall', plain: true, moves: ['raise_eyebrow', 'shrug', 'tilt_head'], lines: ['That’s a wall. A good one, though.', 'Knocking? Next door’s asleep.', 'I keep meaning to hang something there.'] },
   beach: { id: 'driftwood', what: 'something half-hidden in the sand', plain: true, moves: ['face_curious', 'shrug'], lines: ['Finders keepers.', 'The sea leaves the strangest presents.'] },
   cafe: { id: 'terrace', what: 'part of the rooftop café', plain: true, moves: ['look_around', 'nod'], lines: ['Somebody put a lot of love into this place.', 'I notice something new every time we come here.'] },
+  adventure: { id: 'village', what: 'part of the village', plain: true, moves: ['look_around', 'nod'], lines: ['Old place. It’s seen some things.', 'I wonder who built that.'] },
 };
 export const FLOORS = {
   home: { id: 'floor', what: 'the floor', plain: true, moves: ['look_down', 'giggle'], lines: ['Did you drop something?', 'Mind the wet bit. That’s from my boots.'] },
   beach: { id: 'sand', what: 'the sand', plain: true, moves: ['look_down', 'face_content'], lines: ['Still warm. Feel it.', 'We’ll be finding that in our shoes for a week.'] },
   cafe: { id: 'deck', what: 'the wooden deck', plain: true, moves: ['look_down', 'shrug'], lines: ['It creaks in one spot. I’ll find it again.', 'Did you drop something?'] },
+  adventure: { id: 'path', what: 'the ground', plain: true, moves: ['look_down', 'shrug'], lines: ['Tracks. Ours, probably.', 'That way? I’m with you.'] },
 };

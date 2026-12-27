@@ -138,6 +138,16 @@ Everything in the apartment, on the beach and at the café can be clicked or tap
 
 `places/` paints the skies, models each place in Blender and bakes its light (add `--draft` for a quick look). `src/renderer/places.js` fetches a place when someone goes there, puts the apartment and its light away, and frees the memory on leaving. `beach.js` and `cafe.js` draw them: the sea, the wind, the fire and the candles are worked out in shaders. In both, her seat stands where the sofa stands at home, so sitting works the same way. At the café, the bar melts away when the camera looks in from behind it, so the camera stays free. `web/outings.js` holds the requests that are acted on at once and what she is told about where she is; she can take you somewhere herself with a hidden `[[go: beach]]` tag. Other parts of the page can use `place.id` and `onPlace(fn)`.
 
+## The adventure world
+
+"Hollowmere" under "Go out", or asking for it, is a small open world of 300 by 300 metres: a village with a tavern to walk into, a stream with a bridge, a lake, woods, hills and a ruined watchtower. The two of them can ride there, sit by the tavern fire and take quests from the notice board.
+
+- `src/renderer/land.js` is the map: heights, roads, buildings, trees, seats and what blocks the way. Everything else reads it. `floor.js` measures a place this wide in 30 cm squares and lifts people onto the ground (`groundAt`); bodies are still posed on a flat floor at 0, and `Body.lift()` moves them afterwards.
+- `adventure/village.py` builds the buildings in Blender and bakes their light (about 3 minutes, `--quick` for a look), `textures.py` packs the surfaces and the sky, `leaves.py` paints the leaves, and `horse.py` fits out the horse. `src/renderer/adventure.js` draws it all: ground, grass, trees, water, fire and the tavern walls that melt away for the camera.
+- `src/renderer/horse.js` moves the horses: walk, trot and canter are worked out from when each hoof leaves the ground. `seat()` puts a person in the saddle. `web/riding.js` gets them on and off, steers, and keeps her horse beside the user's.
+- `web/quests.js` holds the quests and what stands in the world for them. Progress is kept in the user's `adventure` document. Coins are play coins, once for each quest.
+- `web/adventure.js` ties it to the page. E does what is nearest: the quest, a horse, the notice board, then sitting down. Riding, the tavern and the board are activities with `place: 'adventure'` in `web/activities.js`.
+
 ## Ruby
 
 Ruby is Mira's dog, in the browser version. `dog/convert.py` reshapes the dog from dm_control (Apache 2.0) and paints her coat from noise, then writes `web/dog/`; its first lines say how to run it. `src/renderer/dog.js` holds everything else: her fur, how she stands and walks, what she does when left alone (`decide`), and Mira petting her (`Petting`). In `web/app.js`, `tellDog('here')` gives her an instruction (the names are in `Dog.do`), and `tellDog('pet')` has Mira pet her. `askOfDog` picks out messages meant for her, and Mira can use tags such as `[[ruby: here]]`. She walks with `floor.js`, so a new piece of furniture there keeps her out of it; `setBlock` adds one for a while. She isn't in the Windows app yet.
