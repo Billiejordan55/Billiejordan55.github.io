@@ -1,11 +1,11 @@
 import { ROOM } from './room.js';
 
 // Where there is room to stand in the apartment, for everyone who walks about in it.
-// Each block is the floor a piece of furniture covers: [min x, max x, min z, max z] in metres. Keep them in step with room/build.py.
+// Each block is the floor a piece of furniture covers, with any gap behind or beside it that is too small to stand in: [min x, max x, min z, max z] in metres. Keep them in step with room/build.py.
 export const BLOCKS = {
-  sofa: [-1.18, 1.18, -2.83, -1.9], lamp: [1.47, 1.77, -2.75, -2.45], sideTable: [-1.84, -1.36, -2.69, -2.21],
+  sofa: [-1.18, 1.18, -3.6, -1.9], lamp: [1.18, 1.77, -3.6, -2.45], sideTable: [-1.84, -1.18, -3.6, -2.21],
   cabinet: [-4, -3.44, -2.25, 0.45], shelves: [3.67, 4, 0.04, 2.36], armchair: [2.3, 3.22, -1.22, -0.28], lowTable: [-2.86, -2.24, 0.35, 1.45],
-  leftPlant: [-2.95, -2.55, -2.95, -2.55], rightPlant: [3.15, 4, -2.95, -2.55], kitchen: [-4, 0.23, 4.14, 4.8],
+  leftPlant: [-2.95, -2.55, -3.6, -2.55], rightPlant: [3.15, 4, -3.6, -2.55], kitchen: [-4, 0.23, 4.14, 4.8],
 };
 const EDGE = [ROOM.minX, ROOM.maxX, ROOM.minZ + 0.35, ROOM.maxZ]; // the curtains hang in front of the window
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
