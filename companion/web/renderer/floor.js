@@ -113,9 +113,13 @@ export function runUp({ x, z, turn }, goes, side, others = []) {
 }
 // Where to lie, kneel or stretch out: the place nearest to { x, z, turn } where `box` is clear of furniture and `others`, turned as little as possible.
 // box: the floor it takes, [to her right, to her left, behind, ahead] in metres, as seen from where she begins. Null if there is no room anywhere.
-export function clearFor({ x, z, turn }, box, others = [], r = 0.08) {
-  const g = open(r), room = roomOf({ x, z }), RAD = Math.PI / 180, [X0, X1, Z0, Z1] = home ? ROOMS[room].box : [x - 3, x + 3, z - 3, z + 3], tries = [[x, z, 0]];
-  for (let a = Math.max(X0, x - 4); a <= Math.min(X1, x + 4); a += 0.15) for (let c = Math.max(Z0, z - 4); c <= Math.min(Z1, z + 4); c += 0.15) tries.push([a, c, Math.hypot(a - x, c - z)]);
+export function clearFor(at, box, others = []) {
+  const snug = box.map((m, i) => m - Math.sign(m) * (i < 2 ? 0.08 : 0.1)); // where it is tight, without the space to spare
+  return fit(at, box, others) ?? fit(at, snug, others) ?? (home ? fit(at, snug, others, 9) : null); // and then the next room
+}
+function fit({ x, z, turn }, box, others, reach = 0, r = 0.08) {
+  const g = open(r), room = roomOf({ x, z }), RAD = Math.PI / 180, [X0, X1, Z0, Z1] = reach ? EDGE : home ? ROOMS[room].box : [x - 3, x + 3, z - 3, z + 3], most = reach || 4, step = reach ? 0.3 : 0.15, tries = [[x, z, 0]];
+  for (let a = Math.max(X0, x - most); a <= Math.min(X1, x + most); a += step) for (let c = Math.max(Z0, z - most); c <= Math.min(Z1, z + most); c += step) tries.push([a, c, Math.hypot(a - x, c - z)]);
   const all = tries.flatMap(([a, c, far]) => [0, 30, -30, 60, -60, 90, -90, 135, -135, 180].map(t => [far + Math.abs(t) / 150, a, c, t])).sort((a, b) => a[0] - b[0]);
   const grid = (a, b) => { const n = Math.ceil((b - a) / 0.1), out = []; for (let i = 0; i <= n; i++) out.push(a + (b - a) * i / n); return out; }, spots = grid(box[0], box[1]).flatMap(l => grid(box[2], box[3]).map(f => [l, f]));
   for (const [, a, c, t] of all) {
