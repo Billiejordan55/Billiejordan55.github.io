@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="photo.css">
 <link rel="stylesheet" href="phone.css">
 <link rel="stylesheet" href="activities.css">
+<link rel="stylesheet" href="achievements.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }</script>
 </head>
 <body data-view="welcome">
@@ -28,6 +29,7 @@
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19.5v-15M5.5 11 12 4.5l6.5 6.5"/></symbol>
   <symbol id="i-move" viewBox="0 0 24 24"><circle cx="12" cy="4.7" r="1.9"/><path d="M4.5 6.5 9 10.2h6l4.5-3.7M9.5 10.2v5L7.5 21M14.5 10.2v5l2 5.8M9.5 15.2h5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17.500 7H20M4 12h2.500M11 12h9M4 17h8M16.500 17H20"/><circle cx="15.200" cy="7" r="2.200"/><circle cx="8.700" cy="12" r="2.200"/><circle cx="14.200" cy="17" r="2.200"/></symbol>
   <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.6 14.6 12 12 16.4 9.4 12Z"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
@@ -61,14 +63,17 @@
   <button data-go="options" id="nav-settings"><svg><use href="#i-settings"/></svg>Settings</button>
 </nav>
 
-<div id="views"><button id="reset-view">Reset view</button><button id="open-photo">Photo</button><button id="open-music">Music</button><button id="see-dog" hidden>Ruby</button><button id="look-at" hidden></button><button id="open-places" aria-expanded="false" aria-controls="places">Go out</button></div>
+<!-- Everything extra goes in #more, one button a line, so the picture stays clear. -->
+<div id="views"><button type="button" id="open-more" class="round" aria-label="More" title="More" aria-expanded="false" aria-controls="more"><svg><use href="#i-more"/></svg></button>
+  <div id="more" role="group" aria-label="More" hidden><button id="open-photo">Take a photo</button><button id="open-music">Music</button><button id="look-at" hidden></button><button id="see-dog" hidden>See Ruby</button><button id="reset-view">Reset view</button><button id="speaks" aria-pressed="true" hidden>Voice on</button><button id="open-places" aria-expanded="false" aria-controls="places">Go out</button><button id="more-settings" data-go="options">Settings</button></div>
+</div>
 <div id="places" role="group" aria-label="Places to go" hidden></div>
 <p id="going" role="status"></p>
 <div id="stick" aria-hidden="true"><i></i></div>
 <p id="hint"><span class="mouse"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or click to walk, <kbd>Shift</kbd> to run, <kbd>E</kbd> to sit, scroll in for first person, <kbd>Enter</kbd> to chat</span><span class="touch">Push the circle or tap the floor to walk. Pinch in for first person</span></p>
 
 <main id="chat-page">
-  <header><h1 id="name">Mira</h1><button id="start-call" hidden><svg><use href="#i-call"/></svg>Call</button><button id="speaks" aria-pressed="true" hidden>Voice on</button><button id="fold" aria-pressed="false">Hide chat</button></header>
+  <header><h1 id="name">Mira</h1><button id="start-call" hidden><svg><use href="#i-call"/></svg>Call</button><button id="fold" aria-pressed="false">Hide chat</button></header>
   <div id="check-in" hidden><svg aria-hidden="true"><use href="#i-coin"/></svg><span id="check-in-text" role="status"></span><button type="button" id="check-in-take">Collect</button><button type="button" id="check-in-later" class="round" aria-label="Not now" title="Not now"><svg><use href="#i-close"/></svg></button></div>
   <div id="log" role="log" aria-live="polite"></div>
   <div id="your-moves" hidden><p class="label" id="emotes-label">You</p><div id="emotes" class="chips" role="group" aria-labelledby="emotes-label"></div><p class="label her">Mira</p></div>
@@ -129,6 +134,9 @@
 
 <section id="profile-page" class="sheet" aria-labelledby="profile-title" hidden>
   <div class="title-row"><h1 id="profile-title">Profile</h1><button type="button" id="open-settings-here"><svg><use href="#i-settings"/></svg>Settings</button></div>
+  <details id="achievements"><summary><h2>Achievements</h2><span id="achievement-count"></span></summary>
+    <p>For trying things, whenever you like. Rewards go straight to your coins, or to Yours in the store.</p>
+    <ul id="achievement-list"></ul></details>
   <form id="settings-form">
     <h2>Who she is</h2>
     <label for="set-name">Name</label><input id="set-name" maxlength="40">
@@ -152,6 +160,7 @@
 
 <section id="options-page" class="sheet" aria-labelledby="options-title" hidden></section>
 
+<div id="achieved" role="status" hidden></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

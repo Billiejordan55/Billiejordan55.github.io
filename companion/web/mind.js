@@ -97,6 +97,7 @@ export class Mind {
       const { db, gate } = guard(store); this.vault = new Vault({ db: store, id, gate, storage: browserStore() }); // backup, reset and undo
       const mine = db.collection(`data/users/${id}`), lists = `data/users/${id}/lists`;
       this.settings = mine.doc('settings'); // see settings.js
+      this.achievements = mine.doc('achievements');
       this.wallet = mine.doc('wallet'); // play money, see wallet.js
       const list = n => db.collection(`${lists}/${n}`);
       this.db = { person: mine.doc('person'), memory: list('memory'), chat: list('chat'), past: list('past'), ahead: list('ahead') };
