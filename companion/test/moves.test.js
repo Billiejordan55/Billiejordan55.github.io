@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { quickMatch, cleanMove, LIBRARY, MOVE_NAMES, JOINTS } from '../src/moves.js';
+import fs from 'node:fs';
+import { SCENES, REST_POOL, CALM, FIDGETS, LISTEN, TALK, SEATED, SEATED_FIDGETS, STILL_HANDS, TONE } from '../src/scenes.js';
+import { quickMatch, cleanMove, LIBRARY, MOVE_NAMES, JOINTS, EXPRESSIONS, unrecorded } from '../src/moves.js';
 import { READER_PROMPT, situation, recall } from '../src/prompts.js';
 import { Spring, glide, through } from '../src/renderer/motion.js';
+import { Clips } from '../src/renderer/clips.js';
+import { Acting } from '../src/renderer/acting.js';
 import { Mind } from '../web/mind.js';
 
 test('a step can use a ready-made move, change its pace and add to it', () => {
@@ -12,8 +16,19 @@ test('a step can use a ready-made move, change its pace and add to it', () => {
   assert.equal(LIBRARY.bow.steps[0].seconds, 0.8); // the original is untouched
 });
 test('one ready-made move finishes before the next starts', () => {
-  const m = cleanMove({ steps: [{ use: 'wave' }, { use: 'bow' }], repeat: 1, after: 'rest' }), n = LIBRARY.wave.steps.length;
-  assert.equal(m.steps.length, n + 1 + LIBRARY.bow.steps.length); assert.ok(m.steps[n].joints.some(j => j.joint === 'rightArm.out' && j.value === 9));
+  const m = cleanMove({ steps: [{ use: 'wave_left' }, { use: 'bow' }], repeat: 1, after: 'rest' }), n = LIBRARY.wave_left.steps.length;
+  assert.equal(m.steps.length, n + 1 + LIBRARY.bow.steps.length); assert.ok(m.steps[n].joints.some(j => j.joint === 'leftArm.out' && j.value === 9));
+});
+test('a move with a recording keeps its name, and falls back to computed steps without it', () => {
+  const m = cleanMove({ steps: [{ use: 'wave', speed: 5, poses: [{ slot: 'gaze', value: 'closed' }] }, { use: 'bow' }], repeat: 1, after: 'rest' });
+  assert.equal(m.steps[0].clip, 'wave'); assert.equal(m.steps[0].pace, 2); assert.equal(m.steps.length, 1 + LIBRARY.bow.steps.length);
+  const plain = unrecorded(m.steps[0]); assert.ok(plain.length > LIBRARY.wave.steps.length && plain.every(s => !s.clip && s.seconds > 0)); assert.ok(plain[0].poses.some(p => p.value === 'closed'));
+});
+test('every recording she can be asked for exists, and so does its face', () => {
+  const have = JSON.parse(fs.readFileSync(new URL('../web/motions.json', import.meta.url))).clips;
+  for (const [n, s] of Object.entries(SCENES)) { for (const c of s.clips) assert.ok(have[c], c); for (const [at, look] of s.face ?? []) assert.ok(at >= 0 && at < 1 && EXPRESSIONS[look], `${n} ${look}`); }
+  for (const c of [...REST_POOL, ...CALM, ...FIDGETS, ...LISTEN, ...SEATED, ...SEATED_FIDGETS, ...STILL_HANDS, ...Object.values(TALK).flat()]) assert.ok(have[c], c);
+  for (const e of Object.keys(TONE)) assert.ok(EXPRESSIONS[e] && TALK[TONE[e]], e);
 });
 test('nonsense in a step is dropped and long moves are capped', () => {
   assert.equal(cleanMove({ steps: [{ use: 'constructor' }, null, { use: 'fly' }] }), null);
@@ -37,4 +52,11 @@ test('motion starts and ends where it should, at the speeds asked for', () => {
   let [x, v] = glide(2, 3, 10, -4, 0.7, 0); near(x, 2); near(v, 3); [x, v] = glide(2, 3, 10, -4, 0.7, 0.7); near(x, 10); near(v, -4);
   assert.equal(through(1, -1), 0); assert.ok(through(2, 1) > 0);
   for (const dt of [1 / 144, 1 / 60, 0.1]) { const s = new Spring(0); for (let t = 0; t < 3; t += dt) s.to(1, 34, 0.6, dt); assert.ok(Math.abs(s.x - 1) < 0.01); }
+});
+test('sitting down stays, gestures fade in and out, and a freeze holds the pose', () => {
+  const a = new Acting(new Clips(JSON.parse(fs.readFileSync(new URL('../web/motions.json', import.meta.url))))), now = { talking: false, listening: false, tone: 'calm', ahead: 0, moving: 0, still: false, held: false };
+  const run = (s, more) => { let worst = 0, last = null; for (let t = 0; t < s; t += 1 / 60) { a.update(1 / 60, { ...now, ...more }); for (const [b, q] of Object.entries(a.main.pose.turns)) { assert.ok(Math.abs(Math.hypot(...q) - 1) < 1e-6, b); if (last) worst = Math.max(worst, 2 * Math.acos(Math.min(1, Math.abs(q.reduce((s, x, i) => s + x * last[b][i], 0))))); } last = structuredClone(a.main.pose.turns); } return worst * 180 / Math.PI; };
+  assert.ok(run(2) < 5); const s = a.perform('wave'); assert.ok(s > 3 && a.face === 'smile'); assert.ok(run(s + 1) < 30); assert.equal(a.scene, null);
+  a.perform('sit_down'); run(6); assert.equal(a.posture, 'sit'); assert.ok(a.main.pose.hips[2] < -0.4); a.perform('wave'); run(1); assert.ok(a.overW > 0.9 && a.main.pose.hips[2] < -0.4);
+  a.drop(); a.perform('sit_up'); run(5); assert.equal(a.posture, 'stand'); a.perform('dance'); run(2); assert.ok(run(1, { still: true }) < 1); run(1, { ahead: 1, moving: 1 }); a.drop(); run(1, { ahead: 1, moving: 1 }); assert.equal(a.mode, 'walk');
 });

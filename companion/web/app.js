@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Body } from './renderer/body.js';
 import { dress, setTheScene, keepPace } from './renderer/look.js';
+import { Film } from './renderer/film.js';
 import { FollowCamera } from './renderer/camera.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
 import { Mind, explain, opening } from './mind.js';
@@ -10,7 +11,7 @@ import { ROOMS, buildStore, paintRoom } from './shop.js';
 import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
 
-const CHARACTER_BYTES = 16962143;
+const CHARACTER_BYTES = 19291172;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind();
 let body = null, sending = false, voice = null, talk = null;
@@ -55,7 +56,7 @@ function aim() {
 
 // ---- 3D ----
 const canvas = $('view');
-let renderer, camera, scene;
+let renderer, camera, scene, film;
 async function download(url, progress) {
   const res = await fetch(url); if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const total = CHARACTER_BYTES, parts = []; let got = 0;
@@ -73,11 +74,11 @@ function toGLB(gltf) {
   return out.buffer;
 }
 async function start3D() {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   scene = new THREE.Scene(); setTheScene(scene, renderer);
   camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
-  follow = new FollowCamera(camera, canvas, scene);
+  follow = new FollowCamera(camera, canvas, scene); film = new Film(renderer);
 
   const loader = new GLTFLoader();
   // Load textures through <img>, because the page's security policy may refuse the default route.
@@ -85,20 +86,24 @@ async function start3D() {
   const { scene: model } = await loader.parseAsync(toGLB(JSON.parse(await download('character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; }))), '');
   dress(model, renderer); paintRoom(scene, mind.person.room);
   scene.add(model); body = new Body(model); body.mood = 'warm'; follow.body = body;
+  // Her recorded movement arrives after she does. Until then she moves with computed motion.
+  fetch('motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
   $('loading').hidden = true;
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); aim(); follow.resize(w, h); };
   new ResizeObserver(size).observe(canvas); size();
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.viewer = camera.position; body.update(dt); follow.update(dt); renderer.render(scene, camera); }
-window.__test = { frame, go, fold, get body() { return body; }, get voice() { return voice; }, get talk() { return talk; }, camera: () => camera, follow: () => follow, perform };
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; body.viewer = camera.position; body.update(dt); follow.update(dt); draw(); }
+const faceAt = new THREE.Vector3();
+function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, faceAt.distanceTo(camera.position)); }
+window.__test = { frame, draw, film: () => film, go, fold, get body() { return body; }, get voice() { return voice; }, get talk() { return talk; }, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform };
 $('reset-view').onclick = () => follow?.view('half');
 const showRoom = buildStore($('shelves'), {
   onRoom: id => { mind.savePerson({ room: id }); if (scene) paintRoom(scene, id); showRoom(id); },
   onItem: (item, art) => { $('item-art').replaceChildren(art); $('item-name').textContent = item.name; $('item-about').textContent = item.about; $('item-buy').textContent = item.on ? 'Wearing now' : `Buy for ${item.price}`; $('item').showModal(); },
 });
-const MOVES = { wave: 'Wave', face_smile: 'Smile', face_wink: 'Wink', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', hug: 'Hug', giggle: 'Giggle', tuck_hair: 'Tuck hair', look_around: 'Look around', stretch: 'Stretch', dance: 'Dance', spin: 'Spin', bow: 'Bow', sit: 'Sit', lie_down: 'Lie down', REST: 'Stand normally' };
+const MOVES = { wave: 'Wave', wave_big: 'Big wave', cheer: 'Cheer', laugh: 'Laugh', laugh_hard: 'Laugh hard', giggle: 'Giggle', face_smile: 'Smile', face_wink: 'Wink', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', hug: 'Hug', think: 'Think', tuck_hair: 'Tuck hair', look_around: 'Look around', stretch: 'Stretch', yawn: 'Yawn', roll_neck: 'Roll neck', act_annoyed: 'Annoyed', dance: 'Dance', dance_silly: 'Silly dance', dance_wild: 'Wild dance', spin: 'Spin', bow: 'Bow', sit: 'Sit', crouch: 'Crouch', lie_down: 'Lie down', REST: 'Stand normally' };
 $('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRARY[m]).map(([m, name]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => perform(m) })));
 $('open-moves').onclick = () => { const open = $('moves').hidden; $('moves').hidden = !open; $('open-moves').setAttribute('aria-expanded', open); $('log').scrollTop = $('log').scrollHeight; aim(); };
 

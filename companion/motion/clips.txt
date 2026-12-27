@@ -1,0 +1,77 @@
+# recording  from  to (seconds)  pictures a second  moved forward (metres)
+# standing
+idle_breathe_02 0 10 8
+idle_neutral_01 0 15.6 10
+idle_neutral_02 0 11.3 10
+idle_neutral_03 0 16.7 10
+idle_neutral_05 0 22 10
+idle_neutral_06 2.5 24 10
+idle_neutral_09 0 8 12
+idle_waiting_01 14 34 10
+idle_move_01 0 6.7 10
+idle_touch_hair_01 0 4.9 15
+idle_touch_face_01 0 5.6 15
+idle_finger_nail_01 0 5.5 15
+idle_scratch_head_01 0 4 15
+idle_look_around_01 0 4.5 12
+idle_look_around_03 0 4.2 12
+idle_roll_head_02 0 4.6 12
+idle_shake_arms_01 0 4.7 15
+idle_stretch_arms_01 0 7.3 15
+idle_yawn_01 0 6.5 15
+idle_angry_01 1 12 12
+# listening
+gestic_listen_neutral_01 0 21.5 10
+gestic_listen_neutral_02 0 23.4 10
+gestic_listen_accept_05 0 15.4 12
+gestic_listen_sad_01 0 16 10
+gestic_listen_accept_01 0 2.1 20
+gestic_listen_accept_02 0 2.2 20
+gestic_listen_accept_03 0 4.4 20
+gestic_listen_deny_02 0 2.9 20
+gestic_listen_deny_03 0 2 20
+gestic_listen_deny_04 0 3.5 20
+# talking
+gestic_talk_neutral_01 4 27.4 15
+gestic_talk_neutral_02 0.5 27.7 15
+gestic_talk_neutral_03 0.5 24 15
+gestic_talk_relaxed_01 0.5 27.5 15
+gestic_talk_relaxed_02 0.5 20 15
+gestic_talk_excited_01 0.5 20 15
+gestic_talk_excited_02 0.5 18 15
+gestic_talk_self-assured_02 0.5 20 15
+gestic_talk_sad_01 0.5 20 15
+gestic_talk_angry_01 0.5 16 15
+# gestures
+wave_01 0 5.6 24
+wave_02 0 8.4 24
+cheer_01 0 8 24
+cheer_04 0 6.7 24
+cheer_05 0 6.7 24
+claphands_01 0 5.5 24
+claphands_02 0 7 24
+gestic_laugh_low 0 12 15
+gestic_laugh_loud 0 10.4 15
+gestic_laugh_extreme 0 12 20
+gestic_shrug_02 0 4.7 20
+gestic_thoughtful_01 0 9.5 15
+invite_sit 0 4.2 20
+# dancing
+dancing_affective 0 14 20
+dancing_cool 0 14 20
+dancing_neutral 0 16 20
+dancing_silly 0 15 20
+dancing_aggressive 0 12 20
+# moving about
+walk_neutral_01 0 9 30 walk
+crouch_in 0 2.5 20
+crouch_idle 0 8 8
+crouch_out 0 2.7 20
+sit_down_chair_01 0 4.9 20
+sit_stand_up_chair_01 0 3.4 20 -0.45
+sit_chair_breathe_01 0 12 8 -0.45
+sit_chair_idle_neutral_01 16 33 10 -0.45
+sit_chair_idle_neutral_02 0 28 10 -0.45
+sit_chair_idle_relaxed_01 0 20 10 -0.45
+sit_chair_idle_waiting_01 0 20 10 -0.45
+sit_chair_idle_touch_hair 0 5.5 15 -0.45

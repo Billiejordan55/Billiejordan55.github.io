@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Body } from './body.js';
 import { dress, setTheScene, keepPace } from './look.js';
+import { Film } from './film.js';
 import { FollowCamera } from './camera.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from '../moves.js';
 
@@ -10,24 +11,27 @@ let body = null, st = null, sending = false;
 
 // ---- 3D ----
 const canvas = $('view');
-let renderer, camera, follow, scene;
+let renderer, camera, follow, scene, film;
+const faceAt = new THREE.Vector3();
 async function start3D() {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   scene = new THREE.Scene(); setTheScene(scene, renderer);
   camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
-  follow = new FollowCamera(camera, canvas, scene);
+  follow = new FollowCamera(camera, canvas, scene); film = new Film(renderer);
 
   const { scene: model } = await new GLTFLoader().loadAsync('character.glb');
   dress(model, renderer);
   scene.add(model); body = new Body(model); body.mood = 'warm'; follow.body = body;
+  // Her recorded movement arrives after she does. Until then she moves with computed motion.
+  fetch('motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
   $('loading').hidden = true;
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); follow.resize(w, h); };
   new ResizeObserver(size).observe(canvas); size();
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.viewer = camera.position; body.update(dt); follow.update(dt); renderer.render(scene, camera); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.viewer = camera.position; body.update(dt); follow.update(dt); body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, faceAt.distanceTo(camera.position)); }
 window.__test = { frame, get body() { return body; }, camera: () => camera, follow: () => follow, perform, LIBRARY, info: () => renderer.info };
 
 function perform(action, opts) {
