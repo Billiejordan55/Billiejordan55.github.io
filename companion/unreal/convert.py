@@ -1,12 +1,13 @@
 # Turns a MetaHuman (Export > DCC Export in Unreal 5.8) into the character file the page loads.
 #   python unreal/convert.py head.dna body.dna assets/character-web.glb out.glb [--lod 1] [--body-lod 1] [--textures textures.json] [--keep hair]
-# Needs numpy, pillow and Epic's `dna` and `riglogic` Python modules (MIT), built from github.com/EpicGames/OpenRigLogic with swig 4.2.1:
+# Needs numpy, scipy, pillow and Epic's `dna` and `riglogic` Python modules (MIT), built from github.com/EpicGames/OpenRigLogic with swig 4.2.1:
 #   cmake -S OpenRigLogic -B build -DRL_BUILD_PYTHON_WRAPPER=3.13 -DCMAKE_BUILD_TYPE=Release && cmake --build build --target py3dna py3riglogic
 # The third file is the present character. Its skeleton is used (names, parents and the pose she rests in), and the parts named after --keep.
 #
 # 1. The face: Epic's RigLogic works out each expression, and the result is baked into the page's own shape names (shapes.json).
 # 2. The skeleton: hundreds of joints fold into the ones the page moves. The loss is Epic's extra shoulder, elbow and hip corrections.
 # 3. The rest pose: she is posed like the present character, at her own proportions, so recorded and described moves carry over.
+# A real export (27 December 2026, Unreal 5.8.4) has about 24,000, 12,000, 6,000 and 2,500 points in the face at --lod 0 to 3, and 30,000, 7,600, 3,300 and 1,000 in the body.
 # textures.json: {"skin": {"map": "path.png", "normal": "path.png", "size": 2048}, ...}, with the names in MATERIAL below.
 # Hair and clothes aren't in Epic's export. --keep takes parts by material name from the present character and moves them to her new proportions;
 # it doesn't refit them to a new head or body shape.
@@ -76,6 +77,21 @@ def expressions(rig, lod):  # yields (shape name, joint changes, blend shape wei
     for name, mix in recipes(rig).items():
         for i in range(ri.getRawControlCount()): ri.setRawControl(i, mix.get(i, 0.0))
         rl.calculate(ri); yield name, np.array(ri.getJointOutputs(), float).reshape(n, 9) - still[0], np.array(ri.getBlendShapeOutputs(), float) - still[1]
+
+def shaped(rig, moves, worlds, m, P, J, w):  # how far each expression moves each point
+    out = {}; shapes = {rig.r.getBlendShapeChannelIndex(m, t): t for t in range(rig.r.getBlendShapeTargetCount(m))}
+    for n, _, weights in moves:
+        Q = P.copy()
+        for c, t in shapes.items():
+            if abs(weights[c]) > 1e-5: d = np.stack([getattr(rig.r, f'getBlendShapeTargetDelta{x}s')(m, t) for x in 'XYZ'], 1); Q[np.array(rig.r.getBlendShapeTargetVertexIndices(m, t))] += weights[c] * d
+        out[n] = np.einsum('vk,vkij,vj->vi', w, worlds[n][J], np.c_[Q, np.ones(len(Q))])[:, :3] - P
+    return out
+
+def carried(target, src, UV, lp, lt, count):  # Epic only shapes its finest face, so a lighter one takes its movement from the same spot on the picture
+    from scipy.spatial import cKDTree
+    _, _, _, P, uv, slp, slt, *_ = src; far, at = cKDTree(uv[slt]).query(UV[lt], k=3); k = 1 / np.maximum(far, 1e-7) ** 2; k /= k.sum(1, keepdims=True); many = np.maximum(np.bincount(lp, minlength=count), 1)[:, None]; out = {}
+    for n, d in target.items(): sums = np.zeros((count, 3)); np.add.at(sums, lp, np.einsum('vk,vki->vi', k, d[slp[at]])); out[n] = sums / many
+    return out
 
 # ---- the skeleton ----
 def folded(rig, names):  # each joint's nearest ancestor that the page has
@@ -192,16 +208,13 @@ def main():
     g['skins'] = [{'joints': [1 + i for i in range(len(names))], 'inverseBindMatrices': out.acc(inv.transpose(0, 2, 1).reshape(-1, 16), 'MAT4')}]; kinds = []; report = []
     for which, rig, lod in (('head', rigs['head'], a.lod), ('body', rigs['body'], a.body_lod)):
         fold = folded(rig, names); parts = [(name, kind, m, *rig.mesh(m)) for m, name, kind in rig.meshes(lod)]
-        moves = list(expressions(rig, lod)) if which == 'head' else []; channel = [rig.r.getBlendShapeChannelName(i) for i in range(rig.r.getBlendShapeChannelCount())]; worlds = {n: rig.world(d) @ np.linalg.inv(rig.rest) for n, d, _ in moves}
+        full = [(name, kind, m, *rig.mesh(m)) for m, name, kind in rig.meshes(0)] if which == 'head' and lod else []; moves = list(expressions(rig, 0)) if which == 'head' else []; worlds = {n: rig.world(d) @ np.linalg.inv(rig.rest) for n, d, _ in moves}
         for name, kind, m, P, UV, lp, lt, tri, J, w in parts:
             target = {}
             if kind in ('skin', 'lashes', 'teeth') and which == 'head':
-                shapes = {rig.r.getBlendShapeChannelIndex(m, t): t for t in range(rig.r.getBlendShapeTargetCount(m))}
-                for n, _, weights in moves:
-                    Q = P.copy()
-                    for c, t in shapes.items():
-                        if abs(weights[c]) > 1e-5: d = np.stack([getattr(rig.r, f'getBlendShapeTargetDelta{x}s')(m, t) for x in 'XYZ'], 1); Q[np.array(rig.r.getBlendShapeTargetVertexIndices(m, t))] += weights[c] * d
-                    M = worlds[n]; target[n] = np.einsum('vk,vkij,vj->vi', w, M[J], np.c_[Q, np.ones(len(Q))])[:, :3] - P
+                src = next((x for x in full if x[0] == name.replace(f'lod{lod}', 'lod0')), None) if lod else None
+                target = shaped(rig, moves, worlds, *((m, P, J, w) if src is None else (src[2], src[3], src[8], src[9])))
+                if src is not None: target = carried(target, src, UV, lp, lt, len(P))
             # fold the joints, keep the four strongest
             W = np.zeros((len(P), len(names))); np.add.at(W, (np.repeat(np.arange(len(P)), J.shape[1]), fold[J].ravel()), w.ravel()); top = np.argsort(-W, 1)[:, :4]; tw = np.take_along_axis(W, top, 1); tw /= tw.sum(1, keepdims=True)
             X = P * rig.scale; move = lambda v, rel: np.einsum('vk,vkij,vkj->vi', tw, turn[top], v[:, None] - have[top]) + np.einsum('vk,vki->vi', tw, at[top]) if rel else np.einsum('vk,vkij,vj->vi', tw, turn[top], v)

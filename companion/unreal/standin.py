@@ -36,13 +36,13 @@ N = np.array([place(k) for k in names]); T = np.array([turn[k] for k in names]);
 def pose(p): J = to[p['J']]; w = p['W'] / p['W'].sum(1, keepdims=True); return np.einsum('vk,vkij,vkj->vi', w, T[J], p['P'][:, None] - P0[J]) + np.einsum('vk,vki->vi', w, N[J]), np.einsum('vk,vkij->vij', w, T[J]), J, w
 
 def write(path, tree, meshes, face):  # tree: (name, parent name, position in metres)
-    idx = {t[0]: i for i, t in enumerate(tree)}; ang = rnd.uniform(-80, 80, (len(tree), 3)); world = euler(ang); w = dna.BinaryStreamWriter(dna.FileStream(path, dna.FileStream.AccessMode_Write, dna.FileStream.OpenMode_Binary)); w.setName('standin'); w.setLODCount(1)
+    idx = {t[0]: i for i, t in enumerate(tree)}; ang = rnd.uniform(-80, 80, (len(tree), 3)); world = euler(ang); w = dna.BinaryStreamWriter(dna.FileStream(path, dna.FileStream.AccessMode_Write, dna.FileStream.OpenMode_Binary)); w.setName('standin'); w.setLODCount(2)
     w.setTranslationUnit(dna.TranslationUnit_cm); w.setRotationUnit(dna.RotationUnit_degrees); trans, rots = [], []
     for i, (name, p, pos) in enumerate(tree):
         j = idx[p] if p else i; R = world[i] if j == i else world[j].T @ world[i]; trans.append(list((np.array(pos) if j == i else world[j].T @ (np.array(pos) - np.array(tree[j][2]))) * 100))
         rots.append([float(np.degrees(np.arctan2(R[2, 1], R[2, 2]))), float(np.degrees(-np.arcsin(np.clip(R[2, 0], -1, 1)))), float(np.degrees(np.arctan2(R[1, 0], R[0, 0])))]); w.setJointName(i, name)
     w.setJointHierarchy([idx[p] if p else i for i, (_, p, _) in enumerate(tree)]); w.setNeutralJointTranslations([list(map(float, t)) for t in trans]); w.setNeutralJointRotations(rots)
-    w.setJointIndices(0, list(range(len(tree)))); w.setLODJointMapping(0, 0); w.setMeshIndices(0, list(range(len(meshes)))); w.setLODMeshMapping(0, 0)
+    w.setJointIndices(0, list(range(len(tree)))); w.setLODJointMapping(0, 0); fine = [i for i, x in enumerate(meshes) if 'lod0' in x[0]]; w.setLODJointMapping(1, 0); w.setMeshIndices(0, fine); w.setLODMeshMapping(0, 0); w.setMeshIndices(1, [i for i in range(len(meshes)) if i not in fine]); w.setLODMeshMapping(1, 1)
     controls = []; owner = {}
     if face:
         for shape, mix in json.load(open(f'{HERE}/shapes.json')).items():
@@ -50,9 +50,9 @@ def write(path, tree, meshes, face):  # tree: (name, parent name, position in me
                 m = [k.replace('@', S[:1]) for k in mix]; controls += [k for k in m if k not in controls]
                 if not shape.startswith('viseme'): share = m if len(set(mix.values())) == 1 else m[:1]; owner |= {k: (shape.replace('?', S), 1 / len(share)) for k in share}
         for i, k in enumerate(controls): w.setRawControlName(i, 'CTRL_expressions.' + k); w.setBlendShapeChannelName(i, k)
-        w.setBlendShapeChannelIndices(0, list(range(len(controls)))); w.setLODBlendShapeChannelMapping(0, 0); w.setBlendShapeChannelLODs([len(controls)]); w.setBlendShapeChannelInputIndices(list(range(len(controls)))); w.setBlendShapeChannelOutputIndices(list(range(len(controls))))
+        w.setBlendShapeChannelIndices(0, list(range(len(controls)))); w.setBlendShapeChannelIndices(1, []); w.setLODBlendShapeChannelMapping(0, 0); w.setLODBlendShapeChannelMapping(1, 1); w.setBlendShapeChannelLODs([len(controls), 0]); w.setBlendShapeChannelInputIndices(list(range(len(controls)))); w.setBlendShapeChannelOutputIndices(list(range(len(controls))))
         # the jaw opens with a joint, the way MetaHuman's does
-        w.setJointRowCount(9 * len(tree)); w.setJointColumnCount(len(controls)); jaw = idx['FACIAL_C_Jaw']; w.setJointGroupLODs(0, [3]); w.setJointGroupInputIndices(0, [controls.index('jawOpen')]); w.setJointGroupOutputIndices(0, [jaw * 9 + 3, jaw * 9 + 4, jaw * 9 + 5]); w.setJointGroupJointIndices(0, [jaw])
+        w.setJointRowCount(9 * len(tree)); w.setJointColumnCount(len(controls)); jaw = idx['FACIAL_C_Jaw']; w.setJointGroupLODs(0, [3, 3]); w.setJointGroupInputIndices(0, [controls.index('jawOpen')]); w.setJointGroupOutputIndices(0, [jaw * 9 + 3, jaw * 9 + 4, jaw * 9 + 5]); w.setJointGroupJointIndices(0, [jaw])
         axis = world[jaw].T @ np.array([1, 0, 0]); a = np.radians(12); K = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]]); R = np.eye(3) + np.sin(a) * K + (1 - np.cos(a)) * K @ K
         w.setJointGroupValues(0, [float(np.degrees(np.arctan2(R[2, 1], R[2, 2]))), float(np.degrees(-np.arcsin(R[2, 0]))), float(np.degrees(np.arctan2(R[1, 0], R[0, 0])))])
     m = 0
@@ -60,7 +60,7 @@ def write(path, tree, meshes, face):  # tree: (name, parent name, position in me
         w.setMeshName(i, name); w.setVertexPositions(i, (p['X'] * 100).tolist()); w.setVertexTextureCoordinates(i, np.c_[p['UV'][:, 0], 1 - p['UV'][:, 1]].tolist()); w.setVertexNormals(i, [[0.0, 0.0, 1.0]]); w.setVertexLayouts(i, [[v, v, 0] for v in range(len(p['X']))]); w.setMaximumInfluencePerVertex(i, 5)
         for f in reversed(range(len(p['I']))): w.setFaceVertexLayoutIndices(i, f, p['I'][f].tolist())
         for v in reversed(range(len(p['X']))): w.setSkinWeightsJointIndices(i, v, [idx[k] for k in p['K'][v]]); w.setSkinWeightsValues(i, v, [float(x) for x in p['V'][v]])
-        if face:
+        if face and 'lod0' in name:  # as in Epic's files, only the finest face has shapes
             for t, (c, k) in enumerate([(c, k) for c, k in enumerate(controls) if k != 'jawOpen' and k in owner and owner[k][0] in p['T']]):
                 shape, share = owner[k]; d = np.einsum('vij,vj->vi', p['R'], p['T'][shape]) * share * 100; at_ = np.flatnonzero(np.abs(d).max(1) > 1e-4)
                 w.setBlendShapeChannelIndex(i, t, c); w.setBlendShapeTargetVertexIndices(i, t, at_.tolist()); w.setBlendShapeTargetDeltas(i, t, d[at_].tolist()); w.setMeshBlendShapeChannelMapping(m, i, c); m += 1
@@ -95,8 +95,9 @@ def ready(p, face):
         K.append(k); V.append(x)
     p |= {'K': K, 'V': V}; return p
 eyes = [ready(p, True) for p in part('eyes')]; eyes.sort(key=lambda p: -p['X'][:, 0].mean())
-write(f'{out}/head.dna', face_tree, [('head_lod0_mesh', ready(next(part('skin')), True)), ('eyeLeft_lod0_mesh', eyes[0]), ('eyeRight_lod0_mesh', eyes[1]), ('eyelashes_lod0_mesh', ready(next(part('lashes')), True))], True)
-write(f'{out}/body.dna', body_tree, [('body_lod0_mesh', ready(next(part('hands')), False))], False)
+def both(parts): return parts + [(n.replace('lod0', 'lod1'), p) for n, p in parts]
+write(f'{out}/head.dna', face_tree, both([('head_lod0_mesh', ready(next(part('skin')), True)), ('eyeLeft_lod0_mesh', eyes[0]), ('eyeRight_lod0_mesh', eyes[1]), ('eyelashes_lod0_mesh', ready(next(part('lashes')), True))]), True)
+write(f'{out}/body.dna', body_tree, both([('body_lod0_mesh', ready(next(part('hands')), False))]), False)
 print('written', os.path.getsize(f'{out}/head.dna') // 1000, 'and', os.path.getsize(f'{out}/body.dna') // 1000, 'KB')
 spec = {}
 for m in g['materials']:
