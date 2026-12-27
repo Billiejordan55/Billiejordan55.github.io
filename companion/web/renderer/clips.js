@@ -1,15 +1,18 @@
 // Plays recorded human motion (motions.json, made by motion/convert.py from Microsoft Rocketbox's recordings, MIT).
+// A name ending in ~ is that recording in a mirror, left for right.
 // Several recordings can play at once while one fades into the next; `pose` holds the blended result.
+export const plain = name => name.replace('~', '');
 export class Clips {
   constructor(file) {
     this.bones = file.bones; this.list = file.clips; this.wide = 3 + 3 * file.bones.length;
     const raw = atob(file.data), bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    this.data = new Int16Array(bytes.buffer);
+    this.data = new Int16Array(bytes.buffer); this.beats = file.beats ?? {};
+    this.twin = this.bones.map(b => this.bones.indexOf(b.startsWith('Left') ? b.replace('Left', 'Right') : b.replace('Right', 'Left')));
     this.pose = { hips: [0, 0.923, 0], turns: Object.fromEntries(this.bones.map(b => [b, [0, 0, 0, 1]])) };
     this.playing = []; this.q = new Float64Array(4 * this.bones.length); this.sum = new Float64Array(4 * this.bones.length);
   }
-  has(name) { return Object.hasOwn(this.list, name); }
-  seconds(name) { const [, n, rate] = this.list[name]; return (n - 1) / rate; }
+  has(name) { return Object.hasOwn(this.list, plain(name)); }
+  seconds(name) { const [, n, rate] = this.list[plain(name)]; return (n - 1) / rate; }
   // A second set of players over the same recordings, for when her arms do something her legs don't.
   again() { const c = Object.assign(Object.create(Clips.prototype), this); c.playing = []; c.q = new Float64Array(this.q.length); c.sum = new Float64Array(this.sum.length); c.pose = structuredClone(this.pose); return c; }
 
@@ -23,7 +26,7 @@ export class Clips {
 
   // One recording at one moment, smoothed through the frames on either side.
   read(name, t, loop) {
-    const [first, n, rate] = this.list[name], x = loop ? ((t * rate) % (n - 1) + n - 1) % (n - 1) : Math.min(Math.max(t * rate, 0), n - 1.0001), i = Math.floor(x), f = x - i, W = this.wide, d = this.data, q = this.q;
+    const [first, n, rate] = this.list[plain(name)], x = loop ? ((t * rate) % (n - 1) + n - 1) % (n - 1) : Math.min(Math.max(t * rate, 0), n - 1.0001), i = Math.floor(x), f = x - i, W = this.wide, d = this.data, q = this.q;
     const at = k => (first + (loop ? (k + n - 1) % (n - 1) : Math.min(Math.max(k, 0), n - 1))) * W, A = at(i - 1), B = at(i), C = at(i + 1), D = at(i + 2);
     const a = f * (f * (2 - f) - 1) / 2, b = (f * f * (3 * f - 5) + 2) / 2, c = f * (f * (4 - 3 * f) + 1) / 2, e = f * f * (f - 1) / 2;
     const hips = [0, 1, 2].map(k => (a * d[A + k] + b * d[B + k] + c * d[C + k] + e * d[D + k]) / 8000);
@@ -37,7 +40,17 @@ export class Clips {
       }
       const l = 1 / Math.hypot(X, Y, Z, Q); q[j * 4] = X * l; q[j * 4 + 1] = Y * l; q[j * 4 + 2] = Z * l; q[j * 4 + 3] = Q * l;
     }
+    if (name.endsWith('~')) {
+      hips[0] *= -1; const was = this.was ??= new Float64Array(q.length); was.set(q);
+      this.twin.forEach((o, j) => { q[j * 4] = was[o * 4]; q[j * 4 + 1] = -was[o * 4 + 1]; q[j * 4 + 2] = -was[o * 4 + 2]; q[j * 4 + 3] = was[o * 4 + 3]; });
+    }
     return hips;
+  }
+
+  // Which beat of a dance falls at this moment of its recording, as a decimal, and how long that beat lasts.
+  beatAt(name, t) {
+    const B = this.beats[plain(name)]; let i = 0; while (i < B.length - 2 && B[i + 1] <= t) i++;
+    const gap = B[i + 1] - B[i]; return [i + (t - B[i]) / gap, gap];
   }
 
   update(dt) {

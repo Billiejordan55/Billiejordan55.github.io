@@ -3,6 +3,7 @@ import { JOINTS, HANDS, EXPRESSIONS, GAZE, LIBRARY, rest, isRecorded, recorded, 
 import { SCENES, TONE, STILL_HANDS } from '../scenes.js';
 import { Clips } from './clips.js';
 import { Acting } from './acting.js';
+import { keepTime } from './rhythm.js';
 import { Spring, glide, through, wander, smooth, turnBy } from './motion.js';
 import { Hair } from './hair.js';
 
@@ -48,13 +49,13 @@ export class Body {
     for (const j in JOINTS) { this.v[j] = this.base[j] = rest(j); this.speed[j] = 0; if (!j.startsWith('face.')) this.carry[j] = new Spring(); if (TRAIL[j]) this.trail[j] = new Spring(rest(j)); }
     const sp = n => Object.fromEntries(n.map(k => [k, new Spring()]));
     this.s = sp(['calm', 'soft', 'shift', 'sink', 'armSwing', 'turnRate', 'lookYaw', 'lookPitch', 'glanceYaw', 'glancePitch', 'talk', 'beatNod', 'beatTilt', 'beatTwist', 'leftBeat', 'rightBeat', 'leftStroke', 'rightStroke', 'clips', 'leftFree', 'rightFree', 'leftGrip', 'rightGrip', 'leftLift', 'rightLift', 'fingers', 'headYaw', 'headPitch']); this.s.leftFree.x = this.s.rightFree.x = 1;
-    this.acting = null; this.C = {}; this.listening = false;
+    this.acting = null; this.C = {}; this.listening = false; this.music = null; this.dancing = null; this.danceT = 0; this.beatPace = 1;
     this.s.calm.x = 1; this.frozen = false; this.effort = 0; this.breathAt = 0;
     this.stance = 0.7; this.stanceAt = 4; this.glance = [0, 0]; this.glanceAt = 3; this.beatAt = 0; this.beatGoal = { left: 0, right: 0 }; this.strokeGoal = 0; this.beatEnd = 0;
     this.feet = null; this.plant = 0; this.drift = { x: 0, z: 0 }; this.origin = null; this.contact = null; this.hair = Hair.of(root);
     this.touch = { left: {}, right: {} };
     this.expr = { neutral: 1 }; this.exprTarget = 'neutral'; this.gaze = [0, 0]; this.eyesClosed = 0; this.gazeName = 'viewer';
-    this.queue = []; this.active = null; this.mood = 'neutral';
+    this.queue = []; this.active = null; this.mood = 'neutral'; this.moodW = 1; this.moodEnds = 0; this.lookAge = 9; this.goal = 'neutral';
     this.blinkAt = 2; this.blink = 0; this.saccade = [0, 0]; this.saccadeAt = 1; this.mouth = []; this.viseme = {}; this.gait = 0; this.gaitPhase = 0;
     this.last = { x: 0, z: 0, turn: 0 };
   }
@@ -108,9 +109,16 @@ export class Body {
   // Drops the current move. Whatever was moving keeps its momentum for a moment, so nothing jerks.
   interrupt(hold) {
     for (const j in this.carry) { this.carry[j].v += this.speed[j]; this.speed[j] = 0; }
-    this.queue = []; this.active = null; if (!hold) this.acting?.drop();
+    this.queue = []; this.active = null; this.dancing = null; if (!hold) this.acting?.drop();
   }
   stop() { this.interrupt(true); this.frozen = true; }
+  // Dances until told to stop, or until the music does if there was any. A style is the name of a dance in LIBRARY; without one she picks to suit the music.
+  danceTo(style) {
+    if (!LIBRARY[style]?.dance) style = 'dance';
+    this.play({ steps: [], repeat: 1, after: 'hold' }); this.dancing = { style, music: !!this.music }; this.danceOn();
+  }
+  danceOn() { const n = this.dancing.style; if (this.acting && isRecorded(n)) this.queue.push({ ...recorded(n).steps[0], forever: true }); else this.queue.push(...LIBRARY[n].steps); }
+  stopDancing() { if (this.dancing) this.relax(); }
   relax(seconds = 0.9) {
     this.interrupt(); this.frozen = false; this.unwind();
     const place = ['body.x', 'body.z', 'body.turn'], down = this.base['leftLeg.knee'] > 60 || this.base['rightLeg.knee'] > 60 || this.tilt(this.base) > 30;
@@ -134,7 +142,7 @@ export class Body {
     const parts = [];
     for (const j in this.base) { if (j.startsWith('face.') || /Reach\./.test(j) && !this.touch[j.startsWith('left') ? 'left' : 'right'].reach) continue; const x = this.base[j]; if (Math.abs(x - rest(j)) > (JOINTS[j][1] <= 1.5 ? 0.06 : 2)) parts.push(`${j} ${+x.toFixed(JOINTS[j][1] <= 1.5 ? 2 : 0)}`); }
     for (const side of SIDES) for (const n in this.touch[side]) if (n !== 'reach' && this.touch[side][n] > 0.5) parts.push(`${side}Touch ${n}`);
-    const p = this.acting?.posture, how = p === 'sit' ? 'sitting on the sofa' : p === 'crouch' ? 'crouching' : '';
+    const p = this.acting?.posture, how = this.dancing || SCENES[this.active?.scene]?.dance ? 'dancing' : p === 'sit' ? 'sitting on the sofa' : p === 'crouch' ? 'crouching' : '';
     return parts.length ? (how ? `${how}, ` : '') + parts.join(', ') : how || 'standing normally, arms hanging';
   }
 
@@ -150,6 +158,7 @@ export class Body {
   // The time a step really takes: walking and turning need long enough for her feet to keep up.
   length(step, from) {
     const to = this.goals(step), gap = j => Math.abs((to[j] ?? from[j]) - from[j]);
+    if (step.beat) return step.seconds; // a dance step takes as long as its beat
     const walk = Math.hypot(gap('body.x'), gap('body.z')), turn = gap('body.turn');
     return Math.max(step.seconds, walk > 0.05 ? 0.35 + walk / 0.7 : 0, turn > 20 ? 0.4 + turn / 170 : 0);
   }
@@ -164,6 +173,7 @@ export class Body {
   }
   // Whether a step needs her on her feet.
   needsLegs(step) {
+    if (step.beat) return true;
     if (step.clip) return SCENES[step.clip].whole && !step.clip.endsWith('_up');
     const to = this.goals(step); return !step.back && Object.keys(to).some(j => /Leg\.|^body\./.test(j) && Math.abs(to[j] - this.base[j]) > (JOINTS[j][1] <= 1.5 ? 0.05 : 4));
   }
@@ -171,13 +181,15 @@ export class Body {
   begin(step) {
     const touch = {}, A = this.acting; let length = 0;
     if (A) {
-      A.drop();
+      if (!step.under || A.scene?.name !== step.under) A.drop();
       if (step.clip === 'sit') { if (A.posture !== 'sit') { this.queue.unshift(...this.toSofa(step)); return; } step = { ...step, clip: null }; }
       else if (step.clip === 'crouch' && A.posture === 'crouch') step = { ...step, clip: null };
       if (A.posture !== 'stand' && this.needsLegs(step)) { this.queue.unshift(clip(A.posture === 'sit' ? 'sit_up' : 'crouch_up'), step); return; }
-      if (step.clip) length = A.perform(step.clip, step.pace);
+      if (step.clip) length = A.perform(step.clip, step.pace, step.forever);
+      else if (step.under && !A.scene) A.perform(step.under, 1, true);
       if (step.back && A.posture !== 'stand') step = { ...step, back: { slots: step.back.slots, used: new Set([...step.back.used].filter(j => !/^body\./.test(j))) }, goals: null };
     }
+    if (step.first) this.unwind(); // each round of a dance starts from where the last one left her facing
     if (step.back && ['turn', 'pitch', 'roll'].some(k => step.back.used.has(`body.${k}`))) this.unwind();
     if ('body.x' in this.goals(step) || 'body.z' in this.goals(step)) this.origin = null;
     const to = { ...this.goals(step) };
@@ -201,11 +213,15 @@ export class Body {
       from[j] = this.base[j]; v0[j] = this.speed[j];
       v1[j] = then && j in then && !j.startsWith('face.') && !(next.back && j === 'body.turn') ? through((to[j] - from[j]) / seconds, (then[j] - to[j]) / nextSeconds) : 0;
     }
-    this.active = { t: 0, home: step.home, seconds, hold, to, touch, from, v0, v1, touchFrom: { left: { ...this.touch.left }, right: { ...this.touch.right } } };
+    this.active = { t: 0, home: step.home, beat: step.beat, scene: step.clip ?? step.under, seconds, hold, to, touch, from, v0, v1, touchFrom: { left: { ...this.touch.left }, right: { ...this.touch.right } } };
   }
 
   advance(dt) {
+    if (this.dancing?.music && !this.music) this.stopDancing();
+    // Steps written to a beat run at the pace of the music: they are half a second to the beat.
+    if (this.active?.beat) { const p = this.beatPace = this.music ? keepTime(this.music, this.danceT * 2, 0.5) : 1; dt *= p; this.danceT += dt; } else if (!this.queue[0]?.beat) this.danceT = 0;
     for (let left = dt, n = 0; n < 8; n++) {
+      if (!this.active && !this.queue.length && this.dancing) this.danceOn();
       if (!this.active) { if (!this.queue.length) break; this.begin(this.queue.shift()); if (!this.active) continue; }
       const a = this.active, step = Math.min(left, Math.max(0, a.seconds + a.hold - a.t)); a.t += step; left -= step;
       for (const j in a.to) [this.base[j], this.speed[j]] = glide(a.from[j], a.v0[j], a.to[j], a.v1[j], a.seconds, a.t);
@@ -228,6 +244,9 @@ export class Body {
       this.v[j] = /elbow|knee/.test(j) ? Math.max(0, x) : x;
     }
   }
+
+  // The mood the conversation puts her in. It shows on her face, gently, whenever nothing else decides her expression, colours how she talks, and fades by itself.
+  feel(look, strength = 0.7, seconds = 25) { if (!Object.hasOwn(EXPRESSIONS, look)) return; this.mood = look; this.moodW = clamp(strength, 0, 1); this.moodEnds = this.time + seconds; }
 
   // Shapes the mouth along with text as it appears.
   say(text) { for (const c of text.toLowerCase()) if (this.mouth.length < 600) this.mouth.push(c); }
@@ -434,11 +453,13 @@ export class Body {
       const a = this.arm[side], k = `${side}Arm.`, s = a.S, beat = S[`${side}Beat`].x, stroke = S[`${side}Stroke`].x * beat, n = a.s > 0 ? 30 : 40;
       const q = raise[side].clone().invert().multiply(swing[side]);
       let elbow = v[k + 'elbow'] + g * 10 + Math.abs(arms) * 30 + beat * 62 + stroke * 11 + w(n, 0.41) * 1.8, palm = v[k + 'palm'] - beat * 62 + w(n + 1, 0.27) * 3;
-      for (const [name, x] of Object.entries(this.touch[side])) {
-        const t = this.target(side, name); if (!t) continue;
-        const r = this.reach(side, t[0], t[1]);
-        q.slerp(r.q, x); elbow += (r.elbow - elbow) * x;
-        const roll = name === 'floor' ? 85 : name === 'other_hand' || name === 'knee' ? 70 : name === 'hip' ? 40 : name === 'reach' ? v[k + 'palm'] : 0; palm += (roll - palm) * x;
+      // Between two spots the hand travels through the air from one to the other, round the outside of her body.
+      const spots = Object.entries(this.touch[side]).map(([name, x]) => ({ name, x, t: this.target(side, name) })).filter(o => o.t), all = spots.reduce((n, o) => n + o.x, 0);
+      if (all) {
+        const point = new V3(); let hand = 0, roll = 0;
+        for (const { name, x, t } of spots) { const k = x / all; point.addScaledVector(t[0], k); hand += t[1] * k; roll += k * (name === 'floor' ? 85 : name === 'other_hand' || name === 'knee' ? 70 : name === 'hip' ? 40 : name === 'reach' ? v[`${side}Arm.palm`] : 0); }
+        if (spots.length > 1) point.add(new V3(a.s * 0.8, 0, 0.6).applyQuaternion(this.dChest).multiplyScalar((spots[0].x / all) * (spots[1].x / all) * spots[0].t[0].distanceTo(spots[1].t[0]) * 1.4));
+        const r = this.reach(side, point, hand), x = Math.min(1, all); q.slerp(r.q, x); elbow += (r.elbow - elbow) * x; palm += (roll - palm) * x;
       }
       const dUp = q.clone().multiply(a.up), foreQ = chain(q, rot(X, -elbow), rot(Y, -a.s * palm)), dFore = foreQ.clone().multiply(a.fore);
       const fore = dUp.clone().invert().multiply(dFore), aw = armW[side], hand = chain(dFore.clone().invert(), foreQ, rot(X, v[k + 'wave'] + w(n + 2, 0.36) * 2), rot(Z, -a.s * (v[k + 'wrist'] - stroke * 8 + w(n + 3, 0.31) * 3)), a.hand);
@@ -548,7 +569,7 @@ export class Body {
   watch(dt, plant, vx, vz) {
     const A = this.acting, S = this.s, v = this.v; if (!A) return 0;
     const yaw = v['body.turn'] * Math.PI / 180, mood = this.exprTarget === 'neutral' ? this.mood : this.exprTarget;
-    A.update(dt, { talking: S.talk.x > 0.3, listening: this.listening, tone: TONE[mood] ?? 'calm', ahead: vx * Math.sin(yaw) + vz * Math.cos(yaw), moving: Math.hypot(vx, vz), still: this.frozen, held: this.busy || S.leftFree.x < 0.5 || S.rightFree.x < 0.5 });
+    A.update(dt, { talking: S.talk.x > 0.3, listening: this.listening, tone: TONE[mood] ?? 'calm', ahead: vx * Math.sin(yaw) + vz * Math.cos(yaw), moving: Math.hypot(vx, vz), still: this.frozen, music: this.active?.beat ? { bpm: 120 * this.beatPace, beat: this.danceT * 2 } : this.music, held: this.busy || S.leftFree.x < 0.5 || S.rightFree.x < 0.5 });
     const m = A.main.pose.turns, o = A.over.pose.turns, C = this.C, to = this.active?.to ?? {}, touch = this.active?.touch ?? {};
     for (const b in m) C[b].fromArray(m[b]);
     this.legSpine = C.Spine.clone(); this.shoulder = {}; this.shoulderNeck = {};
@@ -583,8 +604,12 @@ export class Body {
   face(dt) {
     const T = this.time, out = {};
     const scene = this.acting?.scene, goal = this.exprTarget !== 'neutral' ? this.exprTarget : this.acting?.face ?? this.mood;
+    if (this.mood !== 'neutral' && T > this.moodEnds) { this.moodW -= dt * 0.12; if (this.moodW < 0.2) { this.mood = 'neutral'; this.moodW = 1; } }
+    // A look arrives a little too strong and settles, and people often blink as their face changes.
+    this.lookAge += dt; if (goal !== this.goal) { this.goal = goal; this.lookAge = 0; if (!this.frozen && Math.random() < 0.6) this.blinkAt = Math.min(this.blinkAt, T + 0.05); }
+    const own = goal === this.mood && this.exprTarget === 'neutral' && !this.acting?.face, settled = goal === 'neutral' || this.frozen ? 1 : 0.88 + 0.24 * Math.exp(-this.lookAge * 0.8);
     for (const n of new Set([...Object.keys(this.expr), goal])) {
-      const to = n === goal ? 1 : 0, w = (this.expr[n] ?? 0) + (to - (this.expr[n] ?? 0)) * Math.min(1, dt * 7);
+      const to = n === goal ? (own ? this.moodW : 1) * settled : 0, w = (this.expr[n] ?? 0) + (to - (this.expr[n] ?? 0)) * Math.min(1, dt * (own ? 3.5 : 7));
       if (w < 0.004 && !to) delete this.expr[n]; else this.expr[n] = w;
     }
     for (const [n, w] of Object.entries(this.expr)) for (const [m, x] of Object.entries(EXPRESSIONS[n])) out[m] = (out[m] ?? 0) + x * w;
@@ -623,7 +648,7 @@ export class Body {
     // While she speaks, `mouthShape` holds weights by mouth shape, set every frame by voice.js; otherwise the text itself drives the mouth.
     const lips = this.mouthShape; if (lips) { this.mouth.length = 0; shape = this.shape = null; }
     this.speaking = (this.speaking ?? 0) + ((lips ? 1 : 0) - (this.speaking ?? 0)) * Math.min(1, dt * 10);
-    if (this.speaking > 0.01) for (const m in out) if (/^(mouth|jaw)/.test(m)) out[m] *= 1 - this.speaking * (/Smile|Frown/.test(m) ? 0.45 : 0.8);
+    if (this.speaking > 0.01) for (const m in out) if (/^(mouth|jaw)/.test(m)) out[m] *= 1 - this.speaking * (1 - (KEPT[m.replace(/(Left|Right)$/, '')] ?? 0.2));
     if (!lips && this.mouthT > 0.058) { this.mouthT = 0; shape = this.shape = this.mouth.length ? visemeOf(this.mouth.shift()) : null; }
     for (const n of VISEMES) { if (lips) { const w = this.viseme[n] ?? 0; out[`viseme_${n}`] = this.viseme[n] = w + (clamp(lips[n] ?? 0, 0, 1) - w) * Math.min(1, dt * 30); continue; } const w = this.viseme[n] ?? 0; this.viseme[n] = w + ((n === shape ? 0.6 : 0) - w) * Math.min(1, dt * 15); out[`viseme_${n}`] = this.viseme[n]; }
 
@@ -634,7 +659,9 @@ export class Body {
   }
 }
 // This face's shapes are gentle, so some are pushed past their usual limit, and her lips rest just closed.
-const GAIN = { mouthSmile: 1.9, mouthFrown: 1.2, cheekSquint: 1.4, browDown: 1.3, browOuterUp: 1.2, noseSneer: 1.2, mouthPucker: 1.6 };
+const GAIN = { mouthSmile: 2, mouthFrown: 1.8, cheekSquint: 1.8, browDown: 1.8, browInnerUp: 1.5, browOuterUp: 1.7, eyeWide: 1.6, eyeSquint: 1.4, noseSneer: 1.6, mouthPucker: 1.8, mouthStretch: 1.4, mouthShrugLower: 1.3 };
+// How much of an expression's mouth is left while she speaks. The rest makes room for her lips.
+const KEPT = { mouthSmile: 0.55, mouthFrown: 0.55 };
 const gain = n => GAIN[n.replace(/(Left|Right)$/, '')] ?? 1;
 const VISEMES = ['aa', 'E', 'I', 'O', 'U', 'PP', 'FF', 'TH', 'DD', 'kk', 'CH', 'SS', 'nn', 'RR'];
 const LETTER = { a: 'aa', e: 'E', i: 'I', y: 'I', o: 'O', u: 'U', w: 'U', p: 'PP', b: 'PP', m: 'PP', f: 'FF', v: 'FF', t: 'DD', d: 'DD', k: 'kk', g: 'kk', c: 'kk', q: 'kk', x: 'kk', j: 'CH', s: 'SS', z: 'SS', n: 'nn', l: 'nn', r: 'RR' };

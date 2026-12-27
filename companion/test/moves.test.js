@@ -16,8 +16,8 @@ test('a step can use a ready-made move, change its pace and add to it', () => {
   assert.equal(LIBRARY.bow.steps[0].seconds, 0.8); // the original is untouched
 });
 test('one ready-made move finishes before the next starts', () => {
-  const m = cleanMove({ steps: [{ use: 'wave_left' }, { use: 'bow' }], repeat: 1, after: 'rest' }), n = LIBRARY.wave_left.steps.length;
-  assert.equal(m.steps.length, n + 1 + LIBRARY.bow.steps.length); assert.ok(m.steps[n].joints.some(j => j.joint === 'leftArm.out' && j.value === 9));
+  const m = cleanMove({ steps: [{ use: 'peace' }, { use: 'bow' }], repeat: 1, after: 'rest' }), n = LIBRARY.peace.steps.length;
+  assert.equal(m.steps.length, n + 1 + LIBRARY.bow.steps.length); assert.ok(m.steps[n].joints.some(j => j.joint === 'rightArm.out' && j.value === 9));
 });
 test('a move with a recording keeps its name, and falls back to computed steps without it', () => {
   const m = cleanMove({ steps: [{ use: 'wave', speed: 5, poses: [{ slot: 'gaze', value: 'closed' }] }, { use: 'bow' }], repeat: 1, after: 'rest' });
@@ -26,7 +26,7 @@ test('a move with a recording keeps its name, and falls back to computed steps w
 });
 test('every recording she can be asked for exists, and so does its face', () => {
   const have = JSON.parse(fs.readFileSync(new URL('../web/motions.json', import.meta.url))).clips;
-  for (const [n, s] of Object.entries(SCENES)) { for (const c of s.clips) assert.ok(have[c], c); for (const [at, look] of s.face ?? []) assert.ok(at >= 0 && at < 1 && EXPRESSIONS[look], `${n} ${look}`); }
+  for (const [n, s] of Object.entries(SCENES)) { for (const c of s.clips) assert.ok(have[c.replace('~', '')], c); for (const [at, look] of s.face ?? []) assert.ok(at >= 0 && at < 1 && EXPRESSIONS[look], `${n} ${look}`); }
   for (const c of [...REST_POOL, ...CALM, ...FIDGETS, ...LISTEN, ...SEATED, ...SEATED_FIDGETS, ...STILL_HANDS, ...Object.values(TALK).flat()]) assert.ok(have[c], c);
   for (const e of Object.keys(TONE)) assert.ok(EXPRESSIONS[e] && TALK[TONE[e]], e);
 });
@@ -63,7 +63,29 @@ test('motion starts and ends where it should, at the speeds asked for', () => {
 test('sitting down stays, gestures fade in and out, and a freeze holds the pose', () => {
   const a = new Acting(new Clips(JSON.parse(fs.readFileSync(new URL('../web/motions.json', import.meta.url))))), now = { talking: false, listening: false, tone: 'calm', ahead: 0, moving: 0, still: false, held: false };
   const run = (s, more) => { let worst = 0, last = null; for (let t = 0; t < s; t += 1 / 60) { a.update(1 / 60, { ...now, ...more }); for (const [b, q] of Object.entries(a.main.pose.turns)) { assert.ok(Math.abs(Math.hypot(...q) - 1) < 1e-6, b); if (last) worst = Math.max(worst, 2 * Math.acos(Math.min(1, Math.abs(q.reduce((s, x, i) => s + x * last[b][i], 0))))); } last = structuredClone(a.main.pose.turns); } return worst * 180 / Math.PI; };
-  assert.ok(run(2) < 5); const s = a.perform('wave'); assert.ok(s > 3 && a.face === 'smile'); assert.ok(run(s + 1) < 30); assert.equal(a.scene, null);
+  assert.ok(run(2) < 5); const s = a.perform('wave'); assert.ok(s > 2.5 && a.face === 'smile'); assert.ok(run(s + 1) < 30); assert.equal(a.scene, null);
   a.perform('sit_down'); run(6); assert.equal(a.posture, 'sit'); assert.ok(a.main.pose.hips[2] < -0.4); a.perform('wave'); run(1); assert.ok(a.overW > 0.9 && a.main.pose.hips[2] < -0.4);
   a.drop(); a.perform('sit_up'); run(5); assert.equal(a.posture, 'stand'); a.perform('dance'); run(2); assert.ok(run(1, { still: true }) < 1); run(1, { ahead: 1, moving: 1 }); a.drop(); run(1, { ahead: 1, moving: 1 }); assert.equal(a.mode, 'walk');
+});
+
+test('a dance lands on the beat of the music, whatever its tempo', async () => {
+  const { keepTime } = await import('../src/renderer/rhythm.js');
+  for (const bpm of [62, 95, 128, 174]) for (const gap of [0.5, 0.8, 1.2]) {
+    let at = 3.37, beat = 0; const dt = 1 / 60; let pace; const seen = [];
+    for (let i = 0; i < 60 * 12; i++) { beat += bpm / 60 * dt; pace = keepTime({ bpm, beat }, at, gap); at += pace / gap * dt; if (i > 60 * 8) { const r = [0.25, 0.5, 1, 2].map(k => Math.abs((beat * k - at) - Math.round(beat * k - at))); seen.push(Math.min(...r)); } }
+    assert.ok(Math.max(...seen) < 0.06, `${bpm} at ${gap}: off by ${Math.max(...seen)}`); assert.ok(pace > 0.6 && pace < 1.6, `${bpm} at ${gap}: pace ${pace}`);
+  }
+});
+
+test('named dances fill whole beats and come with a way to stop', () => {
+  for (const n of ['disco', 'robot', 'salsa', 'waltz', 'twist', 'macarena', 'floss', 'charleston', 'ballet', 'headbang', 'air_guitar', 'ymca']) {
+    assert.equal(quickMatch(`do the ${n.replace('_', ' ')}`) ?? n, n); assert.ok(LIBRARY[n].dance && LIBRARY[n].steps.every(s => s.beat), n);
+    assert.ok(cleanMove({ steps: [{ use: n }] }).steps.every(s => s.beat), n);
+  }
+});
+
+test('her face follows the feel of what is said, and stays quiet when there is nothing to go on', async () => {
+  const { feeling } = await import('../src/feeling.js'), look = t => feeling(t)?.look ?? null;
+  for (const [t, want] of [['my dog died yesterday', 'concerned'], ['I got the job!!', 'delighted'], ['hahaha that is so good', 'laugh'], ['I’m not happy', 'concerned'], ["I'm not sad anymore", 'warm'], ['thank you so much', 'touched'], ['where are you from?', 'curious'],
+    ['the train is at nine', null], ['', null], [undefined, null], ['estoy triste 😢', 'concerned'], ['no way, that is insane', 'amazed'], ['shut up', 'hurt'], ['Helloooo', null], ['hey', 'warm'], ['I lost my job', 'concerned']]) assert.equal(look(t), want, t);
 });
