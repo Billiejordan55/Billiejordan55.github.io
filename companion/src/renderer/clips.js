@@ -16,7 +16,7 @@ export class Clips {
   // Starts a recording and fades the others out over `fade` seconds.
   start(name, { fade = 0.5, from = 0, pace = 1, loop = false } = {}) {
     for (const p of this.playing) { p.end = Math.min(p.end ?? 9, fade); }
-    const p = { name, t: from, pace, loop, fade: Math.max(fade, 0.01), age: 0, start: this.playing.length ? 0 : 1, end: null, left: null, w: 0 };
+    const p = { name, t: from, pace, loop, fade: Math.max(fade, 0.01), age: 0, start: this.playing.length ? 0 : 1, end: null, left: null, last: null };
     this.playing.push(p); return p;
   }
   get current() { return this.playing.at(-1); }
@@ -44,8 +44,6 @@ export class Clips {
     let total = 0; const hips = [0, 0, 0], S = this.sum; S.fill(0);
     for (const p of this.playing) {
       p.t += dt * p.pace; p.age += dt; if (p.end !== null) { p.left ??= p.end; p.left -= dt; }
-      const s = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-      p.w = Math.max(p.start, s(p.age / p.fade)) * (p.end === null ? 1 : s(p.left / Math.max(p.end, 0.01)));
     }
     this.playing = this.playing.filter(p => p.left === null || p.left > 0);
     // The newest recording takes its full share and the ones before it split the rest.
@@ -53,10 +51,14 @@ export class Clips {
     for (const p of this.playing) {
       const w = share.get(p); if (w < 1e-4) continue; total += w;
       const h = this.read(p.name, p.t, p.loop), q = this.q; for (let k = 0; k < 3; k++) hips[k] += h[k] * w;
-      for (let j = 0; j < q.length; j += 4) { const m = S[j] * q[j] + S[j + 1] * q[j + 1] + S[j + 2] * q[j + 2] + S[j + 3] * q[j + 3] < 0 ? -w : w; S[j] += q[j] * m; S[j + 1] += q[j + 1] * m; S[j + 2] += q[j + 2] * m; S[j + 3] += q[j + 3] * m; }
+      const near = p.last ?? Float64Array.from(this.bones.flatMap(b => this.pose.turns[b]));
+      // A turn and its negative are the same turn. Each recording sticks to one of the two, or a joint could flip half way through a fade.
+      for (let j = 0; j < q.length; j += 4) if (near[j] * q[j] + near[j + 1] * q[j + 1] + near[j + 2] * q[j + 2] + near[j + 3] * q[j + 3] < 0) for (let k = 0; k < 4; k++) q[j + k] *= -1;
+      p.last = Float64Array.from(q);
+      for (let j = 0; j < q.length; j += 4) { const m = w; S[j] += q[j] * m; S[j + 1] += q[j + 1] * m; S[j + 2] += q[j + 2] * m; S[j + 3] += q[j + 3] * m; }
     }
     if (!total) return;
     for (let k = 0; k < 3; k++) this.pose.hips[k] = hips[k] / total;
-    this.bones.forEach((b, i) => { const j = i * 4, l = 1 / Math.hypot(S[j], S[j + 1], S[j + 2], S[j + 3]), t = this.pose.turns[b]; for (let k = 0; k < 4; k++) t[k] = S[j + k] * l; });
+    this.bones.forEach((b, i) => { const j = i * 4, l = 1 / (Math.hypot(S[j], S[j + 1], S[j + 2], S[j + 3]) || 1), t = this.pose.turns[b]; for (let k = 0; k < 4; k++) t[k] = S[j + k] * l; });
   }
 }

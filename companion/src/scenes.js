@@ -43,3 +43,5 @@ export const TALK = {
 };
 // The way she talks follows her expression.
 export const TONE = { smile: 'bright', laugh: 'bright', playful: 'bright', surprised: 'bright', sad: 'sad', concerned: 'sad', angry: 'angry', disgusted: 'angry', annoyed: 'angry' };
+// Recordings whose fingers don't move. Hers are computed during these.
+export const STILL_HANDS = ['idle_breathe_02', 'idle_neutral_01', 'idle_neutral_02', 'idle_neutral_03', 'idle_neutral_05', 'idle_move_01', 'idle_roll_head_02', 'idle_shake_arms_01', 'gestic_listen_accept_01', 'gestic_listen_deny_03', 'walk_neutral_01', 'crouch_idle', 'sit_chair_breathe_01'];

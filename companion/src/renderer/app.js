@@ -21,6 +21,8 @@ async function start3D() {
   const { scene: model } = await new GLTFLoader().loadAsync('character.glb');
   dress(model, renderer);
   scene.add(model); body = new Body(model); body.mood = 'warm'; follow.body = body;
+  // Her recorded movement arrives after she does. Until then she moves with computed motion.
+  fetch('motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
   $('loading').hidden = true;
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); follow.resize(w, h); };
   new ResizeObserver(size).observe(canvas); size();

@@ -1,3 +1,4 @@
+import { SCENES } from './scenes.js';
 // The movement vocabulary shared by the command reader, the chat model and the 3D body.
 // Every body part is a number (usually degrees). A move is a list of steps that set some of them.
 
@@ -104,7 +105,9 @@ export function cleanMove(raw) {
       joints: list(s.joints).filter(j => Object.hasOwn(JOINTS, j.joint)).map(j => ({ joint: j.joint, value: num(j.value, JOINTS[j.joint][0], JOINTS[j.joint][1], rest(j.joint)) })),
       poses: list(s.poses).filter(p => VALUES[p.slot]?.includes(p.value)).map(p => ({ slot: p.slot, value: p.value })),
     };
-    if (known) {
+    if (known && isRecorded(s.use)) {
+      steps.push({ clip: s.use, pace: num(s.speed || 1, 0.4, 2, 1), ...own, seconds: Math.min(own.seconds, 1) }); ends = known;
+    } else if (known) {
       const pace = num(s.speed || 1, 0.25, 3, 1), last = known.steps.length - 1;
       for (let r = 0; r < known.repeat; r++) known.steps.forEach((k, i) => steps.push({ seconds: k.seconds / pace, hold: i === last && r === known.repeat - 1 ? Math.max(k.hold / pace, own.hold) : k.hold / pace,
         joints: [...k.joints.filter(j => !own.joints.some(o => o.joint === j.joint)), ...own.joints], poses: [...k.poses.filter(p => !own.poses.some(o => o.slot === p.slot)), ...own.poses] }));
@@ -118,6 +121,11 @@ export function cleanMove(raw) {
   const after = ends && raw.steps.length === 1 && raw.after !== 'hold' ? ends.after : raw.after === 'hold' ? 'hold' : 'rest';
   return { steps, repeat: Math.min(Math.round(num(raw.repeat, 1, 12, 1)), Math.max(1, Math.floor(400 / steps.length))), after };
 }
+// Moves that have a recording of a real person. Their LIBRARY entries are what she does if the recordings haven't loaded.
+export const isRecorded = name => name === 'sit' || (Object.hasOwn(SCENES, name) && Object.hasOwn(LIBRARY, name));
+export const recorded = name => ({ steps: [{ clip: name, pace: 1, seconds: 0.6, hold: 0, joints: [], poses: [] }], repeat: 1, after: LIBRARY[name].after });
+// The same step without its recording.
+export const unrecorded = s => { const m = LIBRARY[s.clip], n = []; for (let r = 0; r < m.repeat; r++) for (const k of m.steps) n.push({ seconds: k.seconds / s.pace, hold: k.hold / s.pace, joints: [...k.joints, ...s.joints], poses: [...k.poses, ...s.poses] }); if (m.after === 'rest') n.push(home(m)); return n; };
 // The step that brings everything a move used back to normal.
 function home(m) {
   const joints = new Set(), slots = new Set(); m.steps.forEach(s => { s.joints.forEach(j => joints.add(j.joint)); s.poses.forEach(p => slots.add(p.slot)); });
@@ -189,6 +197,19 @@ export const LIBRARY = {
   sit: mv([st(1.6, { 'body.x': 0, 'body.z': -1.75, 'body.turn': 0 }), st(1.3, { 'leftLeg.forward': 88, 'rightLeg.forward': 88, 'leftLeg.knee': 86, 'rightLeg.knee': 86, 'leftLeg.out': 4, 'rightLeg.out': 4, 'torso.bend': 6 }, { leftTouch: 'knee', rightTouch: 'knee' })], 'hold'), // on the sofa: see SEAT in renderer/room.js
   sit_floor: mv([st(1.5, { 'leftLeg.forward': 118, 'rightLeg.forward': 118, 'leftLeg.knee': 41, 'rightLeg.knee': 41, 'leftLeg.out': 6, 'rightLeg.out': 6, 'torso.bend': 24, 'head.nod': -14 }, { leftTouch: 'knee', rightTouch: 'knee' })], 'hold'),
 };
+Object.assign(LIBRARY, {
+  wave_big: mv([st(0.5, { ...waveUp('right'), ...waveUp('left') }, { leftHand: 'open', rightHand: 'open', expression: 'smile' }), ...[1, -1, 1, -1].map(d => st(0.24, { 'rightArm.twist': 40 + 14 * d, 'leftArm.twist': 40 + 14 * d }))]),
+  cheer: mv([st(0.4, { 'leftArm.out': 155, 'rightArm.out': 155, 'leftArm.elbow': 25, 'rightArm.elbow': 25 }, { leftHand: 'fist', rightHand: 'fist', expression: 'laugh' }), ...[60, 20, 60, 20].map(e => st(0.25, { 'leftArm.elbow': e, 'rightArm.elbow': e }))]),
+  laugh: mv([st(0.3, { 'head.nod': -8, 'torso.bend': -3 }, { expression: 'laugh' }), ...[0.4, 0.1, 0.4, 0.1, 0.35, 0.1].map(x => st(0.16, { 'shoulders.shrug': x, 'torso.bend': x * 10 }))]),
+  laugh_hard: mv([st(0.4, { 'torso.bend': 24, 'head.nod': 12 }, { leftTouch: 'stomach', expression: 'laugh' }), ...[0.5, 0.1, 0.5, 0.1, 0.5, 0.1, 0.4].map(x => st(0.16, { 'shoulders.shrug': x }))]),
+  roll_neck: mv([st(0.6, { 'head.tilt': 22, 'head.nod': 10 }), st(0.6, { 'head.tilt': 0, 'head.nod': 26 }), st(0.6, { 'head.tilt': -22, 'head.nod': 10 }), st(0.6, { 'head.tilt': 0, 'head.nod': -8 })]),
+  shake_arms: mv([st(0.3, { 'leftArm.out': 20, 'rightArm.out': 20 }), ...[1, -1, 1, -1, 1, -1].map(d => st(0.13, { 'leftArm.wrist': 28 * d, 'rightArm.wrist': 28 * d }))]),
+  scratch_head: mv([st(0.6, { 'head.tilt': -6 }, { rightTouch: 'top_of_head', rightHand: 'cup', expression: 'unsure' }), ...[1, -1, 1, -1].map(d => st(0.18, { 'rightArm.wrist': 14 * d }))]),
+  check_nails: mv([st(0.6, { 'rightReach.out': 0.12, 'rightReach.up': -0.1, 'rightReach.front': 0.3, 'rightArm.palm': 90, 'head.nod': 14, 'head.turn': -10 }, { rightHand: 'relaxed', gaze: 'down' }, 1.6)]),
+  act_annoyed: mv([st(0.6, { 'head.tilt': 6 }, { leftTouch: 'hip', rightTouch: 'hip', expression: 'annoyed' }, 2)]),
+  invite: mv([st(0.6, { 'rightArm.out': 42, 'rightArm.forward': 28, 'rightArm.elbow': 40, 'rightArm.palm': -70, 'torso.bend': 5 }, { rightHand: 'open', expression: 'smile' }, 1.2)]),
+});
+LIBRARY.dance_silly = LIBRARY.dance; LIBRARY.dance_wild = LIBRARY.dance;
 for (const e of Object.keys(EXPRESSIONS)) LIBRARY[`face_${e}`] = mv([st(e === 'wink' ? 0.15 : 0.35, {}, { expression: e }, e === 'wink' ? 0.35 : 5)]);
 for (const g of Object.keys(GAZE)) LIBRARY[`look_${g}`] = mv([st(0.4, g === 'closed' || g === 'viewer' ? {} : { 'head.turn': GAZE[g][0] * 0.8, 'head.nod': -GAZE[g][1] * 0.7 }, { gaze: g }, 2.5)]);
 export const MOVE_NAMES = Object.keys(LIBRARY);
@@ -200,7 +221,7 @@ const QUICK = [
   [/^wave (your )?left( hand)?$/, 'wave_left'], [/^wave( your)?( right)?( hand)?( (at|to) me)?$/, 'wave'],
   [/^nod( your head)?$/, 'nod'], [/^shake your head$/, 'shake_head'], [/^tilt your head$/, 'tilt_head'], [/^shrug( your shoulders)?$/, 'shrug'],
   [/^(give me a )?thumbs? up$/, 'thumbs_up'], [/^(make a |do a |give me a )?peace sign$/, 'peace'], [/^(clap|applaud)( your hands)?$/, 'clap'],
-  [/^(take a )?bow$/, 'bow'], [/^jump( up)?$/, 'jump'], [/^(crouch|squat)( down)?$/, 'crouch'], [/^spin( around)?$/, 'spin'], [/^dance( for me)?$/, 'dance'],
+  [/^(take a )?bow$/, 'bow'], [/^jump( up)?$/, 'jump'], [/^(crouch|squat)( down)?$/, 'crouch'], [/^spin( around)?$/, 'spin'], [/^dance( for me)?$/, 'dance'], [/^(dance silly|do a (silly|funny) dance)$/, 'dance_silly'], [/^(dance wildly|go wild)$/, 'dance_wild'], [/^cheer$/, 'cheer'], [/^(wave with both (hands|arms)|wave both (hands|arms)|do a big wave)$/, 'wave_big'], [/^(roll|stretch) your neck$/, 'roll_neck'], [/^scratch your head$/, 'scratch_head'], [/^(look at|check) your nails$/, 'check_nails'], [/^shake (out )?your arms$/, 'shake_arms'], [/^laugh (hard|really hard|out loud)$/, 'laugh_hard'],
   [/^sit( down)?( on the (sofa|couch))?$/, 'sit'], [/^sit( down)? on the (floor|ground|rug)$/, 'sit_floor'], [/^(raise|lift) your left (hand|arm)$/, 'raise_left_hand'], [/^(raise|lift) your( right)? (hand|arm)$/, 'raise_right_hand'],
   [/^(raise|lift|put) (both )?(your )?(hands|arms)( up)?( in the air)?$|^hands up$/, 'arms_up'], [/^(put your )?hands on (your )?hips$/, 'hands_on_hips'],
   [/^(cross|fold) your arms$/, 'cross_arms'], [/^point (at|to) me$/, 'point_at_viewer'], [/^turn around$/, 'turn_around'],
@@ -208,7 +229,7 @@ const QUICK = [
   [/^(lie|lay) down( on (your back|the floor))?$/, 'lie_down'], [/^kneel( down)?$/, 'kneel'], [/^(have a |do a )?stretch$/, 'stretch'], [/^yawn$/, 'yawn'], [/^(hug me|(give me )?a? ?hug)$/, 'hug'],
   [/^(beckon( me)?|wave me over)$/, 'beckon'], [/^(tuck|fix) your hair( behind your ear)?$/, 'tuck_hair'], [/^look around$/, 'look_around'], [/^giggle$/, 'giggle'], [/^salute( me)?$/, 'salute'], [/^(do a )?curtsy$/, 'curtsy'],
   [/^(flex|show me your muscles|flex your muscles)$/, 'flex'], [/^(stand|balance) on one (leg|foot)$/, 'stand_on_one_leg'], [/^(stand|go up) on (your )?tiptoes?$/, 'tiptoe'], [/^(do a )?kick$/, 'kick'], [/^march( on the spot| in place)?$/, 'march'], [/^sway$/, 'sway'], [/^shiver$/, 'shiver'],
-  [/^blow (me )?a kiss$/, 'blow_kiss'], [/^wink( at me)?$/, 'face_wink'], [/^smile( for me)?$/, 'face_smile'], [/^laugh$/, 'face_laugh'], [/^frown$/, 'face_sad'],
+  [/^blow (me )?a kiss$/, 'blow_kiss'], [/^wink( at me)?$/, 'face_wink'], [/^smile( for me)?$/, 'face_smile'], [/^laugh$/, 'laugh'], [/^frown$/, 'face_sad'],
   [/^(look|act|be) (sad|angry|surprised|scared|sleepy)$/, m => `face_${m[2]}`], [/^look (up|down|left|right)$/, m => `look_${m[1]}`],
   [/^(look at me|open your eyes)$/, 'look_viewer'], [/^close your eyes$/, 'look_closed'],
 ];

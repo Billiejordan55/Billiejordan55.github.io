@@ -1,4 +1,4 @@
-import { JOINTS, TOUCH, HANDS, EXPRESSIONS, GAZE, MOVE_NAMES } from './moves.js';
+import { JOINTS, TOUCH, HANDS, EXPRESSIONS, GAZE, MOVE_NAMES, isRecorded } from './moves.js';
 
 export const DEFAULTS = {
   name: 'Mira',
@@ -16,6 +16,7 @@ You are told how she is standing now and the last movement you wrote. Use them: 
 
 A move is a list of steps played in order. Each step has:
 - use: the name of a ready-made move, played in this place in the list. Use one whenever it is what they asked for or part of it: they look better than what you write. speed (1 is normal, 0.5 half as fast, 2 twice as fast) sets its pace, and joints or poses in the same step change it. Leave use out to write the step yourself. Ready-made moves: ${MOVE_NAMES.filter(n => !/^(face_|look_(?!around))/.test(n)).join(', ')}.
+  These are recorded from real people, with the whole body, hands and face: ${MOVE_NAMES.filter(isRecorded).join(', ')}. sit walks to the sofa and sits; she stays sitting while she talks and gestures, and gets up by herself when a movement needs her legs. laugh, laugh_hard and giggle differ in strength; dance_silly and dance_wild are other dances.
 - seconds: how long it takes to reach the pose. Ordinary gestures take 0.3 to 0.8, slow ones 1.5 to 4, fast repeated motion 0.12 to 0.25.
 - hold: how long to stay there before the next step.
 - joints: numbers for the parts that change. Parts you leave out stay as they are.

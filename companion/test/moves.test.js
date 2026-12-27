@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { quickMatch, cleanMove, LIBRARY, MOVE_NAMES, JOINTS } from '../src/moves.js';
+import fs from 'node:fs';
+import { SCENES, REST_POOL, FIDGETS, LISTEN, TALK, SEATED, SEATED_FIDGETS, STILL_HANDS, TONE } from '../src/scenes.js';
+import { quickMatch, cleanMove, LIBRARY, MOVE_NAMES, JOINTS, EXPRESSIONS, unrecorded } from '../src/moves.js';
 import { READER_PROMPT, situation, recall } from '../src/prompts.js';
 import { Spring, glide, through } from '../src/renderer/motion.js';
 import { Mind } from '../web/mind.js';
@@ -12,8 +14,19 @@ test('a step can use a ready-made move, change its pace and add to it', () => {
   assert.equal(LIBRARY.bow.steps[0].seconds, 0.8); // the original is untouched
 });
 test('one ready-made move finishes before the next starts', () => {
-  const m = cleanMove({ steps: [{ use: 'wave' }, { use: 'bow' }], repeat: 1, after: 'rest' }), n = LIBRARY.wave.steps.length;
-  assert.equal(m.steps.length, n + 1 + LIBRARY.bow.steps.length); assert.ok(m.steps[n].joints.some(j => j.joint === 'rightArm.out' && j.value === 9));
+  const m = cleanMove({ steps: [{ use: 'wave_left' }, { use: 'bow' }], repeat: 1, after: 'rest' }), n = LIBRARY.wave_left.steps.length;
+  assert.equal(m.steps.length, n + 1 + LIBRARY.bow.steps.length); assert.ok(m.steps[n].joints.some(j => j.joint === 'leftArm.out' && j.value === 9));
+});
+test('a move with a recording keeps its name, and falls back to computed steps without it', () => {
+  const m = cleanMove({ steps: [{ use: 'wave', speed: 5, poses: [{ slot: 'gaze', value: 'closed' }] }, { use: 'bow' }], repeat: 1, after: 'rest' });
+  assert.equal(m.steps[0].clip, 'wave'); assert.equal(m.steps[0].pace, 2); assert.equal(m.steps.length, 1 + LIBRARY.bow.steps.length);
+  const plain = unrecorded(m.steps[0]); assert.ok(plain.length > LIBRARY.wave.steps.length && plain.every(s => !s.clip && s.seconds > 0)); assert.ok(plain[0].poses.some(p => p.value === 'closed'));
+});
+test('every recording she can be asked for exists, and so does its face', () => {
+  const have = JSON.parse(fs.readFileSync(new URL('../web/motions.json', import.meta.url))).clips;
+  for (const [n, s] of Object.entries(SCENES)) { for (const c of s.clips) assert.ok(have[c], c); for (const [at, look] of s.face ?? []) assert.ok(at >= 0 && at < 1 && EXPRESSIONS[look], `${n} ${look}`); }
+  for (const c of [...REST_POOL, ...FIDGETS, ...LISTEN, ...SEATED, ...SEATED_FIDGETS, ...STILL_HANDS, ...Object.values(TALK).flat()]) assert.ok(have[c], c);
+  for (const e of Object.keys(TONE)) assert.ok(EXPRESSIONS[e] && TALK[TONE[e]], e);
 });
 test('nonsense in a step is dropped and long moves are capped', () => {
   assert.equal(cleanMove({ steps: [{ use: 'constructor' }, null, { use: 'fly' }] }), null);

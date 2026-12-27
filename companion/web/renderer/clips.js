@@ -2,26 +2,28 @@
 // Several recordings can play at once while one fades into the next; `pose` holds the blended result.
 export class Clips {
   constructor(file) {
-    this.rate = file.rate; this.bones = file.bones; this.list = file.clips; this.wide = 3 + 3 * file.bones.length;
+    this.bones = file.bones; this.list = file.clips; this.wide = 3 + 3 * file.bones.length;
     const raw = atob(file.data), bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
     this.data = new Int16Array(bytes.buffer);
     this.pose = { hips: [0, 0.923, 0], turns: Object.fromEntries(this.bones.map(b => [b, [0, 0, 0, 1]])) };
     this.playing = []; this.q = new Float64Array(4 * this.bones.length); this.sum = new Float64Array(4 * this.bones.length);
   }
   has(name) { return Object.hasOwn(this.list, name); }
-  seconds(name) { return (this.list[name][1] - 1) / this.rate; }
+  seconds(name) { const [, n, rate] = this.list[name]; return (n - 1) / rate; }
+  // A second set of players over the same recordings, for when her arms do something her legs don't.
+  again() { const c = Object.assign(Object.create(Clips.prototype), this); c.playing = []; c.q = new Float64Array(this.q.length); c.sum = new Float64Array(this.sum.length); c.pose = structuredClone(this.pose); return c; }
 
   // Starts a recording and fades the others out over `fade` seconds.
   start(name, { fade = 0.5, from = 0, pace = 1, loop = false } = {}) {
     for (const p of this.playing) { p.end = Math.min(p.end ?? 9, fade); }
-    const p = { name, t: from, pace, loop, fade: Math.max(fade, 0.01), age: 0, start: this.playing.length ? 0 : 1, end: null, left: null, w: 0 };
+    const p = { name, t: from, pace, loop, fade: Math.max(fade, 0.01), age: 0, start: this.playing.length ? 0 : 1, end: null, left: null, last: null };
     this.playing.push(p); return p;
   }
   get current() { return this.playing.at(-1); }
 
   // One recording at one moment, smoothed through the frames on either side.
   read(name, t, loop) {
-    const [first, n] = this.list[name], x = loop ? (t * this.rate) % (n - 1) : Math.min(Math.max(t * this.rate, 0), n - 1.0001), i = Math.floor(x), f = x - i, W = this.wide, d = this.data, q = this.q;
+    const [first, n, rate] = this.list[name], x = loop ? ((t * rate) % (n - 1) + n - 1) % (n - 1) : Math.min(Math.max(t * rate, 0), n - 1.0001), i = Math.floor(x), f = x - i, W = this.wide, d = this.data, q = this.q;
     const at = k => (first + (loop ? (k + n - 1) % (n - 1) : Math.min(Math.max(k, 0), n - 1))) * W, A = at(i - 1), B = at(i), C = at(i + 1), D = at(i + 2);
     const a = f * (f * (2 - f) - 1) / 2, b = (f * f * (3 * f - 5) + 2) / 2, c = f * (f * (4 - 3 * f) + 1) / 2, e = f * f * (f - 1) / 2;
     const hips = [0, 1, 2].map(k => (a * d[A + k] + b * d[B + k] + c * d[C + k] + e * d[D + k]) / 8000);
@@ -42,8 +44,6 @@ export class Clips {
     let total = 0; const hips = [0, 0, 0], S = this.sum; S.fill(0);
     for (const p of this.playing) {
       p.t += dt * p.pace; p.age += dt; if (p.end !== null) { p.left ??= p.end; p.left -= dt; }
-      const s = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-      p.w = Math.max(p.start, s(p.age / p.fade)) * (p.end === null ? 1 : s(p.left / Math.max(p.end, 0.01)));
     }
     this.playing = this.playing.filter(p => p.left === null || p.left > 0);
     // The newest recording takes its full share and the ones before it split the rest.
@@ -51,10 +51,14 @@ export class Clips {
     for (const p of this.playing) {
       const w = share.get(p); if (w < 1e-4) continue; total += w;
       const h = this.read(p.name, p.t, p.loop), q = this.q; for (let k = 0; k < 3; k++) hips[k] += h[k] * w;
-      for (let j = 0; j < q.length; j += 4) { const m = S[j] * q[j] + S[j + 1] * q[j + 1] + S[j + 2] * q[j + 2] + S[j + 3] * q[j + 3] < 0 ? -w : w; S[j] += q[j] * m; S[j + 1] += q[j + 1] * m; S[j + 2] += q[j + 2] * m; S[j + 3] += q[j + 3] * m; }
+      const near = p.last ?? Float64Array.from(this.bones.flatMap(b => this.pose.turns[b]));
+      // A turn and its negative are the same turn. Each recording sticks to one of the two, or a joint could flip half way through a fade.
+      for (let j = 0; j < q.length; j += 4) if (near[j] * q[j] + near[j + 1] * q[j + 1] + near[j + 2] * q[j + 2] + near[j + 3] * q[j + 3] < 0) for (let k = 0; k < 4; k++) q[j + k] *= -1;
+      p.last = Float64Array.from(q);
+      for (let j = 0; j < q.length; j += 4) { const m = w; S[j] += q[j] * m; S[j + 1] += q[j + 1] * m; S[j + 2] += q[j + 2] * m; S[j + 3] += q[j + 3] * m; }
     }
     if (!total) return;
     for (let k = 0; k < 3; k++) this.pose.hips[k] = hips[k] / total;
-    this.bones.forEach((b, i) => { const j = i * 4, l = 1 / Math.hypot(S[j], S[j + 1], S[j + 2], S[j + 3]), t = this.pose.turns[b]; for (let k = 0; k < 4; k++) t[k] = S[j + k] * l; });
+    this.bones.forEach((b, i) => { const j = i * 4, l = 1 / (Math.hypot(S[j], S[j + 1], S[j + 2], S[j + 3]) || 1), t = this.pose.turns[b]; for (let k = 0; k < 4; k++) t[k] = S[j + k] * l; });
   }
 }
