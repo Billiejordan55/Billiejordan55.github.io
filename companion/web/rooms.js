@@ -17,10 +17,17 @@ export function whichRoom(text) {
   const m = text.toLowerCase().replace(/[.!?,]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(?:(?:hey|ok|okay|so|yeah|yes|well|now|mira|please) )+/, '').replace(/ mira$/, '').match(GO);
   return m && /^(?:.* )?(?:go|back|head|come|get|walk|run|move|sit|step|wait|going|to|into|show me|meet me|take me|bring me|follow me)\b/.test(m[0]) ? Object.keys(NAMES).find(k => m.groups[k]) : null;
 }
+const SEAT_WORDS = { bed: 'bed|mattress', sofa: 'sofa|couch|settee', armchair: 'arm ?chair', chair: 'chair', table: '(?:kitchen |dining )?table', bench: 'bench', pouffe: 'pouffe?|foot ?stool|ottoman|cushion(?: thing)?', log: '(?:driftwood )?log' };
+const SIT = new RegExp(`^(?:(?:can|could|will|would) you |come(?: over)?(?: here)?(?: and)? |go(?: and)? |i want you to |let['’]?s )?(?:please |just )?(?:sit|take a seat|have a seat)(?: back)?(?: down)?(?: here| over here)?(?<a> (?:next to|beside|by|with|near) me)?(?: (?:on|in|at|onto) (?:the |your |my |our |this |that )?(?:edge of (?:the |your |my )?|end of (?:the |your |my )?)?(?:gold |red |round )*(?:${Object.entries(SEAT_WORDS).map(([k, w]) => `(?<${k}>${w})`).join('|')}))?(?<b> (?:next to|beside|by|with|near) me)?(?: (?:too|as well|again|now|then|instead|please|for me))*$`);
+// “sit on the bed”, “come sit next to me”. Returns { piece, beside }, or null when it isn't that. A plain “sit” counts too, with neither.
+export function askedToSit(text) {
+  const m = text.toLowerCase().replace(/[.!?,]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(?:(?:hey|ok|okay|so|yeah|yes|well|now|mira|please) )+/, '').replace(/ mira$/, '').match(SIT);
+  return m && { piece: Object.keys(SEAT_WORDS).find(k => m.groups[k]) ?? null, beside: !!(m.groups.a || m.groups.b) };
+}
 // What her instructions say about the rooms. hers and theirs: ids, theirs null when the user has no body.
 export function roomRules(hers, theirs = null) {
   const at = SPOTS[hers] ?? SPOTS.living, apart = theirs && theirs !== hers ? ` The user is in ${SPOTS[theirs].to}, and you can hear each other through the open doorway.` : '';
   return `Your apartment has five rooms, joined by open doorways: a living room, a kitchen, a bedroom, a balcony and a games room. You are in ${at.about}.${apart}
-When they want to go to one of these rooms, or agree when you suggest it, say something short and end your reply with [[room: living]], [[room: kitchen]], [[room: bedroom]], [[room: balcony]] or [[room: games]], which walks you both there. Don't use it when a room is only mentioned. The pool table, the darts and the arcade machines are there to look at and can't be played yet, so don't offer a game on them; blackjack and rock paper scissors can be played.`;
+When they want to go to one of these rooms, or agree when you suggest it, say something short and end your reply with [[room: living]], [[room: kitchen]], [[room: bedroom]], [[room: balcony]] or [[room: games]], which walks you both there. Don't use it when a room is only mentioned. You can play pool, darts and the red arcade machine, Star Drift, together in the games room. The blue machine, Night Maze, can only be watched, so don't offer a game on it.`;
 }
 export const roomName = id => ROOMS[id].name;

@@ -27,7 +27,7 @@ body { --kb: 0px; --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-in
   #chat-page, .folded #chat-page { bottom: calc(var(--bar) + var(--kb)); } #chat-page { height: calc((100% - var(--kb)) * .5); }
   #log { flex-basis: 0; } .folded #log { flex-basis: auto; }
   #moves, #your-moves:not([hidden]) + #moves { flex: 0 1 auto; max-height: 34vh; overflow-y: auto; overscroll-behavior: contain; } #your-moves:not([hidden]) + #moves { max-height: 17vh; } #emotes { max-height: 100px; }
-  #chat-page:has(#moves:not([hidden])) #log { display: none; } #chat-page:has(#moves:not([hidden])) { height: auto; }
+  #chat-page:has(#moves:not([hidden])) :is(#log, #check-in) { display: none; } #chat-page:has(#moves:not([hidden])) { height: auto; }
   .sheet { bottom: calc(var(--bar) + var(--kb)); } .typing .sheet { top: max(12px, var(--sat)); }
   #stick { left: calc(16px + var(--sal)); bottom: calc(var(--panel-top) + 10px); }
   #hint, .folded #hint { left: calc(118px + var(--sal)); right: 16px; top: auto; bottom: calc(var(--panel-top) + 42px); max-width: 230px; line-height: 1.5; }
@@ -50,7 +50,7 @@ body { --kb: 0px; --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-in
   #log { padding-top: 24px; } #form { border-radius: 26px; } #input { max-height: 74px; }
   .folded #log { max-height: 34vh; padding-bottom: 8px; }
   #moves, #your-moves:not([hidden]) + #moves { flex: 0 1 auto; max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; padding: 8px; } #your-moves:not([hidden]) + #moves { max-height: 24vh; } #emotes { max-height: 48px; }
-  #chat-page:has(#moves:not([hidden])) #log { display: none; } #chat-page:has(#moves:not([hidden])) { justify-content: flex-end; } #chat-page:has(#moves:not([hidden])) header { margin-bottom: auto; }
+  #chat-page:has(#moves:not([hidden])) :is(#log, #check-in) { display: none; } #chat-page:has(#moves:not([hidden])) { justify-content: flex-end; } #chat-page:has(#moves:not([hidden])) header { margin-bottom: auto; }
   .sheet { bottom: var(--kb); padding: calc(16px + var(--sat)) calc(18px + var(--sar)) 28px 18px; } .sheet h2 { margin-top: 24px; }
   #hint, .folded #hint { left: calc(var(--rail) + 132px); top: auto; bottom: 14px; max-width: 200px; line-height: 1.45; }
   #stick { left: calc(var(--rail) + 14px); bottom: 14px; }

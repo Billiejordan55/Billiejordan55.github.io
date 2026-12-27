@@ -2,7 +2,7 @@ import { Vector3 as V3, Quaternion as Q4, Matrix4, MathUtils } from 'three';
 import { JOINTS, HANDS, EXPRESSIONS, GAZE, LIBRARY, rest, isRecorded, recorded, unrecorded } from '../moves.js';
 import { SCENES, TONE, STILL_HANDS } from '../scenes.js';
 import { Clips, plain } from './clips.js';
-import { runUp, route } from './floor.js';
+import { runUp, route, clearFor } from './floor.js';
 import { Acting } from './acting.js';
 import { keepTime } from './rhythm.js';
 import { Spring, glide, through, wander, smooth, turnBy } from './motion.js';
@@ -33,6 +33,21 @@ for (const s of SIDES) { Object.assign(TRAIL, { [`${s}Arm.wrist`]: [24, 0.6], [`
 const deg = MathUtils.radToDeg, clamp = MathUtils.clamp;
 
 const clip = (name, pace = 1.2) => ({ clip: name, pace, seconds: 0.4, hold: 0, joints: [], poses: [] });
+
+// The floor a move takes once she is down on it, [to her right, to her left, behind, ahead] in metres from where she begins, or null when she stays on her feet. Measured from the moves in LIBRARY.
+export function sprawl(poses) {
+  const box = [-0.45, 0.45, -0.35, 0.35], grow = (i, m) => { box[i] = i % 2 ? Math.max(box[i], m) : Math.min(box[i], m); }; let low = false;
+  for (const v of poses) {
+    const p = v['body.pitch'], r = v['body.roll'], a = v['leftLeg.forward'], b = v['rightLeg.forward'], down = () => { low = true; };
+    if (Math.abs(p) > 40) { down(); if (Math.abs(p) > 130) { grow(2, -0.8); grow(3, 1); } else if (p > 0) grow(3, 1.5); else { grow(2, -1.55); grow(0, -0.6); grow(1, 0.6); } }
+    if (Math.abs(r) > 40) { down(); if (r > 0) grow(1, 1.55); else grow(0, -1.55); }
+    if (Math.min(a, b) > 100 && Math.max(v['leftLeg.knee'], v['rightLeg.knee']) < 75) { down(); grow(2, -0.9); } // sitting on the floor
+    if (Math.max(a, b) > 60 && Math.min(a, b) < -20) { down(); grow(0, -0.7); grow(1, 0.7); grow(2, -1.05); grow(3, 1.05); } // splits, a lunge
+    if (Math.min(v['leftLeg.out'], v['rightLeg.out']) > 50) { down(); grow(0, -1); grow(1, 1); }
+    if (Math.min(v['leftLeg.knee'], v['rightLeg.knee']) > 75 && Math.max(a, b) < 30) { down(); grow(2, -0.6); } // kneeling
+  }
+  return low ? box : null;
+}
 
 export class Body {
   constructor(root) {
@@ -167,6 +182,26 @@ export class Body {
     return Math.max(step.seconds, walk > 0.05 ? 0.35 + walk / 0.7 : 0, turn > 20 ? 0.4 + turn / 170 : 0);
   }
 
+  // Whether she is down on the floor, or on her way up from it, rather than on her feet or in a seat.
+  get low() { return this.tilt(this.base) > 20 || !!sprawl([this.base]); }
+  // Gets her back on her feet where she is.
+  rise() { return { seconds: 1.2, hold: 0, rise: true, joints: Object.keys(JOINTS).filter(j => /^(body\.(pitch|roll)|torso|head|(left|right)(Leg|Arm))/.test(j)).map(joint => ({ joint, value: rest(joint) })), poses: [{ slot: 'leftTouch', value: 'none' }, { slot: 'rightTouch', value: 'none' }] }; }
+  // Before she goes down on the floor: walks her to where there is room for it. Returns true when it has changed the queue.
+  makeRoom(step) {
+    if (step.placed || step.back || step.beat || step.rise || step.clip && SCENES[step.clip]?.whole) return false;
+    const plan = [step]; for (const s of this.queue) { if (s.back || s.rise || s.placed || s.clip && SCENES[s.clip]?.whole) break; plan.push(s); }
+    if (plan.some(s => s.joints.some(j => /^body\.[xz]$/.test(j.joint)))) return false;
+    const v = { ...this.base }, poses = plan.map(s => ({ ...Object.assign(v, this.goals(s)) })), box = sprawl(poses); if (!box) return false;
+    const low = this.low, b = this.base, at = { x: b['body.x'] + this.drift.x, z: b['body.z'] + this.drift.z, turn: b['body.turn'] };
+    if (low) { // already down: a change of a limb stays where it is, turning over to lie another way starts from her feet
+      const way = q => { const p = q['body.pitch'], r = q['body.roll']; return `${Math.abs(p) > 40 ? Math.sign(p) : 0},${Math.abs(r) > 40 ? Math.sign(r) : 0}`; }; if (poses.every(q => way(q) === way(b))) return false;
+      this.queue.unshift(this.rise(), step); return true;
+    }
+    const to = clearFor(at, box, this.others) ?? at, turned = to.turn - at.turn, rest = plan.map(s => ({ ...s, placed: true, goals: null, joints: s.joints.map(j => j.joint === 'body.turn' ? { ...j, value: j.value + turned } : j) })), go = p => ({ seconds: 0.6, hold: 0, placed: true, joints: Object.entries(p).map(([k, value]) => ({ joint: `body.${k}`, value })), poses: [] });
+    this.queue.splice(0, plan.length - 1); if (to === at || Math.hypot(to.x - at.x, to.z - at.z) < 0.02 && !turned) { this.queue.unshift(...rest); return true; }
+    const way = route([at.x, at.z], [to.x, to.z]); this.queue.unshift(...(way.length ? way.map(([x, z], i) => go(i === way.length - 1 ? to : { x, z })) : [go(to)]), ...rest); return true;
+  }
+
   // Walks over to the sofa, or to `seat` when it is set, turns round and sits.
   toSofa(step) {
     const to = this.seat ?? SOFA;
@@ -184,12 +219,14 @@ export class Body {
   }
 
   begin(step) {
+    if (step.clip && SCENES[step.clip]?.whole && !step.clip.endsWith('_up') && this.low) { this.queue.unshift(this.rise(), step); return; } // up off the floor before walking, sitting or dancing
     const touch = {}, A = this.acting; let length = 0;
     if (A) {
       if (!step.under || A.scene?.name !== step.under) A.drop();
       if (step.clip === 'sit') { if (A.posture !== 'sit') { this.queue.unshift(...this.toSofa(step)); return; } step = { ...step, clip: null }; }
       else if (step.clip === 'crouch' && A.posture === 'crouch') step = { ...step, clip: null };
       if (A.posture !== 'stand' && this.needsLegs(step)) { this.queue.unshift(clip(A.posture === 'sit' ? 'sit_up' : 'crouch_up'), step); return; }
+      if (this.makeRoom(step)) return;
       // Something that covers ground begins where there is room for it, and she walks back afterwards.
       const goes = SCENES[step.clip]?.goes; if (goes && !step.placed) {
         const b = this.base, at = { x: b['body.x'], z: b['body.z'], turn: b['body.turn'] }, to = runUp(at, goes, SCENES[step.clip].side, this.others), go = p => ({ seconds: 0.6, hold: 0, joints: Object.entries(p).map(([k, value]) => ({ joint: `body.${k}`, value })), poses: [] });

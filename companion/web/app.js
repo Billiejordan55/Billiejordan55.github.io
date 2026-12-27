@@ -25,7 +25,7 @@ import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
 import { Places, place, onPlace } from './renderer/places.js';
 import { OUT, whereTo } from './outings.js';
-import { SPOTS, roomName, roomRules, whichRoom } from './rooms.js';
+import { SPOTS, roomName, roomRules, whichRoom, askedToSit } from './rooms.js';
 import { Table } from './table.js';
 import { Activities } from './activities.js';
 import { React } from './react.js';
@@ -126,14 +126,16 @@ async function toGLB(gltf) {
 async function start3D() {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, keepPace.max));
-  scene = new THREE.Scene(); setTheScene(scene, renderer);
+  scene = new THREE.Scene();
+  const hers = download(small ? 'character-phone.json' : 'character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; });
+  setTheScene(scene, renderer, hers);
   camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
   follow = new FollowCamera(camera, canvas, scene); watchRoom(() => follow.subject); film = new Film(renderer);
 
   const loader = new GLTFLoader();
   // Load textures through <img>, because the page's security policy may refuse the default route.
   loader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'image-textures' }; });
-  const { scene: model } = await loader.parseAsync(await toGLB(JSON.parse(await download(small ? 'character-phone.json' : 'character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; }))), '');
+  const { scene: model } = await loader.parseAsync(await toGLB(JSON.parse(await hers)), '');
   dress(model, renderer);
   scene.add(model, new THREE.Group().add(record.disc)); record.disc.parent.userData.home = true; body = new Body(model); body.mood = 'warm'; follow.body = body; table.attach(body, scene, renderer, follow);
   you = new You({ scene, renderer, camera, canvas, follow, her: body, playing: what => screen !== 'welcome' && (what === 'seen' || !sheet() && !table.open), onWalk: () => walked(),
@@ -247,7 +249,7 @@ async function goOut(id) {
   if (mind.going !== id) return there; // somewhere else was picked on the way
   mind.going = null; $('going').textContent = ''; if (!there) add('note', `${OUT[id].name} couldn’t be loaded. Check your connection, then try again.`); return there;
 }
-onPlace(({ id }) => { if (body) body.seat = null; you?.arrive(); petting?.stop(); dog?.arrive(); music?.suggest(id === 'home' ? 'apartment' : id); mind.place = document.body.dataset.place = id; dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'place', id } })); });
+onPlace(({ id }) => { if (body) body.seat = null; you?.arrive(); follow?.face(180); petting?.stop(); dog?.arrive(); music?.suggest(id === 'home' ? 'apartment' : id); mind.place = document.body.dataset.place = id; dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'place', id } })); });
 document.body.dataset.place = 'home';
 // To another room of the apartment, on foot: she leads the way, and the user's own character comes too. The camera follows as always.
 async function visit(id) {
@@ -393,8 +395,11 @@ async function send(spoken = false, gift = null) {
   const asked = gift || toDog ? null : outfitNamed(text), changed = asked && changeInto(asked); // “wear the dress”
   if (asked && !changed) add('note', GOODS[asked].reward ? `The ${GOODS[asked].name.toLowerCase()} is unlocked by an achievement.` : `The ${GOODS[asked].name.toLowerCase()} is in the store, for ${GOODS[asked].price} play coins.`);
   if (changed) mind.lastMove = `changing into ${GOODS[asked].tell}`;
-  const out = gift || toDog || asked ? null : whereTo(text) ?? whichRoom(text); if (OUT[out]) goOut(out); else if (out) visit(out);
-  const tune = gift || toDog || out || asked ? null : musicCommand(text, music.on), show = gift || toDog || tune || out || asked ? null : sceneNamed(text, id => wallet.owns(id)), began = gift || toDog || tune || show || out || asked ? null : doing.hear(text), quick = toDog || tune || began || out || asked ? null : gift?.move ?? show?.id ?? ((you?.body && askedToWalk(text)) || quickMatch(text));
+  const chair = gift || toDog || asked || table.open || doing.on ? null : askedToSit(text);
+  if (chair && you?.perform('sit', chair) === false) { remarkOn(chair.beside || you.seated ? 'There’s no room left next to you, so I’ll stand right here.' : 'That one’s taken, so I’ll stand right here.'); answered(); return; }
+  if (chair) { did('move'); mind.lastMove = 'the ready-made move sit'; scenePlaying = null; petting?.stop(); }
+  const out = gift || toDog || asked || chair ? null : whereTo(text) ?? whichRoom(text); if (OUT[out]) goOut(out); else if (out) visit(out);
+  const tune = gift || toDog || out || asked || chair ? null : musicCommand(text, music.on), show = gift || toDog || tune || out || asked || chair ? null : sceneNamed(text, id => wallet.owns(id)), began = gift || toDog || tune || show || out || asked || chair ? null : doing.hear(text), quick = toDog || tune || began || out || asked || chair ? null : gift?.move ?? show?.id ?? ((you?.body && askedToWalk(text)) || quickMatch(text));
   if (began === 'done') { answered(); return; } // “next page”, “let’s stop”
   if (toDog) tellDog(toDog); else if (dog && /\bruby\b/i.test(text)) dog.do('look');
   if (tune) { const ready = tune.do === 'dance' && (music.playing || music.play('second-floor')); // she starts once the beat is there to follow, and stops with it
@@ -403,7 +408,7 @@ async function send(spoken = false, gift = null) {
   else if (quick === 'dance' && music.on) { dance(); mind.lastMove = 'the ready-made move dance'; }
   else if (quick) { perform(quick); if (!gift && !['STOP', 'REST'].includes(quick)) did('move'); mind.lastMove = `the ready-made move ${quick}`; }
   sending = true; $('send').disabled = true; mind.aloud = !!speech; mind.calling = !!talk?.call;
-  const bubble = add('them waiting', '…'); let started = false, commanded = !!(quick || tune || toDog || began || out || asked);
+  const bubble = add('them waiting', '…'); let started = false, commanded = !!(quick || tune || toDog || began || out || asked || chair);
   if (!commanded) mind.readCommand(text, body && (you.body ? body.describe().replace(/(, )?body\.(x|z|turn) -?[\d.]+/g, '').replace(/^, /, '') || 'standing normally, facing the user' : body.describe())).then(c => {
     if (!c) return;
     commanded = true; perform(c.action === 'stop' ? 'STOP' : c.action === 'rest' ? 'REST' : c.move); if (c.action === 'move') did('move');

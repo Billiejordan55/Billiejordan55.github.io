@@ -20,7 +20,7 @@ export class React {
     const c = this.canvas; let from = null, wait = 0; const off = () => { this.tip.hidden = true; this.reach.show(null); };
     c.addEventListener('pointerdown', e => { off(); from = e.button === 0 && e.isPrimary && !e.shiftKey ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; });
     c.addEventListener('pointerup', e => { if (from && !this.you.body && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6 && e.timeStamp - from.t < 400) this.click(e); from = null; }); // with a body, renderer/you.js asks first
-    c.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || e.buttons || performance.now() - wait < 80) return; const hit = this.under(e); wait = performance.now(); this.point(hit, e); });
+    c.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || e.buttons || this.doing.game || performance.now() - wait < 80) return; const hit = this.under(e); wait = performance.now(); this.point(hit, e); });
     c.addEventListener('pointerleave', off);
   }
   under(e) { return this.ready() ? this.reach.pick(e) : null; }
@@ -78,6 +78,7 @@ export class React {
 
   // Each frame, after the rest has decided where she looks and before her body moves.
   before(dt) {
+    if (this.doing.game !== this.playing) { this.playing = this.doing.game; this.tip.hidden = true; this.reach.show(null); } // in a game the mouse is for aiming, so nothing glows under it
     this.t += dt; const w = this.you.them;
     if (this.turnTo !== null) { if (w && w.up && !w.going && !this.doing.on) w.face = this.turnTo; this.turnTo = null; }
     if (this.look) { if (this.t < this.look.until) this.body.viewer = this.look.at; else this.look = null; }

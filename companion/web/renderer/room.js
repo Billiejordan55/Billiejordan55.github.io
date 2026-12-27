@@ -55,13 +55,15 @@ const CITY = /* glsl */`
   }`;
 // The camera may go anywhere. A side of a room dissolves, with whatever is fixed to it, when it comes between the camera and whoever the view is of. `gap` says how far each side has gone: left, right, back (toward -z), front, and `lid` the ceiling.
 const OPEN = /* glsl */`
-  uniform vec4 gap, rim; uniform float lid;
+  uniform vec4 gap, rim; uniform float lid, lamp;
   float gone( vec3 p ) {
     vec4 k = gap * vec4( step( p.x, rim.x ), step( rim.y, p.x ), step( p.z, rim.z ), step( rim.w, p.z ) );
-    return max( max( max( k.x, k.y ), max( k.z, k.w ) ), lid * step( 2.7, p.y ) );
+    return max( max( max( k.x, k.y ), max( k.z, k.w ) ), max( lid * step( 2.7, p.y ), lamp * step( 1.8, p.y ) * step( abs( p.x - 6.45 ), 0.2 ) * step( abs( p.z - 2.05 ), 0.8 ) ) );
   }
   void dissolve( vec3 p ) { if ( fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) < gone( p ) ) discard; }`;
-const sides = Object.fromEntries(Object.entries(ROOMS).map(([id, { box: [a, b, c, d], deep = [] }]) => [id, { gap: { value: new THREE.Vector4() }, lid: { value: 0 }, rim: { value: id === 'living' ? new THREE.Vector4(-3.38, 3.5, -3.12, 4.05) : new THREE.Vector4(a + (deep[0] ?? 0.55), b - (deep[1] ?? 0.55), c + (deep[2] ?? 0.55), d - (deep[3] ?? 0.7)) } }]));
+// The lamp over the pool table goes too while a game is seen from above.
+const lamp = { value: 0 }; let noLamp = false; export const hideLamp = on => { noLamp = on; };
+const sides = Object.fromEntries(Object.entries(ROOMS).map(([id, { box: [a, b, c, d], deep = [] }]) => [id, { gap: { value: new THREE.Vector4() }, lid: { value: 0 }, lamp, rim: { value: id === 'living' ? new THREE.Vector4(-3.38, 3.5, -3.12, 4.05) : new THREE.Vector4(a + (deep[0] ?? 0.55), b - (deep[1] ?? 0.55), c + (deep[2] ?? 0.55), d - (deep[3] ?? 0.7)) } }]));
 // Who the view is of: a function that gives { x, z }. Without one it is her.
 let watched = null; export const watchRoom = f => { watched = f; };
 const ramp = THREE.MathUtils.smoothstep;
@@ -69,6 +71,7 @@ const ramp = THREE.MathUtils.smoothstep;
 export function between(at, c, p) { const past = p <= at ? c - at : at - c; return ramp(past, -0.3, 0); }
 // ease: how much of the way to go now, so that walking through a door doesn't make the walls jump.
 export function openSides(c, p, ease = 1) {
+  lamp.value += (noLamp - lamp.value) * ease;
   const apart = ramp(Math.hypot(c.x - p.x, c.z - p.z), 0.5, 1.1); // through somebody's own eyes there is nothing in between
   for (const id in ROOMS) {
     const [a, b, d, e] = ROOMS[id].box, s = sides[id], v = s.gap.value;
@@ -80,7 +83,7 @@ export function openSides(c, p, ease = 1) {
 export function goneAt(p) {
   let id = roomAt(p.x, p.z); if (!id) { let near = Infinity; for (const k in ROOMS) { const [a, b, c, d] = ROOMS[k].box, far = Math.hypot(Math.max(a - p.x, 0, p.x - b), Math.max(c - p.z, 0, p.z - d)); if (far < near) { near = far; id = k; } } }
   const { gap: { value: o }, rim: { value: e }, lid } = sides[id];
-  return Math.max(p.x <= e.x ? o.x : 0, p.x >= e.y ? o.y : 0, p.z <= e.z ? o.z : 0, p.z >= e.w ? o.w : 0, p.y > 2.7 ? lid.value : 0);
+  return Math.max(p.x <= e.x ? o.x : 0, p.x >= e.y ? o.y : 0, p.z <= e.z ? o.z : 0, p.z >= e.w ? o.w : 0, p.y > 2.7 ? lid.value : 0, p.y > 1.8 && Math.abs(p.x - 6.45) < 0.2 && Math.abs(p.z - 2.05) < 0.8 ? lamp.value : 0);
 }
 const TOUCH = /* glsl */`
   uniform vec4 body[ 13 ];
@@ -243,10 +246,10 @@ const BONES = [['LeftFoot', 0.10], ['RightFoot', 0.10], ['LeftLeg', 0.09], ['Rig
 // Someone else in the room, whose feet and hips darken the floor as hers do. Null for nobody.
 export function alsoHere(bones) { also = bones; if (!bones) for (let i = 5; i < 8; i++) shared.body.value[i].set(0, -9, 0, 0.1); }
 let also = null; const ALSO = [['LeftFoot', 0.11], ['RightFoot', 0.11], ['Hips', 0.17]];
-// onRoom(fn) is told the id of each further room as it appears.
-const told = new Set(); export const onRoom = f => told.add(f);
+// onRoom(fn) is told the id of each further room as it appears, and at once of those already there.
+const told = new Set(), there = []; export const onRoom = f => { told.add(f); there.forEach(id => f(id)); };
 // Adds the apartment. It fills in once its files arrive; until then she stands in the dark, so nothing else has to wait.
-export function buildRoom(scene, renderer, base = 'room/') {
+export function buildRoom(scene, renderer, first = null, base = 'room/') {
   const group = new THREE.Group(); group.name = 'apartment'; scene.add(group);
   const loader = new THREE.TextureLoader(), sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy()), load = async (name, colour = true, most = 0) => { const t = await loader.loadAsync(base + name); if (most && LEVEL.small) shrink(t, most); if (colour) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = sharp; return t; };
   const glass = (shader, z, more, id = 'living', [a, b] = ROOMS[id].window, y = 1.5, tall = 2.6) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, tall).translate((a + b) / 2, y, z), new THREE.ShaderMaterial({ uniforms: { ...shared, ...sides[id] }, vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }', fragmentShader: shader, ...more })); m.name = 'window'; return m; };
@@ -272,14 +275,15 @@ export function buildRoom(scene, renderer, base = 'room/') {
       vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = ( projectionMatrix * vec4( mat3( viewMatrix ) * position, 1.0 ) ).xyww; }' })); sky.frustumCulled = false; sky.renderOrder = 1; sky.name = 'sky'; // last of the solid things, so it only fills gaps
     group.add(...parts, pane, rain, sky); others(); return true;
   })().catch(e => { console.error('The apartment could not be loaded.', e); return false; });
-  // The other rooms follow one at a time, once the living room is up. Until then their doorways show the city.
+  // The other rooms follow one at a time, once the living room is up and `first` (her own download) is done, so they don't slow it. Until then their doorways show the city.
   const others = async () => {
+    await Promise.resolve(first).catch(() => {});
     for (const id of ['kitchen', 'games', 'balcony', 'bedroom']) try {
       const [data, map, floor, gloss] = await Promise.all([fetch(`${base}${id}.json`).then(r => { if (!r.ok) throw new Error(`${id}.json: ${r.status}`); return r.json(); }), load(`${id}.webp`, true, 1280), load(`${id}-floor.webp`, true, 768), load(`${id}-gloss.webp`, false)]);
       const { window: w, air, box } = ROOMS[id], falling = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }, add = buildShapes(data, map, floor, gloss, id);
       if (w) add.push(glass(GLASS, ROOM.minZ, {}, id), glass(RAIN, ROOM.minZ + 0.002, falling, id)); if (air) add.push(glass(RAIN, box[2] - 0.35, falling, id, [box[0] - 0.4, box[1] + 0.6], 1.2, 4.4));
       if (id === 'games') { machines = arcades(box[1] - 0.04); add.push(machines.group); }
-      group.add(...add); for (const f of told) f(id);
+      group.add(...add); there.push(id); for (const f of told) f(id);
     } catch (e) { console.error(`The ${ROOMS[id].name.toLowerCase()} could not be loaded.`, e); }
   };
   return { group, ready };
