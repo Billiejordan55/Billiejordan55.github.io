@@ -5,11 +5,13 @@
 <title>Companion</title>
 <meta name="claude:search" content="A 3D companion to talk with by voice or text. A realistic woman with tied-up brown hair and a gold brocade jacket fills the screen in a dim, cinematic room, with chat floating beside her. You walk around the room as your own character, in third or first person. She remembers what you tell her and moves when told to in plain English, and plays music to listen to together. Deals blackjack for play money at a table in her apartment. Has a store where play money buys furniture, lights, accessories, scenes and gifts for her, a memories page and a profile for her personality and voice. Also known as an AI companion or avatar chat.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c1316">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Marcellus&display=swap">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="music.css">
 <link rel="stylesheet" href="photo.css">
+<link rel="stylesheet" href="phone.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }</script>
 </head>
 <body data-view="welcome">
@@ -53,7 +55,8 @@
 </nav>
 
 <div id="views"><button id="reset-view">Reset view</button><button id="open-photo">Photo</button><button id="open-music">Music</button><button id="see-dog" hidden>Ruby</button><button id="look-at" hidden></button></div>
-<p id="hint"><span class="mouse"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or click to walk, <kbd>Shift</kbd> to run, <kbd>E</kbd> to sit, scroll in for first person, <kbd>Enter</kbd> to chat</span><span class="touch">Tap the floor to walk there. Pinch in for first person</span></p>
+<div id="stick" aria-hidden="true"><i></i></div>
+<p id="hint"><span class="mouse"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or click to walk, <kbd>Shift</kbd> to run, <kbd>E</kbd> to sit, scroll in for first person, <kbd>Enter</kbd> to chat</span><span class="touch">Push the circle or tap the floor to walk. Pinch in for first person</span></p>
 
 <main id="chat-page">
   <header><h1 id="name">Mira</h1><button id="start-call" hidden><svg><use href="#i-call"/></svg>Call</button><button id="speaks" aria-pressed="true" hidden>Voice on</button><button id="fold" aria-pressed="false">Hide chat</button></header>

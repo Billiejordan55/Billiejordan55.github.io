@@ -6,6 +6,8 @@ import { Acting } from './acting.js';
 import { keepTime } from './rhythm.js';
 import { Spring, glide, through, wander, smooth, turnBy } from './motion.js';
 import { Hair } from './hair.js';
+import { Lips } from './lips.js';
+import { Reader } from '../lipsync.js';
 
 // All rotations here are in the character's rest axes: X is her left, Y is up, Z is the way she faces.
 // For a bone, local = parentRest⁻¹ · d · boneRest, so `d` can be written in those axes whatever the rig's own axes are.
@@ -56,7 +58,7 @@ export class Body {
     this.touch = { left: {}, right: {} };
     this.expr = { neutral: 1 }; this.exprTarget = 'neutral'; this.gaze = [0, 0]; this.eyesClosed = 0; this.gazeName = 'viewer';
     this.queue = []; this.active = null; this.mood = 'neutral'; this.moodW = 1; this.moodEnds = 0; this.lookAge = 9; this.goal = 'neutral';
-    this.blinkAt = 2; this.blink = 0; this.saccade = [0, 0]; this.saccadeAt = 1; this.mouth = []; this.viseme = {}; this.gait = 0; this.gaitPhase = 0;
+    this.blinkAt = 2; this.blink = 0; this.saccade = [0, 0]; this.saccadeAt = 1; this.reader = new Reader(); this.lips = new Lips(this.meshes, { gain }); this.mouth = null; this.gait = 0; this.gaitPhase = 0;
     this.last = { x: 0, z: 0, turn: 0 };
   }
 
@@ -250,7 +252,7 @@ export class Body {
   feel(look, strength = 0.7, seconds = 25) { if (!Object.hasOwn(EXPRESSIONS, look)) return; this.mood = look; this.moodW = clamp(strength, 0, 1); this.moodEnds = this.time + seconds; }
 
   // Shapes the mouth along with text as it appears.
-  say(text) { for (const c of text.toLowerCase()) if (this.mouth.length < 600) this.mouth.push(c); }
+  say(text) { this.reader.add(text); }
 
   // ---- posing ----
   set(name, d) { const r = this.rest[name]; this.bones[name].quaternion.copy(r.parentInv).multiply(d).multiply(r.q); }
@@ -298,7 +300,7 @@ export class Body {
 
   // ---- the small things she does without being told ----
   idle(dt) {
-    const T = this.time, S = this.s, talking = !!this.mouthShape || this.mouth.length > 0, made = 1 - S.clips.x; // `made`: how much of her is computed
+    const T = this.time, S = this.s, talking = !!this.mouthShape || this.reader.busy, made = 1 - S.clips.x; // `made`: how much of her is computed
     S.calm.to(this.frozen ? 0.12 : this.busy ? 0.55 : 1, 4, 1, dt);
     // Breathing quickens after effort.
     let work = 0; for (const k of ['leftLeg.knee', 'rightLeg.knee', 'leftArm.forward', 'rightArm.forward', 'leftArm.out', 'rightArm.out']) work += Math.abs(this.speed[k]);
@@ -647,18 +649,17 @@ export class Body {
     // The eyeballs turn in their sockets; the shapes above move the lids with them.
     for (const S of ['LeftEye', 'RightEye']) if (this.bones[S]) this.set(S, chain(rot(Y, this.gaze[0]), rot(X, -this.gaze[1] * 0.8)));
 
-    this.mouthT = (this.mouthT ?? 0) + dt; let shape = this.shape ?? null;
-    // While she speaks, `mouthShape` holds weights by mouth shape, set every frame by voice.js; otherwise the text itself drives the mouth.
-    const lips = this.mouthShape; if (lips) { this.mouth.length = 0; shape = this.shape = null; }
-    this.speaking = (this.speaking ?? 0) + ((lips ? 1 : 0) - (this.speaking ?? 0)) * Math.min(1, dt * 10);
-    if (this.speaking > 0.01) for (const m in out) if (/^(mouth|jaw)/.test(m)) out[m] *= 1 - this.speaking * (1 - (KEPT[m.replace(/(Left|Right)$/, '')] ?? 0.2));
-    if (!lips && this.mouthT > 0.058) { this.mouthT = 0; shape = this.shape = this.mouth.length ? visemeOf(this.mouth.shift()) : null; }
-    for (const n of VISEMES) { if (lips) { const w = this.viseme[n] ?? 0; out[`viseme_${n}`] = this.viseme[n] = w + (clamp(lips[n] ?? 0, 0, 1) - w) * Math.min(1, dt * 30); continue; } const w = this.viseme[n] ?? 0; this.viseme[n] = w + ((n === shape ? 0.6 : 0) - w) * Math.min(1, dt * 15); out[`viseme_${n}`] = this.viseme[n]; }
-
-    const open = Math.max(out.jawOpen ?? 0, ...VISEMES.map(n => this.viseme[n]), out.mouthPucker ?? 0);
-    out.mouthClose = Math.max(out.mouthClose ?? 0, 0.16 * (1 - clamp(open * 5, 0, 1)));
-    out.mouthClose = Math.max(out.mouthClose, this.viseme.PP * 0.28); // m, b and p meet
-    for (const m of this.meshes) for (const [n, i] of Object.entries(m.morphTargetDictionary)) m.morphTargetInfluences[i] = clamp(out[n] ?? 0, 0, 1) * gain(n);
+    // While she speaks, `mouthShape` is where her mouth should be, set every frame by voice.js; without sound, the text itself drives it.
+    if (this.mouthShape) this.reader.clear();
+    const speech = this.mouthShape ?? this.reader.step(dt), was = this.mouth ?? speech, quick = Math.min(1, dt * 45);
+    if (speech) { this.mouth = {}; for (const k in speech) this.mouth[k] = was[k] + (speech[k] - was[k]) * quick; }
+    this.speaking = (this.speaking ?? 0) + ((speech ? 1 : 0) - (this.speaking ?? 0)) * Math.min(1, dt * (speech ? 20 : 8));
+    const much = this.speaking > 0.01 ? this.speaking : 0; if (!much) this.mouth = null;
+    if (much) for (const m in out) if (/^(mouth|jaw)/.test(m)) out[m] *= 1 - much * (1 - (KEPT[m.replace(/(Left|Right)$/, '')] ?? 0.2));
+    // Her lips rest just closed.
+    out.mouthClose = Math.max(out.mouthClose ?? 0, 0.16 * (1 - clamp(Math.max(out.jawOpen ?? 0, out.mouthPucker ?? 0) * 5, 0, 1)) * (1 - much));
+    if (much && this.mouth) this.lips.apply(out, this.mouth, much);
+    for (const m of this.meshes) for (const [n, i] of Object.entries(m.morphTargetDictionary)) m.morphTargetInfluences[i] = clamp(out[n] ?? 0, /^mouth(Stretch|Dimple)/.test(n) ? -1 : 0, 1) * gain(n);
   }
 }
 // This face's shapes are gentle, so some are pushed past their usual limit, and her lips rest just closed.
@@ -666,6 +667,3 @@ const GAIN = { mouthSmile: 2.9, mouthFrown: 1.8, cheekSquint: 2.6, browDown: 1.8
 // How much of an expression's mouth is left while she speaks. The rest makes room for her lips.
 const KEPT = { mouthSmile: 0.55, mouthFrown: 0.55 };
 const gain = n => GAIN[n.replace(/(Left|Right)$/, '')] ?? 1;
-const VISEMES = ['aa', 'E', 'I', 'O', 'U', 'PP', 'FF', 'TH', 'DD', 'kk', 'CH', 'SS', 'nn', 'RR'];
-const LETTER = { a: 'aa', e: 'E', i: 'I', y: 'I', o: 'O', u: 'U', w: 'U', p: 'PP', b: 'PP', m: 'PP', f: 'FF', v: 'FF', t: 'DD', d: 'DD', k: 'kk', g: 'kk', c: 'kk', q: 'kk', x: 'kk', j: 'CH', s: 'SS', z: 'SS', n: 'nn', l: 'nn', r: 'RR' };
-const visemeOf = c => LETTER[c] ?? null;
