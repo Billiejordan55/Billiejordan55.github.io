@@ -25,10 +25,10 @@ export function dress(model, renderer) {
     if (n === 'eyes') eye.push(o); if (n === 'skin') face = o;
   });
   for (const o of eye) watchLids(o, face);
-  // A second, see-through pass gives the hair fine soft edges round the solid strands.
-  for (const o of soft) {
-    const s = o.clone(), m = hair(o.material); Object.assign(m, { transparent: true, depthWrite: false, alphaToCoverage: false, alphaTest: 0.02, name: 'hair-edges' });
-    s.material = m; s.castShadow = false; s.renderOrder = 2; s.frustumCulled = false; o.parent.add(s); if (s.isSkinnedMesh) s.bind(o.skeleton, o.bindMatrix);
+  // Two more passes over the hair: soft see-through strands, then their depth alone, so that the camera's blur knows they are there.
+  for (const o of soft) for (const [name, order, look] of [['hair-edges', 2, { transparent: true, depthWrite: false, alphaTest: 0.02 }], ['hair-depth', 3, { transparent: true, colorWrite: false, alphaTest: 0.45 }]].slice(0, LEVEL.name === 'low' ? 1 : 2)) {
+    const s = o.clone(), m = hair(o.material, false); Object.assign(m, { alphaToCoverage: false, name }, look);
+    s.material = m; s.castShadow = false; s.renderOrder = order; s.frustumCulled = false; o.parent.add(s); if (s.isSkinnedMesh) s.bind(o.skeleton, o.bindMatrix);
   }
 }
 
@@ -52,8 +52,9 @@ export function setTheScene(scene, renderer) {
     const l = new THREE.SpotLight(color, power, 0, angle, 0.8); l.position.set(...from); l.target.position.set(...to); scene.add(l, l.target);
     if (shadow) { l.castShadow = true; l.shadow.mapSize.setScalar((soft > 3 ? 2048 : 1024) * LEVEL.shadow); l.userData.full = soft > 3 ? 2048 : 1024; l.shadow.bias = -0.0006; l.shadow.normalBias = 0.016; l.shadow.camera.near = 1; l.shadow.camera.far = 8; l.shadow.radius = soft; }
   };
-  spot('#e6eef0', 27, [-1.7, 2.3, 2.6], [0, 1.2, 0], 0.5, true); spot('#a3bcc6', 8, [2.4, 1.5, 2.4], [0, 1.2, 0], 0.6);
-  spot('#ffbd85', 26, [1.5, 2.3, -2.0], [0, 1.4, 0], 0.55, true, 2); spot('#ffcfa3', 16, [-1.7, 2.1, -1.9], [0, 1.4, 0], 0.55, true, 2);
+  // The main light is close to eye level and near the front: from high up or far to the side it digs hard shadows under the brow, nose and jaw.
+  spot('#f1ece8', 24, [-1.0, 1.95, 3.0], [0, 1.2, 0], 0.5, true); spot('#b9c6cc', 15, [2.0, 1.45, 2.6], [0, 1.2, 0], 0.6);
+  spot('#ffbd85', 17, [1.5, 2.3, -2.0], [0, 1.4, 0], 0.55, true, 2); spot('#ffcfa3', 13, [-1.7, 2.1, -1.9], [0, 1.4, 0], 0.55, true, 2);
 
   buildRoom(scene, renderer); neonGlow.value = 0.3; // film.js adds the rest of the glow
 }

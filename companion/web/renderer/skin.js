@@ -16,7 +16,7 @@ const SKIN_LIGHT = swap(LIGHT, 'vec3 irradiance = dotNL * directLight.color;', `
 
 export function skin(o) {
   const face = !!o.close, m = new THREE.MeshPhysicalMaterial({
-    map: o.map, normalMap: o.normalMap, normalScale: new THREE.Vector2(0.75, -0.75), color: '#fbeee8', roughness: 0.55, specularIntensity: 0.6,
+    map: o.map, normalMap: o.normalMap, normalScale: new THREE.Vector2(0.75, -0.75), color: new THREE.Color(1.03, 1.0, 1.0), roughness: 0.55, specularIntensity: 0.6,
     clearcoat: 0.09, clearcoatRoughness: 0.34, sheen: 0.12, sheenRoughness: 0.45, sheenColor: new THREE.Color('#ffd9c4'), // skin oil, and the fine down that catches light at the edges
   });
   m.onBeforeCompile = s => {
@@ -63,7 +63,7 @@ function poreTexture() {
 // ---- eyes ----
 // The iris sits behind a clear dome, so it shifts as you look round her. The lids shade the white, and a line of moisture lies along the lower one.
 export function eyes(o) {
-  const m = new THREE.MeshPhysicalMaterial({ map: o.map, roughness: 0.42, specularIntensity: 0.5, clearcoat: 1, clearcoatRoughness: 0.035, color: '#e2dcd8', envMapIntensity: 1.0 });
+  const m = new THREE.MeshPhysicalMaterial({ map: o.map, roughness: 0.42, specularIntensity: 0.5, clearcoat: 1, clearcoatRoughness: 0.035, color: '#e2dcd8', envMapIntensity: 0.55 });
   m.userData.lids = { eyeTurn: { value: new THREE.Matrix3() }, eyeAt: { value: new THREE.Vector3() }, eyeShut: { value: 0 } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, m.userData.lids);
@@ -126,7 +126,8 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
 }
 void RE_Direct_Physical(`).replace('#define RE_Direct RE_Direct_Physical', '#define RE_Direct RE_Direct_Hair').replace('#define RE_Direct\t\t\t\tRE_Direct_Physical', '#define RE_Direct RE_Direct_Hair').replace(/#define\s+RE_Direct\s+RE_Direct_Physical/, '#define RE_Direct RE_Direct_Hair');
 
-export function hair(o) {
+// Dense hair is drawn solid. Thin locks (the right part of the hair picture) are only ever blended, or they break up into dark dashes.
+export function hair(o, solid = true) {
   const m = new THREE.MeshPhysicalMaterial({ map: o.map, vertexColors: true, roughness: 0.62, specularIntensity: 0.25, envMapIntensity: 0.3, side: THREE.DoubleSide, alphaTest: 0.38, alphaToCoverage: true, color: new THREE.Color(0.74, 0.70, 0.68) });
   m.onBeforeCompile = s => {
     s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec3 hairDir; varying vec3 vHairDir;'), '#include <skinnormal_vertex>', `#include <skinnormal_vertex>
@@ -137,7 +138,11 @@ export function hair(o) {
       #endif`);
     let f = swap(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vHairDir; vec3 hairAlong; float hairShift; float hairSpark;');
     f = swap(f, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = nonPerturbedNormal = normalize( vNormal );'); // both sides of a strand are lit as one head of hair
-    f = swap(f, '#include <map_fragment>', `#include <map_fragment>
+    f = swap(f, '#include <map_fragment>', `
+      #ifdef HAIR_SOLID
+        if ( vMapUv.x > 0.375 ) discard;
+      #endif
+      #include <map_fragment>
       float strandTone = dot( sampledDiffuseColor.rgb, vec3( 4.0 ) ); hairAlong = normalize( vHairDir ); hairShift = ( fract( strandTone * 1.7 ) - 0.5 ) * 0.16; hairSpark = 0.4 + 1.2 * saturate( strandTone );`);
     s.fragmentShader = swap(f, '#include <lights_physical_pars_fragment>', HAIR_LIGHT);
   };

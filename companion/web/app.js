@@ -32,7 +32,7 @@ import { Groove } from './renderer/groove.js';
 import { Record } from './renderer/record.js';
 
 const small = LEVEL.small && canUnpack(); // phones download smaller copies, made by avatar/pack-phone.py
-const CHARACTER_BYTES = small ? 3621896 : 19291172;
+const CHARACTER_BYTES = small ? 3434649 : 20307227;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind();
 let body = null, you = null, sending = false, voice = null, talk = null, table = null, music = null;

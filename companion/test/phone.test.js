@@ -18,8 +18,9 @@ test('a phone gets the same shapes, to within a twentieth of a millimetre', asyn
   for (const f of ['character', 'you/man', 'you/woman']) {
     const full = json(`${f}.json`), raw = Buffer.from(full.buffers[0].uri.split(',')[1], 'base64'), { gltf, data } = await unpack(json(`${f}-phone.json`)); let checked = 0;
     assert.deepEqual(gltf.meshes, full.meshes); assert.deepEqual(gltf.materials, full.materials);
-    const where = (g, a) => g.bufferViews[a.bufferView].byteOffset ?? 0, small = Buffer.from(data.buffer);
+    const hair = full.materials.findIndex(m => m.name === 'hair'), where = (g, a) => g.bufferViews[a.bufferView].byteOffset ?? 0, small = Buffer.from(data.buffer);
     for (const m of full.meshes) for (const p of m.primitives) {
+      if (p.material === hair) { const [a, b] = [full, gltf].map(g => g.accessors[p.indices].count); assert.ok(b > a * 0.5 && b < a * 0.85, 'some strands are left out'); continue; }
       const pos = full.accessors[p.attributes.POSITION]; for (let i = 0; i < pos.count * 3; i++) { const a = raw.readFloatLE(where(full, pos) + i * 4), b = small.readFloatLE(where(gltf, pos) + i * 4); if (Math.abs(a - b) > 5e-5) assert.fail(`${f} ${m.name} ${a} ${b}`); checked++; }
       const idx = full.accessors[p.indices], size = idx.count * 2; if (idx.componentType === 5123) assert.ok(raw.subarray(where(full, idx), where(full, idx) + size).equals(small.subarray(where(gltf, idx), where(gltf, idx) + size)), m.name);
     }
