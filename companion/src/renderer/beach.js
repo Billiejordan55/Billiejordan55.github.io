@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SKY, skyDome, skyLight, bakedThings, pictures, json, unpack, shorts, swap } from './places.js';
+import { SKY, skyDome, skyLight, bakedThings, leafy, pictures, json, unpack, shorts, swap } from './places.js';
 
 // A beach a few minutes before sunset. The scenery comes from places/beach.py; the sun, the sea and the fire are worked out here.
 // The sand is flat where people walk, the water is toward -z, and her log stands where the sofa stands at home, so sitting down works the same way.
@@ -41,7 +41,7 @@ const SWASH = /* glsl */`
   }`;
 
 function sandMaterial(u, sand, grain) {
-  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, metalness: 0 }); Object.assign(u, { sandMap: { value: sand }, grainMap: { value: grain } });
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, metalness: 0 }); m.userData.maps = [sand, grain]; Object.assign(u, { sandMap: { value: sand }, grainMap: { value: grain } });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nvarying vec3 vAt;'), '#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
@@ -111,17 +111,6 @@ function sea(u) {
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.name = 'sea'; return mesh;
 }
 
-// Leaves and grass move with the wind, and glow when the sun is behind them.
-function leafy(u, more, sway) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.9 });
-  m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, u);
-    s.vertexShader = swap(swap(swap(s.vertexShader, '#include <common>', `#include <common>\nuniform float time; varying vec3 vTint; ${more}`), '#include <beginnormal_vertex>', '#include <beginnormal_vertex>'), '#include <begin_vertex>', `#include <begin_vertex>\n${sway}`);
-    let f = swap(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vTint; uniform vec3 sunDir, sunLight;'); f = swap(f, '#include <map_fragment>', 'diffuseColor.rgb = vTint;');
-    s.fragmentShader = swap(f, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nvec3 sunView = ( viewMatrix * vec4( sunDir, 0.0 ) ).xyz; totalEmissiveRadiance += vTint * vec3( 1.25, 1.3, 0.5 ) * sunLight * 0.05 * ( 0.35 + pow( max( dot( normalize( - vViewPosition ), sunView ), 0.0 ), 3.0 ) ) * ( 0.3 + abs( dot( normal, sunView ) ) );`);
-  };
-  return m;
-}
 const srgb = v => { const c = v / 255; return c < 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 function palms(u, data) {
   const group = new THREE.Group(), material = leafy(u, 'attribute vec4 tint; attribute float tone;', `vTint = tint.rgb * tone; float a = time * 1.1 + instanceMatrix[ 3 ].x * 0.7 + instanceMatrix[ 0 ].x * 3.0, far = tint.a * tint.a;
@@ -137,7 +126,7 @@ function grass(u, spots) {
   const p = [], tint = [], index = []; let seed = 3; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   for (let b = 0; b < 26; b++) {
     const a = r() * 6.28, lean = 0.12 + 0.5 * r(), tall = 0.45 + 0.55 * r(), x0 = (r() - 0.5) * 0.22, z0 = (r() - 0.5) * 0.22, w = 0.006 + 0.004 * r(), n = p.length / 3, dry = r();
-    for (let k = 0; k <= 4; k++) { const t = k / 4, out = lean * t * t, y = tall * (t - 0.28 * lean * t * t), wide = w * (1 - t * 0.92); for (const s of [-1, 1]) { p.push(x0 + Math.cos(a) * out - Math.sin(a) * wide * s, y, z0 + Math.sin(a) * out + Math.cos(a) * wide * s); const c = 0.35 + 0.65 * t; tint.push((0.13 + 0.16 * dry) * c, (0.13 + 0.07 * dry) * c, 0.05 * c, t); } }
+    for (let k = 0; k <= 4; k++) { const t = k / 4, out = lean * t * t, y = tall * (t - 0.28 * lean * t * t), wide = w * (1 - t * 0.92); for (const s of [-1, 1]) { p.push(x0 + Math.cos(a) * out - Math.sin(a) * wide * s, y, z0 + Math.sin(a) * out + Math.cos(a) * wide * s); const c = 0.35 + 0.65 * t; tint.push((0.30 + 0.20 * dry) * c, (0.27 + 0.10 * dry) * c, 0.11 * c, t); } }
     for (let k = 0; k < 4; k++) { const i = n + k * 2; index.push(i, i + 1, i + 3, i, i + 3, i + 2); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 4)); g.setIndex(index); g.computeVertexNormals(); g.attributes.normal.array.forEach((_, i, a) => { if (i % 3 === 1) a[i] = Math.abs(a[i]) + 0.6; });
@@ -154,7 +143,7 @@ function fire(u) {
       float tongues( vec2 p ) { return vn( p ) * 0.55 + vn( p * 2.1 + 5.0 ) * 0.3 + vn( p * 4.3 + 9.0 ) * 0.15; }
       void main() { float t = time * 1.9 + n * 17.0; vec2 p = q; p.x += ( tongues( vec2( q.x * 1.6 + n * 9.0, q.y * 2.2 - t ) ) - 0.5 ) * 0.95 * q.y; float body = 1.0 - abs( p.x ) / ( 0.62 * pow( 1.0 - q.y, 0.75 ) * smoothstep( -0.10, 0.16, q.y ) + 1e-3 );
         float f = body * 0.95 + ( tongues( vec2( p.x * 2.6 + n * 4.0, q.y * 2.6 - t * 1.25 ) ) - 0.62 ) * ( 0.9 + 1.6 * q.y ); float a = smoothstep( 0.0, 0.55, f ); if ( a < 0.004 ) discard;
-        vec3 c = mix( vec3( 1.0, 0.10, 0.008 ), vec3( 1.0, 0.44, 0.08 ), smoothstep( 0.05, 0.6, f ) ); c = mix( c, vec3( 1.0, 0.78, 0.36 ), smoothstep( 0.5, 1.0, f ) ); gl_FragColor = vec4( c * a * 1.25 * smoothstep( 0.0, 0.10, q.y + 0.02 ), 1.0 );\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` }));
+        vec3 c = mix( vec3( 1.0, 0.10, 0.008 ), vec3( 1.0, 0.44, 0.08 ), smoothstep( 0.05, 0.6, f ) ); c = mix( c, vec3( 1.0, 0.66, 0.24 ), smoothstep( 0.5, 1.0, f ) ); gl_FragColor = vec4( c * a * 1.0 * smoothstep( 0.0, 0.10, q.y + 0.02 ), 1.0 );\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` }));
   flames.frustumCulled = false; flames.renderOrder = 3;
   const n = 26, s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => (i * 0.618034 * 7.3) % 1), 3));
   const sparks = new THREE.Points(s, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
@@ -167,7 +156,7 @@ function fire(u) {
 export async function build({ renderer, base }) {
   const get = pictures(base, renderer), [data, sky, sand, grain, water, map, normal, light] = await Promise.all([json(`${base}beach.json`), get('sky.webp', { colour: true }), get('sand.webp'), get('grain.webp', { tile: true }), get('sea.webp', { tile: true }), get('things.webp', { colour: true }), get('things-normal.webp'), get('things-light.webp', { colour: true, lod: false })]);
   sky.wrapS = THREE.RepeatWrapping; water.anisotropy = 4;
-  const sunColour = new THREE.Color(1, 0.50, 0.20), u = { time: { value: 20 }, seaMap: { value: water }, skyMap: { value: sky }, skyFit: { value: new THREE.Vector2(0.54, 4) }, sunDir: { value: toSun(SUN[1]) }, sunGlow: { value: new THREE.Vector3(9, 5.2, 2.1) }, sunLight: { value: new THREE.Vector3(1, 0.50, 0.20).multiplyScalar(16) }, skyGain: { value: 0.42 },
+  const sunColour = new THREE.Color(1, 0.50, 0.20), u = { time: { value: 20 }, seaMap: { value: water }, skyMap: { value: sky }, skyFit: { value: new THREE.Vector2(0.54, 4) }, sunDir: { value: toSun(SUN[1]) }, sunGlow: { value: new THREE.Vector3(9, 5.2, 2.1) }, sunLight: { value: new THREE.Vector3(1, 0.50, 0.20).multiplyScalar(12) }, skyGain: { value: 0.42 },
     feet: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, -9, 0, 0.1)) } };
   const group = new THREE.Group(); group.name = 'beach';
 
@@ -179,14 +168,14 @@ export async function build({ renderer, base }) {
   const ground = new THREE.Mesh(land, sandMaterial(u, sand, grain)); ground.receiveShadow = true; ground.name = 'sand';
 
   const things = bakedThings(unpack(data.things), { map, light, normal, top: 4 }), dome = skyDome(u);
-  const sun = new THREE.DirectionalLight(sunColour, 16), glow = new THREE.PointLight('#ff8a3c', 5, 9, 1.8), soft = new THREE.DirectionalLight('#ffe9d6', 0.9);
+  const sun = new THREE.DirectionalLight(sunColour, 11), glow = new THREE.PointLight('#ff8a3c', 5, 9, 1.8), soft = new THREE.DirectionalLight('#ffe6d2', 2.1);
   sun.position.copy(toSun(LIGHT)).multiplyScalar(40); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 2.5; Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 8.5, bottom: -2.5, near: 5, far: 75 });
   glow.position.set(FIRE[0], 0.42, FIRE[1]); soft.position.set(-1.8, 1.7, 3.2);
   group.add(ground, sea(u), things, palms(u, data), grass(u, data.grass), dome, ...fire(u), sun, sun.target, soft, soft.target, glow);
 
   const bounce = new THREE.Mesh(new THREE.CircleGeometry(40, 32).rotateX(-Math.PI / 2).translate(0, -1.4, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.24, 0.165, 0.105) })), environment = skyLight(renderer, dome, [bounce]);
   const still = matchMedia('(prefers-reduced-motion: reduce)'), feet = [['LeftFoot', 0.09], ['RightFoot', 0.09], ['Hips', 0.17], ['LeftLeg', 0.08]], at = new THREE.Vector3();
-  return { group, environment, light: 1, background: null, floor: FLOOR, uniforms: u,
+  return { group, environment, light: 1.5, exposure: 0.5, background: null, floor: FLOOR, uniforms: u,
     update(dt, _, body) {
       const t = u.time.value = (u.time.value + dt * (still.matches ? 0.25 : 1)) % 3600; glow.intensity = 5 + Math.sin(t * 11) * 0.5 + Math.sin(t * 17.3 + 1) * 0.45 + Math.sin(t * 5.1) * 0.4; glow.position.x = FIRE[0] + Math.sin(t * 7) * 0.02;
       if (body) feet.forEach(([n, r], i) => { at.setFromMatrixPosition(body.bones[n].matrixWorld); u.feet.value[i].set(at.x, at.y, at.z, r); });

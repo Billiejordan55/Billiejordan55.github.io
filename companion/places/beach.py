@@ -135,7 +135,7 @@ for i in range(7): tube('drift', [(3.55 + rnd.uniform(-.1, .1), .05 + .055 * (i 
 B, T = (-2.25, -.25), 17
 def blanket(u, w):
     x, z = (u - .5) * 1.9, (w - .5) * 1.45; X, Z = turned(x, z, B, T); return X, .014 + .016 * fbm(X * 3.3, 0, Z * 3.3, 7, 3) + .02 * max(0, math.sin(x * 5 + z * 3 + 1)) ** 6 + .012 * math.exp(-min(.95 - abs(x), .72 - abs(z)) * 30) * math.sin(x * 11 + z * 9), Z
-o = grid('rug1', blanket, 95, 72); o.data.materials.append(MATS['rug2'][0]); o.data.materials.append(MATS['rug3'][0])
+o = grid('rug1', blanket, 95, 72); o.data.flip_normals(); o.data.materials.append(MATS['rug2'][0]); o.data.materials.append(MATS['rug3'][0])
 for i, p in enumerate(o.data.polygons): c = i % 95 / 95; p.material_index = 1 if min(abs(c - q) for q in (.12, .88, .5)) < .035 else 2 if min(abs(c - q) for q in (.19, .81, .43, .57)) < .012 else 0
 bx, bz = turned(-.62, -.42, B, T)
 box('wicker', bx, .03, bz, .42, .23, .29, .03, 3, T + 8); box('wicker', bx, .262, bz, .44, .022, .31, .008, 2, T + 8); tube('wicker', [(bx + math.cos(a) * .19, .2 + math.sin(a) * .25, bz - math.cos(a) * .03) for a in np.linspace(0, math.pi, 18)], .010, 8); cushion('cloth', *turned(-.18, -.52, B, T)[:1], .02, turned(-.18, -.52, B, T)[1], .36, .06, .28, T - 20)

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { setFloor } from './floor.js';
 
-// Where the two of them are. Home is the apartment. The others are fetched the first time someone goes there, and kept for the visit.
+// Where the two of them are. Home is the apartment. The others are fetched when someone goes there and thrown away when they leave, because phones close pages that use too much memory.
 // place.id is 'home', 'beach' or 'cafe'. onPlace(fn) is told once a new place is showing.
 export const PLACES = {
   home: { name: 'Home' },
@@ -14,7 +14,7 @@ const told = new Set(); export const onPlace = f => { told.add(f); return () => 
 export class Places {
   // cover(true) hides the view while the scenery changes behind it, and cover(false) shows it again. Both may take a moment.
   constructor({ scene, renderer, camera, body, base = '', cover = async () => {}, atHome = [] }) {
-    Object.assign(this, { scene, renderer, camera, body, base, cover, atHome }); this.made = {}; this.going = null; this.wanted = 'home'; this.home = null; this.now = null; this.at = new THREE.Vector3();
+    Object.assign(this, { scene, renderer, camera, body, base, cover, atHome }); this.going = null; this.wanted = 'home'; this.home = null; this.now = null; this.at = new THREE.Vector3();
   }
   // Resolves to whether they arrived. Asking for somewhere else on the way changes where they end up.
   async goTo(id) {
@@ -26,25 +26,30 @@ export class Places {
   }
   async move(id) {
     let next = null;
-    try { if (id !== 'home') next = await (this.made[id] ??= this.build(id)); }
-    catch (e) { console.error(`${PLACES[id].name} could not be loaded.`, e); delete this.made[id]; this.wanted = place.id; return false; } // trying again fetches it again
-    if (this.wanted !== id) return true; // they changed their mind while it was loading
+    try { if (id !== 'home') next = await this.build(id); }
+    catch (e) { console.error(`${PLACES[id].name} could not be loaded.`, e); this.wanted = place.id; return false; }
+    if (this.wanted !== id) { if (next) this.clear(next); return true; } // they changed their mind while it was loading
     await this.cover(true); this.leaveHome(id !== 'home');
-    if (this.now) this.now.group.visible = false; this.now = next; const { scene, camera, renderer } = this;
-    if (next) { next.group.visible = true; scene.environment = next.environment; scene.environmentIntensity = next.light; scene.background = next.background; scene.fog = null; camera.far = 1500; }
+    const was = this.now; this.now = next; const { scene, camera, renderer } = this;
+    if (next) { next.group.visible = true; scene.environment = next.environment; scene.environmentIntensity = next.light; scene.background = next.background; scene.fog = null; camera.far = 1500; renderer.toneMappingExposure = next.exposure ?? 1; }
     camera.updateProjectionMatrix(); setFloor(next?.floor);
     Object.assign(place, { id, name: PLACES[id].name }); this.arrive(); for (const f of told) f(place);
     // The graphics card prepares her for the new light while the view is still covered.
     try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn('compile', e); }
-    await this.cover(false); return true;
+    if (was) this.clear(was); await this.cover(false); return true;
   }
   async build(id) { const { build } = await PLACES[id].load(), made = await build({ ...this, base: `${this.base}${id}/` }); made.group.visible = false; this.scene.add(made.group); return made; }
+  clear({ group, environment }) {
+    this.scene.remove(group); const done = new Set([environment]);
+    group.traverse(o => { o.geometry?.dispose(); o.shadow?.dispose?.(); if (o.isInstancedMesh) o.dispose(); if (!o.material) return; const m = o.material; for (const v of [...Object.values(m), ...Object.values(m.uniforms ?? {}).map(u => u?.value), ...(m.userData.maps ?? [])]) if (v?.isTexture) done.add(v); m.dispose(); });
+    for (const t of done) t.dispose();
+  }
   // Puts away what belongs to the apartment, light included, or brings it all back.
   leaveHome(out) {
-    const { scene, camera } = this; if (out === !!this.home) return;
-    if (!out) { for (const o of this.home.hidden) o.visible = true; const { environment, environmentIntensity, background, fog, far } = this.home; Object.assign(scene, { environment, environmentIntensity, background, fog }); camera.far = far; this.home = null; for (const f of this.atHome) f(true); return; }
+    const { scene, camera, renderer } = this; if (out === !!this.home) return;
+    if (!out) { for (const o of this.home.hidden) o.visible = true; const { environment, environmentIntensity, background, fog, far, exposure } = this.home; Object.assign(scene, { environment, environmentIntensity, background, fog }); camera.far = far; renderer.toneMappingExposure = exposure; this.home = null; for (const f of this.atHome) f(true); return; }
     const { environment, environmentIntensity, background, fog } = scene;
-    this.home = { environment, environmentIntensity, background, fog, far: camera.far, hidden: scene.children.filter(o => o.visible && (o.isSpotLight || o.name === 'apartment' || o.userData.home === true)) };
+    this.home = { environment, environmentIntensity, background, fog, far: camera.far, exposure: renderer.toneMappingExposure, hidden: scene.children.filter(o => o.visible && (o.isSpotLight || o.name === 'apartment' || o.userData.home === true)) };
     for (const o of this.home.hidden) o.visible = false; for (const f of this.atHome) f(false);
   }
   // She arrives on her feet, in the middle, facing the way she does at home.
@@ -98,4 +103,15 @@ export function bakedThings(geometry, { map, light, normal, top, strength = 1, s
     s.fragmentShader = swap(f, '#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('irradiance += getIBLIrradiance( geometryNormal );', ''));
   };
   const mesh = new THREE.Mesh(geometry, m); mesh.castShadow = mesh.receiveShadow = true; return mesh;
+}
+// Leaves and grass move with the wind, and glow when the sun is behind them.
+export function leafy(u, more, sway) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.9 });
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = swap(swap(swap(s.vertexShader, '#include <common>', `#include <common>\nuniform float time; varying vec3 vTint; ${more}`), '#include <beginnormal_vertex>', '#include <beginnormal_vertex>'), '#include <begin_vertex>', `#include <begin_vertex>\n${sway}`);
+    let f = swap(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vTint; uniform vec3 sunDir, sunLight;'); f = swap(f, '#include <map_fragment>', 'diffuseColor.rgb = vTint;');
+    s.fragmentShader = swap(f, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nvec3 sunView = ( viewMatrix * vec4( sunDir, 0.0 ) ).xyz; totalEmissiveRadiance += vTint * vec3( 1.25, 1.3, 0.5 ) * sunLight * 0.05 * ( 0.35 + pow( max( dot( normalize( - vViewPosition ), sunView ), 0.0 ), 3.0 ) ) * ( 0.3 + abs( dot( normal, sunView ) ) );`);
+  };
+  return m;
 }
