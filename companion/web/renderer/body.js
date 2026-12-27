@@ -124,6 +124,8 @@ export class Body {
   }
   get busy() { return !!(this.active || this.queue.length); }
   unwind() { for (const j of ['body.turn', 'body.pitch', 'body.roll']) { const a = this.base[j], b = turnBy(a); this.base[j] = b; if (j === 'body.turn') this.last.turn += b - a; } }
+  // Whether she is turned over, or about to be.
+  get tumbling() { const t = j => Math.abs(j ?? 0) > 20, to = s => s && (t(s['body.pitch']) || t(s['body.roll'])); return !!(this.drift.x || this.drift.z || this.tilt(this.base) > 20 || to(this.active?.to) || this.queue.some(s => !s.clip && to(this.goals(s)))); }
   // How far she is from upright, however many times she has turned over.
   tilt(v) { const r = Math.PI / 180; return deg(Math.acos(clamp(Math.cos(v['body.pitch'] * r) * Math.cos(v['body.roll'] * r), -1, 1))); }
 
@@ -199,7 +201,7 @@ export class Body {
       from[j] = this.base[j]; v0[j] = this.speed[j];
       v1[j] = then && j in then && !j.startsWith('face.') && !(next.back && j === 'body.turn') ? through((to[j] - from[j]) / seconds, (then[j] - to[j]) / nextSeconds) : 0;
     }
-    this.active = { t: 0, seconds, hold, to, touch, from, v0, v1, touchFrom: { left: { ...this.touch.left }, right: { ...this.touch.right } } };
+    this.active = { t: 0, home: step.home, seconds, hold, to, touch, from, v0, v1, touchFrom: { left: { ...this.touch.left }, right: { ...this.touch.right } } };
   }
 
   advance(dt) {
@@ -503,7 +505,7 @@ export class Body {
       if (Math.hypot(d.x, d.z) > 0.05) this.origin ??= { x: this.base['body.x'], z: this.base['body.z'] };
       for (const k of ['x', 'z']) { const j = `body.${k}`, a = this.active; this.base[j] += d[k]; this.last[k] += d[k]; this.v[j] += d[k]; if (a && j in a.to) { a.from[j] += d[k]; } d[k] = 0; }
     }
-    if (this.origin && !this.busy && !this.frozen && this.plant > 0.95 && this.tilt(this.base) < 1) { const o = this.origin; this.origin = null; this.queue.push({ seconds: 1, hold: 0, joints: [{ joint: 'body.x', value: o.x }, { joint: 'body.z', value: o.z }], poses: [] }); }
+    if (this.origin && !this.busy && !this.frozen && this.plant > 0.95 && this.tilt(this.base) < 1) { const o = this.origin; this.origin = null; this.queue.push({ seconds: 1, hold: 0, home: true, joints: [{ joint: 'body.x', value: o.x }, { joint: 'body.z', value: o.z }], poses: [] }); }
   }
 
   // Puts the feet on their planted spots and lowers the hips as far as the legs need.
