@@ -114,3 +114,12 @@ dialog::backdrop { background: #0009; } dialog h2 { margin: 16px 0 6px; } dialog
   #welcome { align-items: flex-end; padding: 20px 20px calc(24px + var(--sab)); } #welcome > div { width: min(440px, 100%); margin-inline: auto; } #welcome h1 { margin-bottom: 10px; } #welcome p { font-size: 16px; } #welcome > div > .primary { margin: 20px 0 12px; } #welcome .sample { margin-top: 14px; }
   [data-view=welcome] #shade { background: linear-gradient(to top, #0c1316 30%, #0c1316d9 46%, transparent 68%); }
 }
+
+/* The user's own character. */
+#hint { display: none; position: fixed; left: calc(var(--rail) + 24px); bottom: 78px; max-width: min(360px, 40vw); font-size: 14px; line-height: 1.9; color: var(--quiet); pointer-events: none; transition: opacity 1.5s 4s; } #hint.done { opacity: 0; }
+.embodied[data-view=chat] #hint { display: block; } #hint .touch { display: none; } kbd { display: inline-block; min-width: 22px; margin-right: 3px; padding: 1px 6px; border-radius: 6px; background: var(--raised); color: var(--silk); font: inherit; font-size: 13px; text-align: center; }
+.folded #hint { bottom: auto; top: 76px; }
+@media (hover: none) { #hint .mouse { display: none; } #hint .touch { display: inline; } }
+#your-moves { flex: none; padding: 2px 12px 0; background: var(--panel); border-radius: 20px 20px 0 0; } #your-moves .label { margin: 10px 2px 6px; } #emotes { max-height: 19vh; overflow-y: auto; gap: 6px; } #emotes button { padding: 6px 14px; font-size: 15px; }
+#chat-page:not(:has(#moves:not([hidden]))) #your-moves { display: none; } #your-moves:not([hidden]) + #moves { max-height: 26vh; overflow-y: auto; padding-top: 0; border-radius: 0 0 20px 20px; }
+@media (max-width: 640px), (max-width: 860px) and (orientation: portrait) { #hint, .folded #hint { max-width: none; left: 16px; top: calc(66px + env(safe-area-inset-top, 0px)); bottom: auto; } }

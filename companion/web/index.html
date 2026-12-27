@@ -45,11 +45,13 @@
   <button data-go="profile"><svg><use href="#i-profile"/></svg>Profile</button>
 </nav>
 
-<div id="views"><button id="reset-view">Reset view</button></div>
+<div id="views"><button id="reset-view">Reset view</button><button id="look-at" hidden></button></div>
+<p id="hint"><span class="mouse"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or click to walk, <kbd>Shift</kbd> to run, <kbd>E</kbd> to sit, scroll in for first person, <kbd>Enter</kbd> to chat</span><span class="touch">Tap the floor to walk there. Pinch in for first person</span></p>
 
 <main id="chat-page">
   <header><h1 id="name">Mira</h1><button id="speaks" aria-pressed="true" hidden>Voice on</button><button id="fold" aria-pressed="false">Hide chat</button></header>
   <div id="log" role="log" aria-live="polite"></div>
+  <div id="your-moves" hidden><p class="label" id="emotes-label">You</p><div id="emotes" class="chips" role="group" aria-labelledby="emotes-label"></div><p class="label her">Mira</p></div>
   <div id="moves" role="group" aria-label="Moves" hidden></div>
   <div id="voice" hidden><span id="voice-status" role="status"></span><button id="hush" hidden>Stop talking</button></div>
   <form id="form">
@@ -96,6 +98,10 @@
     <p id="settings-error" role="status"></p>
     <div id="save-bar" hidden><span>Not saved yet</span><button type="button" id="cancel">Discard</button><button class="primary">Save</button></div>
   </form>
+  <h2>Your character</h2>
+  <p>The person you walk around as. Change it whenever you like.</p>
+  <div class="chips you-pick"><button type="button" data-you="man">A man</button><button type="button" data-you="woman">A woman</button><button type="button" data-you="none">No character</button></div>
+  <p class="hint" id="you-status" role="status"></p>
   <h2>Your account</h2>
   <p>You’re using <span class="her">Mira</span> through Claude. An account of your own is still to come.</p>
   <div class="row"><claude-share></claude-share><button id="leave">Back to the welcome page</button></div>

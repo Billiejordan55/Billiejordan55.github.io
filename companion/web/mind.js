@@ -52,7 +52,7 @@ const tidy = (t, max) => typeof t === 'string' ? t.replace(/\[\[[\s\S]*?\]\]|\[\
 const ALOUD_RULES = `Your replies are being spoken aloud to the user, and they may be speaking to you. Write for the ear: short natural sentences, no symbols or abbreviations that sound odd read out. The words are also shown on screen, so an emoji is fine if it suits you and them. It is shown but not spoken, so put it at the end of a sentence and never let it stand in for a word. Their words may have been transcribed slightly wrong, so go with the likely meaning.`;
 
 export class Mind {
-  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.aloud = false; this.opening = null; this.saving = 0; this.onChange = () => {}; this.chunk = null; }
+  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.aloud = false; this.opening = null; this.saving = 0; this.onChange = () => {}; this.scene = () => ''; this.chunk = null; }
 
   async start() {
     const claude = window.claude;
@@ -157,6 +157,7 @@ export class Mind {
   // Everything she knows going into a reply. Old chats are looked up here on the page, and only what fits is sent.
   remembered(text, recent) {
     const now = Date.now(), parts = [`It is ${new Date(now).toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' })}.`];
+    const scene = this.scene(); if (scene) parts.push(scene);
     let facts = this.memory;
     if (facts.length > FACTS) { const keep = new Set([...facts.slice(-40), ...facts.filter(m => m.typed), ...related(text, facts, 10)]); facts = facts.filter(m => keep.has(m)); }
     parts.push(`What you remember about the user:\n${facts.map(m => `[${m.id}] ${m.typed ? `In their own words: “${m.text}”` : m.text} (${m.when})`).join('\n') || 'No facts yet.'}`);
@@ -311,7 +312,7 @@ export class Mind {
     const { name, personality } = this.person;
     for (const k of ['name', 'personality']) if (p[k]?.trim()) this.person[k] = p[k].trim();
     if (this.person.name !== name || this.person.personality !== personality) this.person.before = { name, personality };
-    for (const k of ['voice', 'speaks', 'room', 'opens']) if (p[k] !== undefined) this.person[k] = p[k];
+    for (const k of ['voice', 'speaks', 'room', 'opens', 'you']) if (p[k] !== undefined) this.person[k] = p[k];
     if (!this.db) return false;
     this.saving++;
     const write = (this.personWrite ?? Promise.resolve()).then(() => this.db.person.set({ ...this.person }));
