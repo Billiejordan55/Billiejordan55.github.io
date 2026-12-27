@@ -4,8 +4,14 @@ import { Vector3 } from 'three';
 import { Hands } from './renderer/hands.js';
 import { Things, PLACES, DRINKS, DISHES } from './renderer/things.js';
 import { DRAWINGS, FILMS, SHEET, sketch, long, show, running } from './renderer/pictures.js';
-import { SEATS, isFree } from './renderer/floor.js';
+import { SEATS, isFree, roomOf } from './renderer/floor.js';
 import { goneAt } from './renderer/room.js';
+import { PoolTable } from './renderer/pool-table.js';
+import { rack } from './pool.js';
+import { WAITS, startPool } from './poolgame.js';
+import { Dartboard } from './renderer/dartboard.js';
+import { THROWS_FROM, startDarts } from './dartsgame.js';
+import { AT_MACHINE, startDrift } from './arcadegame.js';
 
 const V = (x, y, z) => new Vector3(x, y, z), pick = l => l[Math.floor(Math.random() * l.length)], RAD = Math.PI / 180;
 const STOP = Symbol('stopped');
@@ -47,6 +53,12 @@ export const ACTIVITIES = {
     words: /^(stretch|exercise|work ?out|do( some| a)?( bit of)? (yoga|stretch(es|ing)?|exercises?|workout))\b/ },
   rps: { name: 'Rock paper scissors', says: 'playing rock paper scissors with the user', at: { x: 0, z: -0.2, turn: 0 }, you: [0, 0.95, 180], both: [1.15, 0.1, 3.2, [0, 0, 0.5]], tall: [0.75, 0.1, 2.4], view: [0.12, 0.06, 2.3],
     words: /^(play |have a (game|round) of )?(rock[, ]*(and )?paper[, ]*(and )?scissors?|rps)\b/ },
+  pool: { name: 'Play pool', says: 'playing pool with the user in the games room', at: WAITS, you: [6.2, 0.46, 0], view: null,
+    words: /^(play |have a (game|round) of |shoot )?(some |a game of )?(pool|billiards|eight ?ball|8 ?ball)$|^(play|shoot) (some |a game of )?(pool|billiards|eight ?ball|8 ?ball)\b/ },
+  darts: { name: 'Play darts', says: 'playing darts with the user in the games room', at: THROWS_FROM, you: [4.75, 2.95, 20], view: null,
+    words: /^(play |have a (game|round) of |throw |shoot )?(some |a game of )?darts\b(?! board)/ },
+  drift: { name: 'Play Star Drift', says: 'playing Star Drift, a space shooter, with the user on the red arcade machine in the games room', at: AT_MACHINE, you: [6.2, 3.75, 100], view: null,
+    words: /^(play |have a (game|round|go) (of|on|at) )(on )?(some |a game of |the |an? )?(star ?drift|(red )?arcade( games?| machines?)?|space shooter|video ?games?)\b|^star ?drift\b/ },
 };
 // “Let’s stop”, “that’s enough”, “stop the movie”: ends what is going on.
 export const STOPS = /^(ok(ay)? )?(done|(i'?m|we'?re|i am) (done|finished)|that'?s enough|enough|turn (it|the (film|movie)) off|turn off the (film|movie)|(can we |could we |let'?s |please )?(stop|finish|end|quit)( (this|here|now|it))?( (reading|drawing|cooking|watching|playing|stretching))?( ((the |this )?(film|movie|book|story|poem|drawing|game|tea|coffee)))?( (now|please))?)$/;
@@ -62,9 +74,9 @@ export function asked(text) {
 export class Activities {
   // speak(text): says a line aloud if her voice is on. perform(name): one of her moves. changed(on): an activity began or ended. ready(): whether the room is on screen.
   constructor({ speak, perform, changed, kept, ready, record, hush = () => {}, blackjack, wardrobe, goHome = () => null, out = () => false, trips = [], rooms = [], where = () => 'home' }) { Object.assign(this, { blackjack, wardrobe, goHome, out, trips, rooms, where });
-    Object.assign(this, { speak, perform, changed, kept, ready, record, hush }); this.on = null; this.kind = null; this.clock = 0; this.waits = []; this.run = 0; this.body = this.things = this.hands = null; this.stage = ''; this.sharp = null; this.tick = null; this.spot = null; this.log = []; this.build();
+    Object.assign(this, { speak, perform, changed, kept, ready, record, hush }); this.on = this.game = null; this.kind = null; this.clock = 0; this.waits = []; this.run = 0; this.body = this.things = this.hands = null; this.stage = ''; this.sharp = null; this.tick = null; this.spot = null; this.log = []; this.build();
   }
-  attach({ body, scene, camera, canvas, you, follow }) { Object.assign(this, { body, scene, camera, canvas, you, follow }); this.hands = new Hands(body); this.things = new Things(scene); if (this.kept.get('drawing') in SUBJECTS) sketch(this.things.sheet.c, DRAWINGS[this.kept.get('drawing')](), 0, 1e9); this.listen(); }
+  attach({ body, scene, camera, canvas, you, follow }) { Object.assign(this, { body, scene, camera, canvas, you, follow }); this.hands = new Hands(body); this.things = new Things(scene); this.poolTable = new PoolTable(scene); this.poolTable.show(rack()); this.dartboard = new Dartboard(scene); if (this.kept.get('drawing') in SUBJECTS) sketch(this.things.sheet.c, DRAWINGS[this.kept.get('drawing')](), 0, 1e9); this.listen(); }
 
   // ---- what is on screen ----
   build() {
@@ -95,16 +107,16 @@ export class Activities {
     const a = ACTIVITIES[id]; if (!a || !this.body || !this.ready()) return false; const home = this.goHome(); if (home && !await home) return false; if (this.on) this.end(false); this.onStart?.(); // the card table closes first
     const run = ++this.run; this.on = id; this.kind = kind && a.kinds?.[kind] ? kind : null; this.stage = 'just starting'; this.log = []; this.spot = null; this.you.follows = false; this.bar.hidden = false; this.meter.hidden = this.pad.hidden = true; this.words.textContent = a.name; this.buttons(); document.body.classList.add('doing'); this.showMenu(false);
     this.changed(true); dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'activity', id } }));
-    try { await this[id](a); if (run === this.run) this.end(); } catch (e) { if (e !== STOP) { console.error(e); if (run === this.run) this.end(); } }
+    try { await this[id](a); if (run === this.run) this.end(); } catch (e) { if (e !== STOP) console.error(e); if (run === this.run) { this.end(); if (e === STOP) this.speak('Hm, I can’t get there right now.'); } } // she gave up on the way
     return true;
   }
   stop(line = pick(['That was nice.', 'Good. We should do that again.', 'Okay. What next?'])) { if (!this.on) return; this.end(); if (line) this.speak(line); }
   end(last = true) {
-    this.run++; for (const w of this.waits.splice(0)) w.no(STOP); if (this.on === 'movie') this.hush(false); this.on = this.sharp = null; this.tick = this.chosen = this.extra = null; this.spot = null; this.hands.free(); this.hands.leanTo = 0; this.hands.eyes = null; this.things.tidy(); this.things.openTo = 0; for (const s of this.steams ?? []) this.things.still(s); this.steams = []; for (const m of ['hers', 'yours']) this.things.fill(m, 0); this.things.cook(0);
+    this.leave?.(); this.leave = this.game = null; this.run++; for (const w of this.waits.splice(0)) w.no(STOP); if (this.on === 'movie') this.hush(false); this.on = this.sharp = null; this.tick = this.chosen = this.extra = null; this.spot = null; this.hands.free(); this.hands.leanTo = 0; this.hands.eyes = null; this.things.tidy(); this.things.openTo = 0; for (const s of this.steams ?? []) this.things.still(s); this.steams = []; for (const m of ['hers', 'yours']) this.things.fill(m, 0); this.things.cook(0);
     this.body.mood = 'warm'; this.you.them.halt(); this.bar.hidden = true; document.body.classList.remove('doing'); if (!last) return;
     const f = this.follow, was = this.saw, y = this.you; this.saw = this.shot = null;
     if (y.body) { if (this.wasZoom) f.goal.zoom = this.wasZoom; this.wasZoom = null; if (was && y.watching && !was.watching) { y.follow(false); this.turnedTo?.(); } }
-    else { if (was) { f.goal = { ...was.goal }; f.slide.copy(was.slide); f.held = was.held; } if (this.body.acting?.posture !== 'sit') y.them.goTo(0, 0, { face: 0 }); }
+    else { if (was) { f.goal = { ...was.goal }; f.slide.copy(was.slide); f.held = was.held; } if (this.body.acting?.posture !== 'sit' && roomOf(y.them) !== 'games') y.them.goTo(0, 0, { face: 0 }); }
     this.changed(false);
   }
 
@@ -234,6 +246,15 @@ export class Activities {
       for (const w of ['Rock', 'Paper', 'Scissors']) { this.say(`${w}…`, false); H.to('right', high, 0.2); await this.wait(0.22); H.to('right', down, 0.17); await this.wait(0.2); } H.to('right', [0.08, -0.17, 0.42], 0.18, her); await this.wait(0.35);
       const r = winner(you, her); if (r > 0) score[0]++; if (r < 0) score[1]++; this.say(`${THROWS[her]}. ${r > 0 ? pick(['You win.', 'Ugh. Yours.', 'How? Again.']) : r < 0 ? pick(['That’s mine.', 'I win.', 'Too easy.']) : pick(['Same! Again.', 'Great minds.'])} ${score[0]} to ${score[1]}.`); this.body.mood = r < 0 ? 'playful' : 'smile'; await this.wait(2.2); this.body.mood = 'warm'; H.to('right', down, 0.6, 'rock');
     }
+  }
+
+  async pool() { await startPool(this); }
+  async darts() { await startDarts(this); }
+  async drift() { await startDrift(this); }
+  // In the middle of a game she walks to another place. Nobody waits for ever if the way is blocked.
+  async stroll({ x, z, turn }) {
+    const w = this.you.them, b = this.body; this.spot = null; if (!await this.until(() => !b.busy, 8)) b.interrupt(); let there = false; if (Math.hypot(w.x - x, w.z - z) > 0.12) { w.goTo(x, z, { then: () => { there = true; } }); await this.until(() => there || !w.going, 25); }
+    w.halt(); const now = b.base['body.turn'], near = now + ((turn - now + 180) % 360 + 360) % 360 - 180; this.spot = { x: w.x, z: w.z, turn: near }; w.face = near; await this.until(() => Math.abs(near - b.base['body.turn']) < 7, 3);
   }
 
   // ---- small helpers ----

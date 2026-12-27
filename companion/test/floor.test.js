@@ -20,3 +20,11 @@ test('something that covers ground starts where it stays clear of furniture and 
   for (const at of [{ x: 0, z: -1.4, turn: 0 }, { x: 3, z: 0, turn: -90 }, { x: -2, z: 3, turn: 180 }]) { const p = runUp(at, goes, 1); assert.ok(p, JSON.stringify(at)); assert.ok(clearLine([p.x, p.z], end(p), 0.35)); assert.ok(Math.abs(p.turn - at.turn) <= 180); }
   const viewer = { x: 1.2, z: 0, r: 0.25 }, p = runUp({ x: 0, z: 0, turn: 90 }, goes, 0, [viewer]), [ex, ez] = end(p); for (let k = 0; k <= 1; k += 0.05) assert.ok(Math.hypot(p.x + (ex - p.x) * k - viewer.x, p.z + (ez - p.z) * k - viewer.z) > 0.7);
 });
+
+test('there is clear floor to lie on, from beside every seat', async () => {
+  const { SEATS, clearFor, isFree } = await import('../src/renderer/floor.js');
+  for (const box of [[-0.6, 0.6, -1.55, 0.35], [-0.45, 1.55, -0.35, 0.35], [-0.45, 0.45, -0.35, 1.5], [-0.7, 0.7, -1.05, 1.05]]) for (const s of SEATS) {
+    const p = clearFor(s, box, [{ x: s.x + 0.6, z: s.z }]); assert.ok(p, s.id); const a = p.turn * Math.PI / 180;
+    for (const l of [box[0] + 0.1, 0, box[1] - 0.1]) for (const f of [box[2] + 0.12, 0, box[3] - 0.12]) assert.ok(isFree(p.x + l * Math.cos(a) + f * Math.sin(a), p.z - l * Math.sin(a) + f * Math.cos(a), 0), `${s.id} ${box}`);
+  }
+});

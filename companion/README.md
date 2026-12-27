@@ -103,7 +103,10 @@ There are five: the living room, a kitchen, a bedroom, a balcony and a games roo
 - `ROOMS` in `room.js` holds the size of each. A wall between the camera and whoever it follows dissolves (`openSides`), and clicks and store objects follow the same answer (`goneAt`).
 - `floor.js` holds the furniture, the walls between the rooms, the doorways and the seats. The route finder goes through the doorways by itself.
 - `web/rooms.js`: where each of them stands in a room, what she knows about it, and which requests count as asking to go. `web/touchables-rooms.js`: what can be clicked there.
-- `arcades.js` draws the two arcade screens. The pool table, the darts and the arcade games are only scenery so far.
+- `arcades.js` draws the two arcade screens. The blue one, Night Maze, only plays itself.
+- Star Drift, the red arcade machine: `src/stardrift.js` is the game and how Mira plays it, `web/arcadegame.js` the turns; `arcades.js` draws it on the machine’s screen.
+- Darts: `web/darts.js` has the scoring and what Mira aims at, `web/dartsgame.js` the turns and the throwing, `web/renderer/dartboard.js` the face of the board and the darts.
+- Pool: `web/pool.js` has the balls, the rules and how Mira picks a shot (`npm test` plays whole games); `web/poolgame.js` is the evening itself, with the turns, the aiming and what she says; `web/renderer/pool-table.js` draws the balls, cues and aiming line. The table’s size is in `room/rooms.py` and has to match `pool.js`.
 - Outings, films, books and cards happen in the living room, and they go back there first.
 
 To add a room: model it in `rooms.py`, add its box to `ROOMS`, its furniture and walls to `floor.js`, a spot to `SPOTS`, and what can be clicked. `test/rooms.test.js` checks that everything can be reached.

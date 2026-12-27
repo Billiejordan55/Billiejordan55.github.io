@@ -34,6 +34,22 @@ const HOME_SEATS = [
 export const roomOf = p => home && p ? roomAt(p.x, p.z) ?? 'living' : null;
 // A seat she would take: one in that room that nobody is in, the nearest to her first.
 export const seatIn = (room, from, taken = () => false) => SEATS.filter(s => roomOf(s) === room && !taken(s)).sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z))[0] ?? null;
+// The piece of furniture a seat belongs to: `bed` for bed-left and bed-right.
+export const pieceOf = s => s ? s.id.replace(/-(left|right|\d)$/, '') : 'sofa'; // null is the middle of the sofa, which is hers
+// Which furniture each word for it can mean. Where there are several, the one the user is on or in the same room as wins.
+const PIECES = { bed: ['bed'], sofa: ['sofa', 'games', 'bench'], armchair: ['armchair', 'wicker'], chair: ['armchair', 'bed-chair', 'table', 'wicker'], table: ['table'], bench: ['bench'], pouffe: ['pouffe'], log: ['log', 'short-log'] };
+const HERS = { id: 'sofa', x: 0, z: -1.75 };
+// The seat she takes when asked to sit. ask: { piece, beside }, either left out. theirs: the seat the user is on, if any. Returns { seat }, with null for the middle of the sofa, or { full: a place to stand } when what they asked for is taken.
+export function seatFor({ piece, beside } = {}, { from, room, theirs = null, taken = () => false }) {
+  const far = s => Math.hypot(s.x - from.x, s.z - from.z), sofa = SEATS.some(s => /^(sofa|log|bench)-/.test(s.id) && Math.abs(s.z - HERS.z) < 0.1), all = sofa ? [HERS, ...SEATS] : SEATS, name = s => s === HERS ? pieceOf(SEATS.find(o => /^(sofa|log|bench)-/.test(o.id) && Math.abs(o.z - HERS.z) < 0.1)) : pieceOf(s);
+  let pool = piece ? all.filter(s => PIECES[piece].includes(name(s))) : theirs ? all.filter(s => name(s) === name(theirs)) : all.filter(s => roomOf(s) === room);
+  if (!pool.length) return piece ? seatFor({ beside }, { from, room, theirs, taken }) : { seat: null };
+  const rank = s => (theirs && name(s) === name(theirs) ? 0 : 2) + (roomOf(s) === room ? 0 : 1), best = Math.min(...pool.map(rank)); pool = pool.filter(s => rank(s) === best);
+  const open = pool.filter(s => s !== theirs && !taken(s)), near = theirs && name(theirs) === name(pool[0]) ? s => Math.hypot(s.x - theirs.x, s.z - theirs.z) : far;
+  if (open.length) { const s = open.includes(HERS) ? HERS : open.sort((a, b) => near(a) - near(b))[0]; return { seat: s === HERS ? null : s }; }
+  if (!piece && !beside) { const other = all.filter(s => roomOf(s) === room && s !== theirs && !taken(s)).sort((a, b) => far(a) - far(b))[0]; if (other) return { seat: other === HERS ? null : other }; }
+  return { full: pool[0] };
+}
 // Whether a click there is near enough to mean walking there.
 export const inReach = (x, z) => home ? x > EDGE[0] - 1 && x < EDGE[1] + 1 && z > EDGE[2] - 1 && z < EDGE[3] + 1 : Math.hypot(x, z) <= 9;
 const HOME_BOUNDS = BOUNDS;
@@ -95,6 +111,25 @@ export function runUp({ x, z, turn }, goes, side, others = []) {
   }
   return null;
 }
+// Where to lie, kneel or stretch out: the place nearest to { x, z, turn } where `box` is clear of furniture and `others`, turned as little as possible.
+// box: the floor it takes, [to her right, to her left, behind, ahead] in metres, as seen from where she begins. Null if there is no room anywhere.
+export function clearFor(at, box, others = []) {
+  const snug = box.map((m, i) => m - Math.sign(m) * (i < 2 ? 0.08 : 0.1)); // where it is tight, without the space to spare
+  return fit(at, box, others) ?? fit(at, snug, others) ?? (home ? fit(at, snug, others, 9) : null); // and then the next room
+}
+function fit({ x, z, turn }, box, others, reach = 0, r = 0.08) {
+  const g = open(r), room = roomOf({ x, z }), RAD = Math.PI / 180, [X0, X1, Z0, Z1] = reach ? EDGE : home ? ROOMS[room].box : [x - 3, x + 3, z - 3, z + 3], most = reach || 4, step = reach ? 0.3 : 0.15, tries = [[x, z, 0]];
+  for (let a = Math.max(X0, x - most); a <= Math.min(X1, x + most); a += step) for (let c = Math.max(Z0, z - most); c <= Math.min(Z1, z + most); c += step) tries.push([a, c, Math.hypot(a - x, c - z)]);
+  const all = tries.flatMap(([a, c, far]) => [0, 30, -30, 60, -60, 90, -90, 135, -135, 180].map(t => [far + Math.abs(t) / 150, a, c, t])).sort((a, b) => a[0] - b[0]);
+  const grid = (a, b) => { const n = Math.ceil((b - a) / 0.1), out = []; for (let i = 0; i <= n; i++) out.push(a + (b - a) * i / n); return out; }, spots = grid(box[0], box[1]).flatMap(l => grid(box[2], box[3]).map(f => [l, f]));
+  for (const [, a, c, t] of all) {
+    const s = Math.sin((turn + t) * RAD), k = Math.cos((turn + t) * RAD); if (far(a, c, x, z) > 0.01 && !isFree(a, c, 0.25)) continue;
+    if (others.some(o => { const l = (o.x - a) * k - (o.z - c) * s, f = (o.x - a) * s + (o.z - c) * k; return Math.hypot(l - clamp(l, box[0], box[1]), f - clamp(f, box[2], box[3])) < (o.r ?? 0.25); })) continue;
+    if (spots.every(([l, f]) => { const u = a + l * k + f * s, v = c - l * s + f * k; return u > EDGE[0] && u < EDGE[1] && v > EDGE[2] && v < EDGE[3] && g[cell(u, v)]; })) return { x: a, z: c, turn: turn + t };
+  }
+  return null;
+}
+const far = (a, c, x, z) => Math.hypot(a - x, c - z);
 function nearestOpen(g, x, z) {
   let best = -1, far = Infinity; const c = cell(x, z); if (g[c]) return c;
   for (let i = 0; i < g.length; i++) if (g[i]) { const p = at(i), d = Math.hypot(p[0] - x, p[1] - z); if (d < far) { far = d; best = i; } }

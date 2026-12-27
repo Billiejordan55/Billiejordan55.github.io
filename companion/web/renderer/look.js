@@ -42,7 +42,7 @@ export function reflect(scene, renderer) {
 }
 
 // Her apartment, lit for her: dim and cool with soft light from one side, and warm light behind her that catches the hair.
-export function setTheScene(scene, renderer) {
+export function setTheScene(scene, renderer, first) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; if (LEVEL.every > 1) renderer.shadowMap.autoUpdate = false;
   reflect(scene, renderer);
@@ -56,7 +56,7 @@ export function setTheScene(scene, renderer) {
   spot('#f1ece8', 24, [-1.0, 1.95, 3.0], [0, 1.2, 0], 0.5, true); spot('#b9c6cc', 15, [2.0, 1.45, 2.6], [0, 1.2, 0], 0.6);
   spot('#ffbd85', 17, [1.5, 2.3, -2.0], [0, 1.4, 0], 0.55, true, 2); spot('#ffcfa3', 13, [-1.7, 2.1, -1.9], [0, 1.4, 0], 0.55, true, 2);
 
-  buildRoom(scene, renderer); neonGlow.value = 0.3; // film.js adds the rest of the glow
+  buildRoom(scene, renderer, first); neonGlow.value = 0.3; // film.js adds the rest of the glow
 }
 
 // Lowers the sharpness a step when the graphics card can't keep up, and raises it again when there is room. Smooth motion matters more than extra pixels.

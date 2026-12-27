@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { ROOMS, BOUNDS, roomAt } from '../src/renderer/room.js';
 import { SEATS, isFree, route, routeRound, seatIn } from '../src/renderer/floor.js';
-import { SPOTS, whichRoom, roomRules } from '../web/rooms.js';
+import { SPOTS, whichRoom, roomRules, askedToSit } from '../web/rooms.js';
 import { PLACES } from '../web/touchables.js';
 
 test('every room has its shapes and its pictures, inside its own walls', () => {
@@ -30,4 +30,15 @@ test('asking to go to a room is understood, and talking about one is not', () =>
 test('she knows which room each of you is in', () => { assert.match(roomRules('kitchen', 'bedroom'), /You are in the kitchen.*The user is in the bedroom/s); assert.doesNotMatch(roomRules('living'), /The user is in/); });
 test('somebody standing in a narrow way is walked round', () => {
   const way = routeRound([6.95, -2.95], [0, 0], 0.25, [{ x: 6.26, z: -2.95 }]), end = way.at(-1); assert.ok(Math.hypot(end[0], end[1]) < 0.1); assert.ok(isFree(6.26, -2.95));
+});
+
+test('she is told where to sit in plain words', () => {
+  for (const [t, piece, beside] of [['sit on bed', 'bed', false], ['Mira, come sit on the bed with me', 'bed', true], ['sit next to me', null, true], ['sit down', null, false], ['can you sit beside me on the sofa please?', 'sofa', true], ['sit on the edge of the bed', 'bed', false], ['sit on the gold pouffe', 'pouffe', false]]) assert.deepEqual(askedToSit(t), { piece, beside }, t);
+  for (const t of ['sit on the floor', 'I sat on the bed', 'do you like to sit?', 'sit ups', 'sit in the kitchen', 'the bed is nice']) assert.equal(askedToSit(t), null, t);
+});
+test('she sits beside them, on the furniture they name', async () => {
+  const { SEATS, seatFor } = await import('../src/renderer/floor.js'), seat = id => SEATS.find(s => s.id === id), ask = (a, theirs, room, from = { x: -5.5, z: 1.5 }) => seatFor(a, { from, room, theirs: seat(theirs), taken: s => s === seat(theirs) });
+  assert.equal(ask({ piece: 'bed' }, 'bed-left', 'bedroom').seat.id, 'bed-right'); assert.equal(ask({ piece: 'bed' }, 'bed-right', 'bedroom', { x: 0, z: 0 }).seat.id, 'bed-left'); assert.equal(ask({}, 'bed-left', 'bedroom').seat.id, 'bed-right');
+  assert.equal(ask({ beside: true }, 'sofa-left', 'living').seat, null); assert.equal(ask({ piece: 'sofa' }, 'games-left', 'games').seat.id, 'games-right'); assert.equal(ask({ piece: 'pouffe' }, 'pouffe', 'bedroom').full.id, 'pouffe'); assert.equal(ask({ beside: true }, 'armchair', 'living').full.id, 'armchair');
+  assert.equal(ask({}, null, 'living').seat, null);
 });
