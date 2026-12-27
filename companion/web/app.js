@@ -6,6 +6,7 @@ import { Film } from './renderer/film.js';
 import { LEVEL } from './renderer/quality.js';
 import { canUnpack, unpack, unpackMotions } from './renderer/unpack.js';
 import { fitPhone, Stick } from './touch.js';
+import { phoneVoice } from './phonevoice.js';
 import { alsoHere } from './renderer/room.js';
 import { PLACE } from './renderer/cards.js';
 import { FollowCamera } from './renderer/camera.js';
@@ -157,7 +158,7 @@ const wallet = new Wallet({ slotOf });
 table = new Table({
   wallet, sit: () => perform('sit'), move: name => { if (body && !body.busy) perform(name); }, kept, name: () => mind.person.name,
   // Her calls at the table are heard but not kept as chat. She never talks over a reply.
-  speak: text => { if (!voice || voice.state !== 'idle' || sending || mind.person.speaks === false || screen !== 'chat') return; const said = talk?.sent() ?? (() => {}); voice.say(text).finally(said); },
+  speak: text => { if (!voice || voice.state !== 'idle' || sending || !aloud() || screen !== 'chat') return; const said = talk?.sent() ?? (() => {}); voice.say(text).finally(said); },
   remark: what => sending ? null : mind.remark(what),
   changed: on => { mind.table = on ? () => table.describe() : null; $('play').setAttribute('aria-pressed', on); if (on && (upright.matches || sideways.matches)) fold(true); aim(); },
 });
@@ -227,7 +228,7 @@ async function comeBack() {
   bubble.className = 'them'; bubble.textContent = line; log.scrollTop = log.scrollHeight;
   if (screen !== 'chat') document.querySelector('[data-go=chat]').classList.add('new');
   // A browser stays silent until the page has been clicked, so before that the line is only shown.
-  if (!voice || voice.state !== 'idle' || mind.person.speaks === false || !navigator.userActivation?.hasBeenActive) { body?.say(line); return; }
+  if (!voice || voice.state !== 'idle' || !aloud() || !navigator.userActivation?.hasBeenActive) { body?.say(line); return; }
   const answered = talk?.sent() ?? (() => {}), speech = new Reply(voice, mind.language); speech.feed(line);
   speech.end().then(r => spoke(r, bubble)).finally(answered);
 }
@@ -320,17 +321,22 @@ function spoke(result, bubble) {
   const text = bubble.textContent, b = Object.assign(document.createElement('button'), { className: 'replay', textContent: 'Hear it' });
   b.onclick = () => { b.remove(); voice.say(text, false, bubble.lang || null).then(r => spoke(r, bubble)); }; bubble.append(b);
 }
-function showSpeaks() { const on = mind.person.speaks !== false; $('speaks').setAttribute('aria-pressed', on); $('speaks').textContent = on ? 'Voice on' : 'Voice off'; }
+let simple = false; // true when the phone's own voice stands in for hers
+const aloud = () => simple ? kept.get('phone-voice') === '1' : mind.person.speaks !== false;
+function showSpeaks() { const on = aloud(); $('speaks').setAttribute('aria-pressed', on); $('speaks').textContent = simple ? (on ? 'Phone voice on' : 'Phone voice off') : on ? 'Voice on' : 'Voice off'; }
 let restoreVoice = null; // a voice picked but not saved before the page reloaded
 async function startVoice() {
   const use = n => window.claude?.use?.(n).catch(() => null) ?? null;
   use('tts')?.then(tts => {
+    // On a phone without her own voice, the phone's voice can read instead. It is plainer, so it stays off until asked for.
+    simple = !tts && LEVEL.small && !!window.speechSynthesis && !!window.SpeechSynthesisUtterance;
+    if (simple) tts = phoneVoice(speechSynthesis, SpeechSynthesisUtterance, { home: navigator.language });
     if (!tts) return;
     voice = new Voice(tts); if (mind.person.voice in VOICES) voice.voice = mind.person.voice;
     voice.onState = s => { $('hush').hidden = s === 'idle'; showTalk(); if (s === 'idle' || talk?.call) talk?.resume(); };
     $('set-voice').replaceChildren(...Object.entries(VOICES).map(([value, name]) => Object.assign(document.createElement('option'), { value, textContent: name })));
     $('set-voice').value = shownVoice = voice.voice; if (restoreVoice) $('set-voice').value = restoreVoice;
-    showSpeaks(); showEdits(); $('speaks').hidden = $('voice').hidden = $('voice-settings').hidden = false;
+    showSpeaks(); showEdits(); $('speaks').hidden = $('voice').hidden = false; $('voice-settings').hidden = simple;
   });
   // The browser's recognition can stay on for a whole conversation. Dictation needs a press for each turn, so it comes second.
   const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition, engines = [];
@@ -372,7 +378,9 @@ $('hang-up').onclick = () => talk.hangUp();
 $('mute').onclick = () => talk.mute(!talk.muted);
 $('mic').onclick = () => talk.press();
 $('hush').onclick = () => voice.stop();
-$('speaks').onclick = () => { const on = mind.person.speaks === false; if (!on) voice.stop(); mind.savePerson({ speaks: on }); showSpeaks(); };
+$('speaks').onclick = () => {
+  if (simple) { const on = !aloud(); kept.set('phone-voice', on ? '1' : ''); showSpeaks(); if (on) { add('note', 'Her own voice isn’t available on this phone, so its built-in voice reads for her.'); voice.say('Okay, you can hear me now.', false, 'en').then(r => { if (r !== true && r !== 'stopped') add('note', 'This phone’s voice didn’t start. Check that the sound is up and try again.'); }); } else voice.stop(); return; }
+  const on = mind.person.speaks === false; if (!on) voice.stop(); mind.savePerson({ speaks: on }); showSpeaks(); };
 $('try-voice').onclick = () => {
   const saved = voice.voice; voice.voice = $('set-voice').value;
   voice.say(`Hi, I’m ${$('set-name').value.trim() || mind.person.name}. This is how I’d sound.`, false, 'en').then(r => { if (r !== true && r !== 'stopped') $('settings-error').textContent = 'That voice couldn’t be played. Wait a moment, then try again.'; });

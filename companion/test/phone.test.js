@@ -33,3 +33,23 @@ test('computers always get the full picture', () => {
   assert.equal(levelFor({ finger: false, memory: 2 }), 'full'); assert.equal(levelFor({ finger: true }), 'phone'); assert.equal(levelFor({ finger: true, memory: 2 }), 'low'); assert.equal(levelFor({ asked: 'low' }), 'low');
   assert.deepEqual({ ...LEVELS.full }, { ratio: 2, least: 0.75, slow: 1 / 45, fps: 0, shadow: 1, every: 1, samples: 4, folds: 14, discs: 28, contact: true, small: false });
 });
+
+import { phoneVoice, pickVoice } from '../web/phonevoice.js';
+import { Voice } from '../web/voice.js';
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function fakeSynth({ refuse } = {}) {
+  const s = { said: [], voices: [{ name: 'Daniel', lang: 'en-GB' }, { name: 'Karen', lang: 'en-AU' }, { name: 'Samantha', lang: 'en-US' }, { name: 'Amélie', lang: 'fr-CA' }], speaking: false, getVoices: () => s.voices,
+    speak(u) { s.said.push(u); s.speaking = true; setTimeout(() => { if (refuse) { u.onerror({ error: 'not-allowed' }); return; } if (s.gone === u) return; u.onstart(); setTimeout(() => { if (s.gone === u) return; s.speaking = false; u.onend(); }, 40); }, 2); }, cancel() { s.gone = s.said.at(-1); s.speaking = false; } };
+  return s;
+}
+class Utterance { constructor(text) { this.text = text; } }
+test('the phone voice is a woman’s, in the right language and near accent', () => {
+  const v = fakeSynth().voices; assert.equal(pickVoice(v, 'en', 'en-AU').name, 'Karen'); assert.equal(pickVoice(v, 'fr', 'en-AU').name, 'Amélie'); assert.equal(pickVoice(v, null, 'en-US').name, 'Samantha'); assert.equal(pickVoice(v, 'ja', 'en-AU'), null);
+});
+test('the phone voice speaks lines in order, moves her lips, and can be stopped or refused', async () => {
+  const s = fakeSynth(), v = new Voice(phoneVoice(s, Utterance, { home: 'en-AU' })), states = []; v.onState = x => states.push(x);
+  const first = v.say('Hello there.'), second = v.say('How are you?', true); await wait(12); assert.ok(v.lips()); assert.equal(await first, true); assert.equal(await second, true);
+  assert.deepEqual(s.said.map(u => u.text), ['Hello there.', 'How are you?']); assert.deepEqual(states, ['speaking', 'idle']); assert.equal(v.lips(), null);
+  const cut = v.say('One more thing.'); await wait(10); await v.stop(); assert.equal(await cut, 'stopped'); assert.equal(v.state, 'idle');
+  assert.equal(await new Voice(phoneVoice(fakeSynth({ refuse: true }), Utterance)).say('Hi.'), 'no_gesture');
+});
