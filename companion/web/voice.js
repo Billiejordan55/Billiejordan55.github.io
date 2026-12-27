@@ -2,45 +2,9 @@
 // so the mouth is timed from the words and from how much of each line has been heard.
 import { delivery } from './delivery.js';
 import { withoutEcho } from './echo.js';
+import { track, mouthAt } from './lipsync.js';
 
 export const VOICES = { airy: 'Airy', buttery: 'Buttery', glassy: 'Glassy', rounded: 'Rounded' };
-
-// ---- words to mouth shapes ----
-const DIGITS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
-const PAIRS = { th: 'TH', sh: 'CH', ch: 'CH', ph: 'FF', wh: 'U', ck: 'kk', ng: 'nn', qu: 'kk U', oo: 'U', ee: 'I', ea: 'I', ou: 'aa U', ow: 'aa U', oa: 'O', ai: 'E I', ay: 'E I', ey: 'E I', oi: 'O I', oy: 'O I', au: 'O', aw: 'O', ew: 'U', igh: 'aa I' };
-const ONE = { a: 'aa', e: 'E', i: 'I', y: 'I', o: 'O', u: 'U', w: 'U', p: 'PP', b: 'PP', m: 'PP', f: 'FF', v: 'FF', t: 'DD', d: 'DD', k: 'kk', g: 'kk', c: 'kk', q: 'kk', x: 'kk SS', j: 'CH', s: 'SS', z: 'SS', n: 'nn', l: 'nn', r: 'RR' };
-const VOWELS = { aa: 0.75, E: 0.6, I: 0.55, O: 0.75, U: 0.7 }; // how far each opens the mouth
-const LONG = 105, SHORT = 70, COMMA = 190, STOP = 380;
-
-// [{shape, at, ms}] at a normal pace; a null shape is a pause.
-export function track(text) {
-  const out = []; let at = 0;
-  const put = (shape, ms) => { out.push({ shape, at, ms }); at += ms; };
-  const words = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f’']/g, '').replace(/\d/g, d => ` ${DIGITS[d]} `);
-  for (const [part] of words.matchAll(/[a-z]+|[.!?…]+|[,;:—–]+/g)) {
-    if (!/[a-z]/.test(part)) { put(null, /[.!?…]/.test(part) ? STOP : COMMA); continue; }
-    const w = part.length > 3 ? part.replace(/e$/, '') : part; // a final e is usually silent
-    for (let i = 0; i < w.length;) {
-      const n = [3, 2].find(k => PAIRS[w.slice(i, i + k)]) ?? 1;
-      const shapes = n > 1 ? PAIRS[w.slice(i, i + n)] : w[i] === w[i - 1] ? '' : ONE[w[i]] ?? '';
-      for (const s of shapes.split(' ').filter(Boolean)) put(s, s in VOWELS ? LONG : SHORT);
-      i += n;
-    }
-  }
-  while (out.length && !out.at(-1).shape) at -= out.pop().ms;
-  return Object.assign(out, { total: at });
-}
-
-// Mouth weights at a moment. Neighbouring sounds overlap, as they do in real speech.
-export function shapesAt(t, ms) {
-  const out = {};
-  for (const { shape, at, ms: len } of t) {
-    if (!shape) continue;
-    const d = Math.abs(ms - at - len / 2) / (len * 0.95);
-    if (d < 1) out[shape] = Math.max(out[shape] ?? 0, (VOWELS[shape] ?? 0.8) * (0.5 + 0.5 * Math.cos(d * Math.PI)));
-  }
-  return out;
-}
 
 // ---- text to lines ----
 // Emoji and typed faces are shown but never read out. One that ends a sentence leaves a full stop, so the next doesn't run on.
@@ -50,7 +14,7 @@ export const speakable = t => t.replace(BETWEEN, '.').replace(ANY, '').replace(/
 // Where the first full sentence ends, or 0 while it is still being written.
 export function firstSentence(t, least = 12) { const m = new RegExp(`^[\\s\\S]{${least},}?(?:[.!?…؟।]["”’»)]*(?=\\s)|[。！？]+[」』”）)]*)`).exec(t); return m ? m[0].length : 0; }
 // Whole sentences, grouped. Short lines keep the mouth in step, because each line starts afresh.
-export function lines(text, min = 70, max = 1500) {
+export function lines(text, min = 24, max = 1500) {
   const out = []; let line = '';
   for (const s of speakable(text).match(/[^.!?…؟।。！？]+[.!?…؟।。！？]*["”’»)」』）]*\s*|[.!?…؟।。！？]+\s*/g) ?? []) {
     line += s; if (line.length >= min || (line.length >= 12 && /(?:…|\.\.\.)\s*$/.test(line))) { out.push(line); line = ''; }
@@ -82,7 +46,7 @@ export class Voice {
     if (!more) this.said = this.last = '';
     const list = lines(text).map(l => {
       const id = `l${++lineId}`, how = delivery(l, { before: this.last, mood }); how.rate = Math.min(1.5, Math.max(0.7, how.rate * this.speed)); this.last = l;
-      this.tracks.set(id, Object.assign(track(l), { rate: how.rate })); return { id, text: l, voice: this.voice, ...how, ...(language && { language }) };
+      this.tracks.set(id, Object.assign(track(l, language), { rate: how.rate })); return { id, text: l, voice: this.voice, ...how, ...(language && { language }) };
     });
     if (!list.length) return true; this.said += ` ${text}`;
     try {
@@ -97,9 +61,12 @@ export class Voice {
   // The mouth right now, or null when she is silent.
   lips() {
     if (this.state !== 'speaking' || !this.at) return null;
-    const t = this.tracks.get(this.at.id); if (!t) return {};
-    // Position arrives about ten times a second, so run on between reports, slightly early because lips lead sound.
-    return shapesAt(t, (this.at.ms + Math.min(300, this.now() - this.at.when) + 60) * t.rate / this.pace);
+    const t = this.tracks.get(this.at.id) ?? [], now = this.now(), { id, ms, when } = this.at;
+    // Position arrives about ten times a second and a little unevenly, so run a steady clock and lean it towards each report.
+    const heard = ms + Math.min(300, now - when), c = this.clock, run = c?.id === id ? c.ms + now - c.when : heard;
+    const at = Math.abs(heard - run) > 150 ? heard : run + (heard - run) * 0.12; this.clock = { id, ms: at, when: now };
+    // Slightly early, to make up for the time a picture takes to reach the screen.
+    return mouthAt(t, (at + 30) * (t.rate ?? 1) / (t.fitted ? 1 : this.pace));
   }
 }
 

@@ -1,9 +1,11 @@
 // Chat, movement commands and memory, using the viewer's own Claude account and their private storage on this page.
 import { DEFAULTS, READER_PROMPT, system, situation, recall } from './prompts.js';
 import { cleanMove, FACE } from './moves.js';
+import { placeRules } from './outings.js';
 import { related, about, clip, away, dateOf, isoDay, dayStart, validDay, nearest, dayName } from './recall.js';
 import { manner } from './manner.js';
 import { code, languageRules, nameOf } from './language.js';
+import { Vault, guard } from './vault.js';
 
 const KEEP = 60, CHUNK = 40;
 const RECENT = 20;          // messages always sent word for word
@@ -60,6 +62,8 @@ const BECOME_RULES = `Who you are is up to the user, and they can change you jus
 These tags are never shown.`;
 
 const PLAY_RULES = `You can play blackjack together: you deal at a table in your apartment, for play money. If they want to play, say so in a few words and end your reply with [[play]], which opens the table. Never deal or describe cards yourself.`;
+const DO_RULES = `There is a lot you two can do together in your apartment. If they want to, or you suggest something and they say yes, say so in a few words and end your reply with the tag that starts it: [[do: tea]] (also coffee or chocolate, as in [[do: tea coffee]]), [[do: cook]] (noodles, curry or pancakes), [[do: window]] to look at the city, [[do: read]] (alice, worlds or poems), [[do: plants]] to water them, [[do: movie]] (train, robot or lighthouse, all short silent films), [[do: draw]] (city, flower, cat or mountains), [[do: stretch]], [[do: rps]] for rock paper scissors. The app then shows you doing it, so never describe doing it yourself, and never use a tag for something they only mentioned.`;
+const DOING_RULES = state => `${state} The app shows it and moves you, and they choose what happens next with buttons or in words. Talk about it naturally, as someone in the middle of it. Go by what is written here and don't invent steps, results or scores. They can stop whenever they like. If they want to do something else, end with its tag. ${DO_RULES}`;
 const TABLE_RULES = state => `You are sitting at a blackjack table in your apartment, dealing to the user, for play money that can't be bought or cashed out. The app shuffles, deals and keeps score, and shows the cards. How the game stands: ${state} Go by this alone: never invent, promise or change a card, a total or a bet, and say you don't know what comes next if they ask. If they want advice, give your honest view of the odds. They play with the buttons, or by saying hit, stand, double, split or deal. Chat as you normally would; not everything is about the game. If they seem upset about losing, be kind, and never push them to keep playing or bet more.`;
 
 const HELLO = { 'early morning': 'Good morning', morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening', 'late evening': 'Good evening' };
@@ -67,25 +71,32 @@ export const opening = (name, now) => `${HELLO[dayPart(now)] ?? 'Hi'}, I’m ${n
 const OPENING_RULES = said => `The two of you have just met, and you opened with: "${said}" If they answer it, even in a few words, become that. If they talk about something else, go along with it and don't ask again.`;
 
 // Tags that are acted on and never kept in the conversation.
-const HIDDEN = /\[\[(remember|forget|done|be|name|in|language):[\s\S]*?\]\]/g;
+const HIDDEN = /\[\[(open|do|go|remember|forget|done|be|name|in|language):[\s\S]*?\]\]/g;
 const usable = l => l.m.content && (!l.m.off || l.m.here);
 const tidy = (t, max) => typeof t === 'string' ? t.replace(/\[\[[\s\S]*?\]\]|\[\[|\]\]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+
+const browserStore = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };
+const OPEN_RULES = `You can’t change the app’s settings, show its tutorial or erase anything yourself. When they ask for one of these, say so in a few words and end your reply with [[open: settings]], [[open: shortcuts]], [[open: tutorial]], or [[open: reset]] to erase data or start over. The tag only opens that screen for them: nothing is erased unless they confirm it there, so never say that it has been. If they ask you to forget one thing about them, use forget as above instead.`;
+const UNKEPT_RULES = `Memory: they have turned off new memories in Settings, so nothing from this conversation is kept for later visits. Don't add remember tags. If they ask you to remember something, tell them that. If they ask you to forget a listed fact, end your reply with [[forget: its id]]. That tag is never shown.`;
+const LENGTHS = { short: 'They like short replies: one sentence most of the time, two at most, unless they ask for more.', long: 'They like longer replies: take a few sentences or a short paragraph or two when there is something to say, still talking and never lecturing.' };
 
 const ALOUD_RULES = `Your replies are being spoken aloud to the user, and they may be speaking to you. Write for the ear, the way people really talk: contractions, short sentences of uneven length, one thought at a time, and a small reaction such as “oh”, “mm” or “ha” when you would have one. Punctuation is your breath: a comma is a beat, and “…” is a real pause, so use it where you would hesitate, not in every line. No lists, headings, stage directions, symbols or abbreviations that sound odd read out. The words are also shown on screen, so an emoji is fine if it suits you and them. It is shown but not spoken, so put it at the end of a sentence and never let it stand in for a word. Their words may have been transcribed slightly wrong, so go with the likely meaning. If they make no sense at all, they may have spoken another language than the one listened for, so ask instead of guessing. Write numbers and names so they read naturally aloud in the language of the reply.`;
 
 const CALL_RULES = `You are on a voice call with them right now. Answer as people do on the phone: usually one or two short sentences, more only when they ask for a story or an explanation. Open with something very short, such as “Yeah.” or “Oh, really?”, when it comes naturally, and vary it. Don't end every turn with a question. They can talk over you, and if they do, go with what they said and don't pick up your old sentence. Leave emoji out.`;
 
 export class Mind {
-  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.raisedAt = 0; this.brought = []; this.aloud = this.calling = false; this.opening = null; this.saving = 0; this.table = null; this.music = null; this.onChange = () => {}; this.scene = () => ''; this.surroundings = () => ''; this.chunk = null; }
+  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.raisedAt = 0; this.brought = []; this.aloud = this.calling = false; this.opening = null; this.saving = 0; this.table = this.doing = null; this.music = null; this.onChange = () => {}; this.scene = () => ''; this.surroundings = () => ''; this.chunk = null; this.keeps = true; this.echo = true; this.length = 'usual'; this.vault = null; }
 
   async start() {
     const claude = window.claude;
     if (!claude?.use) return { canChat: false, canSave: false };
-    const [sample, db, user] = await within(12000, Promise.all(['sample', 'db', 'user'].map(n => claude.use(n)))) ?? [];
+    const [sample, store, user] = await within(12000, Promise.all(['sample', 'db', 'user'].map(n => claude.use(n)))) ?? [];
     this.sample = sample;
-    const id = user && db ? await within(8000, user.id()) : null;
+    const id = user && store ? await within(8000, user.id()) : null;
     if (id) {
+      const { db, gate } = guard(store); this.vault = new Vault({ db: store, id, gate, storage: browserStore() }); // backup, reset and undo
       const mine = db.collection(`data/users/${id}`), lists = `data/users/${id}/lists`;
+      this.settings = mine.doc('settings'); // see settings.js
       this.wallet = mine.doc('wallet'); // play money, see wallet.js
       const list = n => db.collection(`${lists}/${n}`);
       this.db = { person: mine.doc('person'), memory: list('memory'), chat: list('chat'), past: list('past'), ahead: list('ahead') };
@@ -182,15 +193,16 @@ export class Mind {
     this.turns++; for (const id of this.unanswered?.m.raised ?? []) this.raised(id);
     const recent = this.recent();
     const about = this.surroundings();
-    const rules = `${system(this.person, this.dog)}${about && `\n\n${about}`}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.calling ? `\n\n${CALL_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${this.table ? TABLE_RULES(this.table()) : PLAY_RULES}${this.music ? `\n\n${this.music()}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
+    const rules = `${system(this.person, this.dog)}${about && `\n\n${about}`}\n\n${BECOME_RULES}\n\n${this.keeps ? MEMORY_RULES : UNKEPT_RULES}\n\n${OPEN_RULES}${LENGTHS[this.length] && !this.calling ? `\n\n${LENGTHS[this.length]}` : ''}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.calling ? `\n\n${CALL_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${placeRules(this.place ?? 'home', this.going)}\n\n${this.table ? TABLE_RULES(this.table()) : this.doing ? DOING_RULES(this.doing()) : `${PLAY_RULES}\n\n${DO_RULES}${(this.place ?? 'home') === 'home' ? '' : ' All of these are at home, so starting one takes you both back there first.'}`}${this.music ? `\n\n${this.music()}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
     const turn = { role: 'user', content: text.slice(0, 8000), t: Date.now(), ...(spoken && { spoken }) };
     const { text: full } = await this.sample([{ role: 'user', content: rules }, ...recent.map(({ m }) => ({ role: m.role, content: m.lang ? `[[in: ${m.lang}]] ${m.content}` : m.content })), { role: 'user', content: turn.content }],
       { cache: false, effort: 'low', onText: ({ delta }) => onText(delta) });
-    const tags = [...full.matchAll(/\[\[((?:remember|forget|done):[\s\S]*?)\]\]/g)].map(m => m[1]);
+    const tags = [...full.matchAll(/\[\[((?:remember|forget|done):[\s\S]*?)\]\]/g)].map(m => m[1]).filter(t => this.keeps || !t.startsWith('remember'));
     const lang = code(/\[\[in:([^\]]*)\]\]/.exec(full)?.[1]), keep = /\[\[language:([^\]]*)\]\]/.exec(full)?.[1].trim();
     const answer = { role: 'assistant', content: full.replace(HIDDEN, '').trim(), t: Date.now(), ...(lang && { lang }) };
     // Asked to forget something: this exchange names it, so it is not used again after this visit either.
     const correcting = tags.some(t => t.startsWith('remember'));
+    if (!this.keeps) for (const m of [turn, answer]) { m.off = true; m.here = true; } // readable later, but not used after this visit
     if (!correcting && tags.some(t => t.startsWith('forget'))) for (const m of [turn, answer]) { m.off = true; m.here = true; }
     const from = this.saveTurn([turn, answer]);
     if (keep && (keep === 'auto' || code(keep))) this.savePerson({ language: keep === 'auto' ? null : code(keep) });
@@ -212,6 +224,7 @@ export class Mind {
 
   // How they tend to write, for her to pick up a little of. Counts the message being answered.
   manner(text, spoken) {
+    if (!this.echo) return '';
     const said = this.lines().filter(usable).map(l => l.m); if (text) said.push({ role: 'user', content: text, spoken });
     const notes = manner(said); return notes && `\n\n${notes}`;
   }
@@ -258,7 +271,7 @@ export class Mind {
   async welcomeBack() {
     if (!this.cameBack || this.looking) return null;
     const turns = this.turns, old = this.unanswered, run = (this.loose().at(-1) ?? []).filter(l => l.m !== old?.m);
-    const line = await (run.some(l => l.m.role === 'user') ? this.lookBack(run.slice(-KEEP), true) : this.sayHello());
+    const line = await (this.keeps && run.some(l => l.m.role === 'user') ? this.lookBack(run.slice(-KEEP), true) : this.sayHello());
     if (!line || this.turns !== turns) return null; // they spoke first
     // A question is asked once, answered or not. A date waits for their answer, because an unanswered greeting is replaced and they may never see it.
     const dates = this.brought.filter(id => this.memory.some(m => m.id === id)); for (const id of this.brought) if (!dates.includes(id)) this.raised(id);
@@ -282,7 +295,7 @@ export class Mind {
   }
   // During a long chat, the older part gets its recap in the background, so replies never carry all of it.
   catchUp() {
-    if (!this.sample || !this.db || this.looking || this.tired) return;
+    if (!this.keeps || !this.sample || !this.db || this.looking || this.tired) return;
     const runs = this.loose(), now = runs.at(-1) ?? [], older = runs.slice(0, -1).find(r => r.length > 3);
     if (older) this.lookBack(older.slice(0, CHUNK)); // from before there were recaps, or left without one after something in it was forgotten
     else if (now.length > FULL) this.lookBack(now.slice(0, now.length - RECENT).slice(0, CHUNK));

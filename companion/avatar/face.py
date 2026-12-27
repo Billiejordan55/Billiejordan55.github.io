@@ -29,6 +29,8 @@ c = c - ((mid - low) * .62 * flat[..., None]); c = c + (c - g(c, 3.2)) * .75
 # Rested skin: lift the brown shade painted round the eyes and beside the nose and mouth, and add a little colour high on the cheeks.
 tired = np.clip(spot(450, 330, 190, 75) + spot(1028, 330, 190, 75) + .8 * spot(470, 470, 170, 50) + .8 * spot(1008, 470, 170, 50) + .5 * spot(560, 760, 60, 130) + .5 * spot(918, 760, 60, 130) + .5 * spot(738, 1010, 180, 40), 0, 1) * (1 - hairy) * (1 - lips)
 clear = np.median(low[int(560 * K):int(700 * K), int(250 * K):int(420 * K)].reshape(-1, 3), 0); c = c + (clear - low) * (.62 * tired)[..., None]
+# The corners of the mouth: the photograph holds a dark crease there, which would show as a line when her lips narrow.
+corner = np.clip(spot(533, 885, 34, 15) + spot(939, 885, 34, 15), 0, 1) * .85; c = c + np.maximum(0, g(c, 26) - c) * corner[..., None]
 blush = (spot(330, 590, 150, 110) + spot(1148, 590, 150, 110))[..., None]; c = c * (1 + blush * np.array([.015, -.05, -.035]))
 
 # Pores: small pits, denser and larger on the nose and inner cheeks.
