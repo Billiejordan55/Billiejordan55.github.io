@@ -7,6 +7,7 @@ body:not([data-view=chat]) :is(#doing, #doing-list, #do-tip) { display: none; }
 #do-line { min-height: 1.35em; font: 400 21px/1.35 var(--display); text-wrap: balance; white-space: pre-line; } #do-line.page { font-size: 18px; max-height: 24vh; overflow-y: auto; text-wrap: pretty; }
 #doing .row { justify-content: center; gap: 8px; margin-top: 12px; }
 #do-meter { position: relative; height: 10px; margin: 12px auto 0; max-width: 320px; border-radius: 5px; background: #0d1518; overflow: hidden; } #do-meter i { display: block; height: 100%; width: 0; background: var(--gold); } #do-meter b { position: absolute; inset: 0 auto 0 50%; width: 23.7%; border-inline: 2px solid var(--silk); background: #ffffff1f; }
+#do-note { margin-top: 6px; color: var(--quiet); font-size: 15px; } #do-note:empty { display: none; } #do-power { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 8px; font-size: 15px; } #do-power[hidden] { display: none; } #do-power input { flex: 1; max-width: 300px; min-width: 0; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--gold); touch-action: none; }
 #do-pad { display: block; width: min(230px, 32vh); height: auto; margin: 12px auto 0; border-radius: 10px; touch-action: none; cursor: crosshair; }
 #do-tip { position: fixed; z-index: 4; padding: 5px 12px; border-radius: 14px; background: #0c1316e6; font-size: 14px; pointer-events: none; }
 #do[aria-expanded=true] { color: var(--silk) !important; background: var(--raised) !important; }

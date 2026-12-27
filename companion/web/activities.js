@@ -4,8 +4,11 @@ import { Vector3 } from 'three';
 import { Hands } from './renderer/hands.js';
 import { Things, PLACES, DRINKS, DISHES } from './renderer/things.js';
 import { DRAWINGS, FILMS, SHEET, sketch, long, show, running } from './renderer/pictures.js';
-import { SEATS, isFree } from './renderer/floor.js';
+import { SEATS, isFree, roomOf } from './renderer/floor.js';
 import { goneAt } from './renderer/room.js';
+import { PoolTable } from './renderer/pool-table.js';
+import { rack } from './pool.js';
+import { WAITS, startPool } from './poolgame.js';
 
 const V = (x, y, z) => new Vector3(x, y, z), pick = l => l[Math.floor(Math.random() * l.length)], RAD = Math.PI / 180;
 const STOP = Symbol('stopped');
@@ -47,6 +50,8 @@ export const ACTIVITIES = {
     words: /^(stretch|exercise|work ?out|do( some| a)?( bit of)? (yoga|stretch(es|ing)?|exercises?|workout))\b/ },
   rps: { name: 'Rock paper scissors', says: 'playing rock paper scissors with the user', at: { x: 0, z: -0.2, turn: 0 }, you: [0, 0.95, 180], both: [1.15, 0.1, 3.2, [0, 0, 0.5]], tall: [0.75, 0.1, 2.4], view: [0.12, 0.06, 2.3],
     words: /^(play |have a (game|round) of )?(rock[, ]*(and )?paper[, ]*(and )?scissors?|rps)\b/ },
+  pool: { name: 'Play pool', says: 'playing pool with the user in the games room', at: WAITS, you: [6.2, 0.46, 0], view: null,
+    words: /^(play |have a (game|round) of |shoot )?(some |a game of )?(pool|billiards|eight ?ball|8 ?ball)$|^(play|shoot) (some |a game of )?(pool|billiards|eight ?ball|8 ?ball)\b/ },
 };
 // “Let’s stop”, “that’s enough”, “stop the movie”: ends what is going on.
 export const STOPS = /^(ok(ay)? )?(done|(i'?m|we'?re|i am) (done|finished)|that'?s enough|enough|turn (it|the (film|movie)) off|turn off the (film|movie)|(can we |could we |let'?s |please )?(stop|finish|end|quit)( (this|here|now|it))?( (reading|drawing|cooking|watching|playing|stretching))?( ((the |this )?(film|movie|book|story|poem|drawing|game|tea|coffee)))?( (now|please))?)$/;
@@ -64,7 +69,7 @@ export class Activities {
   constructor({ speak, perform, changed, kept, ready, record, hush = () => {}, blackjack, wardrobe, goHome = () => null, out = () => false, trips = [], rooms = [], where = () => 'home' }) { Object.assign(this, { blackjack, wardrobe, goHome, out, trips, rooms, where });
     Object.assign(this, { speak, perform, changed, kept, ready, record, hush }); this.on = null; this.kind = null; this.clock = 0; this.waits = []; this.run = 0; this.body = this.things = this.hands = null; this.stage = ''; this.sharp = null; this.tick = null; this.spot = null; this.log = []; this.build();
   }
-  attach({ body, scene, camera, canvas, you, follow }) { Object.assign(this, { body, scene, camera, canvas, you, follow }); this.hands = new Hands(body); this.things = new Things(scene); if (this.kept.get('drawing') in SUBJECTS) sketch(this.things.sheet.c, DRAWINGS[this.kept.get('drawing')](), 0, 1e9); this.listen(); }
+  attach({ body, scene, camera, canvas, you, follow }) { Object.assign(this, { body, scene, camera, canvas, you, follow }); this.hands = new Hands(body); this.things = new Things(scene); this.poolTable = new PoolTable(scene); this.poolTable.show(rack()); if (this.kept.get('drawing') in SUBJECTS) sketch(this.things.sheet.c, DRAWINGS[this.kept.get('drawing')](), 0, 1e9); this.listen(); }
 
   // ---- what is on screen ----
   build() {
@@ -100,11 +105,11 @@ export class Activities {
   }
   stop(line = pick(['That was nice.', 'Good. We should do that again.', 'Okay. What next?'])) { if (!this.on) return; this.end(); if (line) this.speak(line); }
   end(last = true) {
-    this.run++; for (const w of this.waits.splice(0)) w.no(STOP); if (this.on === 'movie') this.hush(false); this.on = this.sharp = null; this.tick = this.chosen = this.extra = null; this.spot = null; this.hands.free(); this.hands.leanTo = 0; this.hands.eyes = null; this.things.tidy(); this.things.openTo = 0; for (const s of this.steams ?? []) this.things.still(s); this.steams = []; for (const m of ['hers', 'yours']) this.things.fill(m, 0); this.things.cook(0);
+    this.leave?.(); this.leave = null; this.run++; for (const w of this.waits.splice(0)) w.no(STOP); if (this.on === 'movie') this.hush(false); this.on = this.sharp = null; this.tick = this.chosen = this.extra = null; this.spot = null; this.hands.free(); this.hands.leanTo = 0; this.hands.eyes = null; this.things.tidy(); this.things.openTo = 0; for (const s of this.steams ?? []) this.things.still(s); this.steams = []; for (const m of ['hers', 'yours']) this.things.fill(m, 0); this.things.cook(0);
     this.body.mood = 'warm'; this.you.them.halt(); this.bar.hidden = true; document.body.classList.remove('doing'); if (!last) return;
     const f = this.follow, was = this.saw, y = this.you; this.saw = this.shot = null;
     if (y.body) { if (this.wasZoom) f.goal.zoom = this.wasZoom; this.wasZoom = null; if (was && y.watching && !was.watching) { y.follow(false); this.turnedTo?.(); } }
-    else { if (was) { f.goal = { ...was.goal }; f.slide.copy(was.slide); f.held = was.held; } if (this.body.acting?.posture !== 'sit') y.them.goTo(0, 0, { face: 0 }); }
+    else { if (was) { f.goal = { ...was.goal }; f.slide.copy(was.slide); f.held = was.held; } if (this.body.acting?.posture !== 'sit' && roomOf(y.them) !== 'games') y.them.goTo(0, 0, { face: 0 }); }
     this.changed(false);
   }
 
@@ -235,6 +240,8 @@ export class Activities {
       const r = winner(you, her); if (r > 0) score[0]++; if (r < 0) score[1]++; this.say(`${THROWS[her]}. ${r > 0 ? pick(['You win.', 'Ugh. Yours.', 'How? Again.']) : r < 0 ? pick(['That’s mine.', 'I win.', 'Too easy.']) : pick(['Same! Again.', 'Great minds.'])} ${score[0]} to ${score[1]}.`); this.body.mood = r < 0 ? 'playful' : 'smile'; await this.wait(2.2); this.body.mood = 'warm'; H.to('right', down, 0.6, 'rock');
     }
   }
+
+  async pool() { await startPool(this); }
 
   // ---- small helpers ----
   tween(s, f) { const from = this.clock; return (async () => { for (;;) { const k = Math.min(1, (this.clock - from) / s); f(k * k * (3 - 2 * k)); if (k === 1) return; await this.wait(0); } })(); }

@@ -157,18 +157,14 @@ f, gloss = rugged(f, gloss, x, z, (5.0, 7.75, .15, 3.95), ((.045, .04, .085), (.
 gx0, gx1, gz0, gz1 = G; gx = (gx0 + gx1) / 2
 box('ceiling', gx, H, 2.1, gx1 - gx0 + .1, .1, gz1 - gz0 + .2); wall('ink', 'z', gx1, .1, gz0 - .1, gz1 + .1); wall('ink', 'x', gz1, .1, gx0, gx1 + .1); wall('ink', 'x', gz0, -THICK, gx0, gx1 + .1, [GLASS_, GARDEN]); wall('ink', 'z', gx0, .015, gz0, gz1, [TO_GAMES]); lining('x', gz0, -THICK, GLASS_); lining('x', gz0, -THICK, GARDEN)
 [box('ceiling', gx, H - .14, q, gx1 - gx0, .14, .18, .008) for q in (.4, 3.7)]
-# Pool table: top of the cloth at 0.8 m
+# Pool table: top of the cloth at 0.8 m. The balls and the cues in play are drawn by the app; web/pool.js needs the same cushions and pockets.
 PX, PZ, PW, PL = 6.45, 2.05, 1.12, 2.08; box('maple', PX, .52, PZ, PW + .26, .24, PL + .26, .012, 3); box('felt', PX, .76, PZ, PW, .04, PL, 0); [box('maple', PX + s * (PW / 2 + .085), .74, PZ, .1, .1, PL + .27, .014, 3) for s in (-1, 1)]; [box('maple', PX, .74, PZ + s * (PL / 2 + .085), PW + .27, .1, .1, .014, 3) for s in (-1, 1)]
-for s in (-1, 1): [box('felt', PX + s * (PW / 2 + .012), .79, PZ + k * PL * .25, .05, .036, PL * .5 - .13, .012, 2) for k in (-1, 1)]; box('felt', PX, .79, PZ + s * (PL / 2 + .012), PW - .13, .036, .05, .012, 2)
-[cyl('black', PX + sx * (PW / 2 + (.02 if sz else .035)), .8, PZ + sz * (PL / 2 + .02), .055, .008, 24) for sx in (-1, 1) for sz in (-1, 0, 1)]; [cyl('maple', PX + sx * .48, 0, PZ + sz * .9, .05, .53, 24, .085) for sx in (-1, 1) for sz in (-1, 1)]
-k = 0; tones = ['gold', 'blue', 'red', 'ink', 'fruit', 'tile', 'blanket', 'black']
-for i in range(5):
-    for j in range(i + 1): ball(tones[k % 8], PX + (j - i / 2) * .058, .8285, PZ + .42 + i * .0503, .0286, 1); k += 1
-ball('ivory', PX + .06, .8285, PZ - .55, .0286)
+for s in (-1, 1): [box('felt', PX + s * (PW / 2 + .012), .79, PZ + k * .505, .05, .036, .88, .012, 2) for k in (-1, 1)]; box('felt', PX, .79, PZ + s * (PL / 2 + .012), .93, .036, .05, .012, 2)
+[cyl('black', PX + sx * (PW / 2 + (.02 if sz else .035)), .8, PZ + sz * (PL / 2 + .02), .06, .008, 24) for sx in (-1, 1) for sz in (-1, 0, 1)]; [cyl('maple', PX + sx * .48, 0, PZ + sz * .9, .05, .53, 24, .085) for sx in (-1, 1) for sz in (-1, 1)]
 def cue(a, b):
     from mathutils import Vector
     p_, q_ = Vector(P(*a)), Vector(P(*b)); o = cyl('maple', 0, 0, 0, .014, (q_ - p_).length, 12, .006); o.rotation_euler = (q_ - p_).to_track_quat('Z', 'Y').to_euler(); o.location = (p_ + q_) / 2
-cue((PX - .42, .87, PZ - .8), (PX + .1, .86, PZ + .5)); [cue((7.0 + i * .1, .02, gz1 - .12), (7.0 + i * .1, 1.46, gz1 - .04)) for i in range(4)]; box('maple', 7.15, 1.05, gz1 - .03, .5, .07, .06, .006, 2); box('maple', 7.15, 0, gz1 - .09, .5, .05, .14, .006, 2)
+[cue((7.0 + i * .1, .02, gz1 - .12), (7.0 + i * .1, 1.46, gz1 - .04)) for i in range(4)]; box('maple', 7.15, 1.05, gz1 - .03, .5, .07, .06, .006, 2); box('maple', 7.15, 0, gz1 - .09, .5, .05, .14, .006, 2)
 box('metal', PX, 1.86, PZ, .3, .07, 1.5, .01, 2); glow([(PX - .06, 1.852, PZ - .7), (PX - .06, 1.852, PZ + .7)], .01, WARM, 30); glow([(PX + .06, 1.852, PZ - .7), (PX + .06, 1.852, PZ + .7)], .01, WARM, 30); [cyl('metal', PX, 1.93, PZ + s * .6, .006, 1.07, 6) for s in (-1, 1)]
 # Sofa on the near wall, looking at the table
 SZ = 1.0; S_ = (4.62, SZ); box('metal', 0, .06, 0, 1.75, .06, .8, .01, 2, 90, S_); [cushion('sofa', k * .42, .25, .06, .84, .19, .66, 90, S_, puff=.12) for k in (-1, 1)]; [cushion('sofa', k * .42, .4, -.3, .82, .42, .2, 90, S_, tilt=0) for k in (-1, 1)]; [cushion('sofa', k * .92, .1, 0, .16, .48, .84, 90, S_, puff=.1) for k in (-1, 1)]; cushion('sofa', 0, .11, -.4, 1.84, .58, .12, 90, S_, puff=.1); cushion('pillow', .6, .44, -.1, .36, .34, .13, 72, S_)
