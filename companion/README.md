@@ -97,6 +97,8 @@ The jacket is part of her model. Every other outfit is fetched when she first pu
 - A new colour of something that exists needs only an entry in `OUTFITS` (wardrobe.js), one in `goods.js`, and a picture at `web/shop/<id>.webp`.
 - A new shape is cut in `wardrobe/pieces.py`, then `python wardrobe/build.py <Rocketbox checkout> web/character.json web/wardrobe <name>`. It needs Blender from pip (`bpy`), numpy, scipy and pillow. It stops with an error if skin that should always be covered would show.
 - The clothes are cut to her body, joints and neck. After changing any of these, run build.py again with no names. They hide the meshes named `brocade`, `buttons`, `trousers` and `hands`, and hang on the skeleton of the one named `skin`, so keep those names.
+- **Travelling clothes** (`traveller`) go on by themselves in Hollowmere and come off on leaving, unless something else is chosen there: `packFor()` and `outfitNow()` in `web/clothes.js`. Nothing is saved.
+- The user's own characters get the same cut over what they already wear: `python wardrobe/build.py <Rocketbox checkout> web/you/man.json web/wardrobe`, and again with `woman.json`. Their clothes underneath are hidden by the `covers` list in the file. Run it again if man.json or woman.json changes. Colours are in `YOURS` in wardrobe.js.
 
 ## Her lips
 
@@ -155,6 +157,16 @@ Everything in the apartment, on the beach and at the café can be clicked or tap
     python places/sky.py /tmp/places && python places/beach.py /tmp/places web/beach && python places/cafe.py /tmp/places web/cafe
 
 `places/` paints the skies, models each place in Blender and bakes its light (add `--draft` for a quick look). `src/renderer/places.js` fetches a place when someone goes there, puts the apartment and its light away, and frees the memory on leaving. `beach.js` and `cafe.js` draw them: the sea, the wind, the fire and the candles are worked out in shaders. In both, her seat stands where the sofa stands at home, so sitting works the same way. At the café, the bar melts away when the camera looks in from behind it, so the camera stays free. `web/outings.js` holds the requests that are acted on at once and what she is told about where she is; she can take you somewhere herself with a hidden `[[go: beach]]` tag. Other parts of the page can use `place.id` and `onPlace(fn)`.
+
+## The adventure world
+
+"Hollowmere" under "Go out", or asking for it, is a small open world of 300 by 300 metres: a village with a tavern to walk into, a stream with a bridge, a lake, woods, hills and a ruined watchtower. The two of them can ride there, sit by the tavern fire and take quests from the notice board.
+
+- `src/renderer/land.js` is the map: heights, roads, buildings, trees, seats and what blocks the way. Everything else reads it. `floor.js` measures a place this wide in 30 cm squares and lifts people onto the ground (`groundAt`); bodies are still posed on a flat floor at 0, and `Body.lift()` moves them afterwards.
+- `adventure/village.py` builds the buildings in Blender and bakes their light (about 3 minutes, `--quick` for a look), `textures.py` packs the surfaces and the sky, `leaves.py` paints the leaves, and `horse.py` fits out the horse. `src/renderer/adventure.js` draws it all: ground, grass, trees, water, fire and the tavern walls that melt away for the camera.
+- `src/renderer/horse.js` moves the horses: walk, trot and canter are worked out from when each hoof leaves the ground. `seat()` puts a person in the saddle. `web/riding.js` gets them on and off, steers, and keeps her horse beside the user's.
+- `web/quests.js` holds the quests and what stands in the world for them. Progress is kept in the user's `adventure` document. Coins are play coins, once for each quest.
+- `web/adventure.js` ties it to the page. E does what is nearest: the quest, a horse, the notice board, then sitting down. Riding, the tavern and the board are activities with `place: 'adventure'` in `web/activities.js`.
 
 ## Ruby
 

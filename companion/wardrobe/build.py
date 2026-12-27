@@ -3,6 +3,8 @@
 #   python wardrobe/cloth.py web/wardrobe            (the fabrics)
 #   python wardrobe/build.py <Rocketbox checkout> web/character.json web/wardrobe [piece ...]
 # Everything is fitted from the character file, so after her body or face changes, run it again.
+# Given one of the user's own characters (web/you/man.json or woman.json) it makes only what goes over the clothes they already wear: `<piece>-<man|woman>.json`,
+# which also lists the faces of theirs that end up covered.
 # No piece holds skin that is always covered, and the build stops if an outfit would leave any of it bare.
 import base64, contextlib, glob, io, json, math, os, sys
 import bpy, bmesh
@@ -28,10 +30,26 @@ class Character:
         g = s.g = json.load(open(file)); s.data = base64.b64decode(g['buffers'][0]['uri'].split(',')[1])
         J = g['skins'][0]; ibm = s.read(J['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1); s.names = [g['nodes'][j]['name'] for j in J['joints']]
         s.joint = {n: s.back(np.linalg.inv(m)[:3, 3]) for n, m in zip(s.names, ibm)}
+        s.you = next((os.path.basename(file)[:-5] for m in g['materials'] if m['name'] == 'body'), None)
+        if s.you: s.whole(); return
         mat = next(i for i, m in enumerate(g['materials']) if m['name'] == 'skin'); p = next(p for m in g['meshes'] for p in m['primitives'] if p['material'] == mat); a = p['attributes']
         s.co, s.no, s.uv = s.back(s.read(a['POSITION'])), s.back(s.read(a['NORMAL'])), s.read(a['TEXCOORD_0']); s.tri = s.read(p['indices']).reshape(-1, 3).astype(int)
         t = g['textures'][g['materials'][mat]['pbrMetallicRoughness']['baseColorTexture']['index']]; src = t.get('source', t.get('extensions', {}).get('EXT_texture_webp', {}).get('source')); v = g['bufferViews'][g['images'][src]['bufferView']]
         s.map = np.asarray(Image.open(io.BytesIO(s.data[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']])).convert('RGB'), np.float32) / 255
+    def whole(s):
+        """The user's character: all of it, clothes and head, stretched so that the joints lie where hers do. Every measure in pieces.py then fits them too."""
+        p = next(p for m in s.g['meshes'] for p in m['primitives'] if s.g['materials'][p['material']]['name'] == 'body'); s.body = s.read(p['indices']).reshape(-1, 3).astype(int); P, T, W = [], [], []
+        for m in s.g['meshes']:
+            for p in m['primitives']:
+                if s.g['materials'][p['material']]['name'] == 'opacity': continue
+                a = p['attributes']; q = s.back(s.read(a['POSITION'])); w = s.read(a['WEIGHTS_0']).astype(float); w /= w.sum(1, keepdims=True); full = np.zeros((len(q), len(s.names))); np.add.at(full, (np.arange(len(q))[:, None], s.read(a['JOINTS_0']).astype(int)), w)
+                if s.g['materials'][p['material']]['name'] == 'body': s.skin = q
+                T.append(s.read(p['indices']).reshape(-1, 3).astype(int) + sum(map(len, P))); P.append(q); W.append(full)
+        P, T, W = np.concatenate(P), np.concatenate(T), np.concatenate(W); _, first, at = np.unique(np.round(P, 5), axis=0, return_index=True, return_inverse=True); T = at.ravel()[T]; T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]
+        H = {'LeftArm': (.172, 1.380), 'LeftHand': (.524, 1.063), 'LeftFoot': (.118, .100), 'LeftLeg': (.104, .499), 'Hips': (0, .923), 'Neck': (0, 1.454), 'Head': (0, 1.522)}; z = sorted((s.joint[k][2], v[1]) for k, v in H.items() if k != 'LeftHand')
+        s.zs = np.array([(0, 0), *z, (z[-1][0] + .4, z[-1][1] + .4)]); s.xs = np.array([(0, 0), (.1, .1), *((s.joint[k][0], H[k][0]) for k in ('LeftArm', 'LeftHand')), (s.joint['LeftHand'][0] + .5, 1.024)])
+        s.bend = lambda P, a=0, b=1: np.stack([np.sign(P[:, 0]) * np.interp(np.abs(P[:, 0]), s.xs[:, a], s.xs[:, b]), P[:, 1], np.interp(P[:, 2], s.zs[:, a], s.zs[:, b])], 1)
+        s.co, s.tri, s.weight = s.bend(P[first]), T, W[first]; s.skin = s.bend(s.skin); s.joint = {k: s.bend(v[None])[0] for k, v in s.joint.items()}
     back = staticmethod(lambda a: np.stack([a[..., 0], -a[..., 2], a[..., 1]], -1))  # the page is Y up, Blender is Z up
     def read(s, i):
         a = s.g['accessors'][i]; v = s.g['bufferViews'][a['bufferView']]; T = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}[a['componentType']]; n = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}[a['type']]
@@ -89,10 +107,12 @@ def islands(bm):
 
 bpy.ops.wm.read_factory_settings(use_empty=True); scene = bpy.context.scene
 MODEL = 'Sports_Female_01'  # the only one with bare arms, waist and legs at once
-base = person(MODEL); body_mat = next(i for i, m in enumerate(base.data.materials) if 'body' in m.name); refine(base)
-co, tri = arrays(base); BW = weights(base)
-sys.path.insert(0, os.path.join(HERE, '..', 'avatar')); from shape import slim_shape
-co = slim_shape(co, J)
+if her.you: co, tri, BW, under = her.co, her.tri, her.weight, []
+else:
+    base = person(MODEL); body_mat = next(i for i, m in enumerate(base.data.materials) if 'body' in m.name); refine(base)
+    co, tri = arrays(base); BW = weights(base)
+    sys.path.insert(0, os.path.join(HERE, '..', 'avatar')); from shape import slim_shape
+    co = slim_shape(co, J)
 
 # Bend her neck to meet the neck of the head she has, and match its colour.
 face = BVHTree.FromPolygons([V3(p) for p in her.co], her.tri.tolist())
@@ -108,7 +128,7 @@ def fit_neck(co):
 def boundary_points(c):
     key = np.unique(np.round(c.co, 5), axis=0, return_inverse=True)[1].ravel(); t = key[c.tri]; e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1); u, n = np.unique(e, axis=0, return_counts=True)
     first = np.zeros(key.max() + 1, int); first[key] = np.arange(len(key)); q = c.co[first[u[n == 1]]]; P = np.concatenate([q[:, 0] * (1 - k) + q[:, 1] * k for k in np.linspace(0, 1, 9)]); return P[P[:, 2] < 1.52]
-co, under = fit_neck(co); base.data.vertices.foreach_set('co', co.ravel()); base.data.update()
+if not her.you: co, under = fit_neck(co); base.data.vertices.foreach_set('co', co.ravel()); base.data.update()
 BODY = BVHTree.FromPolygons([V3(p) for p in co], tri.tolist()); BT = tri
 
 print('neck fitted at', len(under), 'points; body', len(co))
@@ -154,7 +174,12 @@ def form(voxel=.008, rounds=6, legs=False):
         m = o.modifiers.new('r', 'REMESH'); m.mode = 'VOXEL'; m.voxel_size = voxel; bpy.ops.object.modifier_apply(modifier='r')
         bm = bmesh.new(); bm.from_mesh(o.data); parts = sorted(islands(bm), key=len); bmesh.ops.delete(bm, geom=[f for p in parts[:-1] for f in p], context='FACES')
         for _ in range(rounds): bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-        span(bm); bm.to_mesh(o.data); bm.free(); form_cache[k] = o.data; bpy.data.objects.remove(o)
+        span(bm)
+        if her.you:  # the ledge at the hem of their own jacket and trousers goes
+            for z0, z1, n in ((.74, 1.12, 60), (.05, .22, 30)):
+                vs = [v for v in bm.verts if z0 < v.co.z < z1]
+                for _ in range(n): bmesh.ops.smooth_vert(bm, verts=vs, factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=False)
+        bm.to_mesh(o.data); bm.free(); form_cache[k] = o.data; bpy.data.objects.remove(o)
     bm = bmesh.new(); bm.from_mesh(form_cache[k]); bm.normal_update(); return bm
 
 def cut(bm, point, normal, only=None):
@@ -219,7 +244,7 @@ def drape(bm, frames=32, pin=None, stiff=10, heavy=.2, shrink=0., gap=.004):
     return bm
 
 def clear_of(bm, gap, under=None):  # nothing pokes through: push any point that is too close to the body, or to the layer below it
-    for t in [BODY] + ([under] if under else []):
+    for t in ([] if her.you and under else [BODY]) + ([under] if under else []):  # the user's own jacket will be hidden, so nothing has to follow its pockets and flaps
         for v in bm.verts:
             p, n, i, d = t.find_nearest(v.co)
             if p is not None and d < .08 and (v.co - p).dot(n) < gap: v.co += n * (gap - (v.co - p).dot(n))
@@ -336,13 +361,14 @@ def lose_straps():
     for p in tie:  # a clean stretch of back stands in for the skin under them
         for v, l in zip(p.vertices, p.loop_indices): q = co[v]; uvl[l].uv = (.5 + .55 * q[0], .80 + .5 * (q[2] - 1.42) + .5 * (q[1] - .05) * (1 if q[1] > .05 else -1))
     hold = np.zeros(len(co)); hold[vs] = 1; hold = lap(len(co), tri, 2, hold[:, None])[:, 0] * 1.6; hold = np.clip(hold, 0, 1) * (co[:, 2] > 1.30); co = lap(len(co), tri, 14, co, hold); base.data.vertices.foreach_set('co', co.ravel()); base.data.update(); return {p.index for p in tie}
-TIES = lose_straps(); BODY = BVHTree.FromPolygons([V3(p) for p in co], tri.tolist())
-me = base.data; me.calc_loop_triangles(); uvl = me.uv_layers[0].data; bodypic = filled(picture(MODEL, 'body_color')); TRI, TUV, TMAT, TPOLY = tri, np.array([[uvl[l].uv[:] for l in t.loops] for t in me.loop_triangles]), np.array([t.material_index for t in me.loop_triangles]), np.array([t.polygon_index for t in me.loop_triangles])
-TC = co[TRI].mean(1); TN = np.cross(co[TRI[:, 1]] - co[TRI[:, 0]], co[TRI[:, 2]] - co[TRI[:, 0]]); TN /= np.maximum(np.linalg.norm(TN, axis=1, keepdims=True), 1e-12)
-_c = bodypic[np.clip(((1 - TUV.mean(1)[:, 1]) * 2048).astype(int), 0, 2047), np.clip((TUV.mean(1)[:, 0] * 2048).astype(int), 0, 2047)]
-swim = _c[:, 0] - _c[:, 1] > .30; swim &= (_c[:, 2] > _c[:, 1]) & (TMAT == body_mat)  # the painted swimsuit
-arm_ = in_arm(TC) & (along_arm(TC) > -.12)
-NEVER = swim | (~arm_ & (TC[:, 2] > .80) & (TC[:, 2] < 1.02)) | (~arm_ & (TC[:, 2] > 1.155) & (TC[:, 2] < 1.315))
+if not her.you:
+    TIES = lose_straps(); BODY = BVHTree.FromPolygons([V3(p) for p in co], tri.tolist())
+    me = base.data; me.calc_loop_triangles(); uvl = me.uv_layers[0].data; bodypic = filled(picture(MODEL, 'body_color')); TRI, TUV, TMAT, TPOLY = tri, np.array([[uvl[l].uv[:] for l in t.loops] for t in me.loop_triangles]), np.array([t.material_index for t in me.loop_triangles]), np.array([t.polygon_index for t in me.loop_triangles])
+    TC = co[TRI].mean(1); TN = np.cross(co[TRI[:, 1]] - co[TRI[:, 0]], co[TRI[:, 2]] - co[TRI[:, 0]]); TN /= np.maximum(np.linalg.norm(TN, axis=1, keepdims=True), 1e-12)
+    _c = bodypic[np.clip(((1 - TUV.mean(1)[:, 1]) * 2048).astype(int), 0, 2047), np.clip((TUV.mean(1)[:, 0] * 2048).astype(int), 0, 2047)]
+    swim = _c[:, 0] - _c[:, 1] > .30; swim &= (_c[:, 2] > _c[:, 1]) & (TMAT == body_mat)  # the painted swimsuit
+    arm_ = in_arm(TC) & (along_arm(TC) > -.12)
+    NEVER = swim | (~arm_ & (TC[:, 2] > .80) & (TC[:, 2] < 1.02)) | (~arm_ & (TC[:, 2] > 1.155) & (TC[:, 2] < 1.315))
 def bare(parts, shoes_):
     """The faces of her body that no garment covers. A little is kept under each edge, so nothing opens when she moves."""
     hidden = np.zeros(len(TRI), bool)
@@ -369,8 +395,9 @@ def face_out(P):  # leave out what lies well under the skin of her own head and 
     for i in np.where(P[:, 2] > 1.38)[0]:
         q, n, f, d = face.find_nearest(V3(P[i])); r[i] = d > .006 or ET.query(np.array(q))[0] < .040
     return r
-ET = cKDTree(boundary_points(her)); VN = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('normal', VN); VN = VN.reshape(-1, 3)
-neckpic = filled(picture(MODEL, 'head_color'), 30)  # its edge has a painted shadow
+if not her.you:
+    ET = cKDTree(boundary_points(her)); VN = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('normal', VN); VN = VN.reshape(-1, 3)
+    neckpic = filled(picture(MODEL, 'head_color'), 30)  # its edge has a painted shadow
 def colours():
     """How to tint the model's two pictures, neck and body, so that the colour carries on from her own neck and from one to the other."""
     own, has = {}, {}
@@ -381,9 +408,10 @@ def colours():
     for i in at:
         p, n, f, d = face.find_nearest(V3(co[i])); a, b, c = her.tri[f]; w = 1 / (np.linalg.norm(her.co[[a, b, c]] - np.array(p), axis=1) + 1e-5); w /= w.sum(); h.append((her.uv[[a, b, c]] * w[:, None]).sum(0))
     goal = sample(her.map, np.array(h)); neck, body = (spread(at[has[m][at]], (goal / own[m][at])[has[m][at]], .09) for m in (1, 0)); print('skin tint', body.mean(0).round(3), neck[at].mean(0).round(3)); return body, neck
-TINTS = colours()
-for i in under:  # light has to carry on across the join too
-    p, n, f, d = face.find_nearest(V3(co[i])); VN[i] = np.array(n)
+if not her.you:
+    TINTS = colours()
+    for i in under:  # light has to carry on across the join too
+        p, n, f, d = face.find_nearest(V3(co[i])); VN[i] = np.array(n)
 def skin_part(show, tucked, neck=False):
     show = show & ((TMAT == body_mat) != neck); TINT = TINTS[int(neck)]
     ids, V, F = {}, [], []
@@ -394,7 +422,20 @@ def skin_part(show, tucked, neck=False):
     V = np.array(V); i = V[:, 0].astype(int); p = Part(); p.name, p.fabric, p.P, p.N, p.W, p.uv, p.T, p.color, p.trim, p.seam = 'neck' if neck else 'skin', 'skin', tucked[i], VN[i], BW[i], V[:, 1:], np.array(F), TINT[i], None, None; return p
 
 # ---- writing it down ----
+def covered(parts):
+    """Which faces of the user's own clothes lie under what was made here, so they needn't be drawn and can't show through."""
+    C = her.skin[her.body].mean(1); N = np.cross(her.skin[her.body[:, 1]] - her.skin[her.body[:, 0]], her.skin[her.body[:, 2]] - her.skin[her.body[:, 0]]); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12); r = []
+    for i, (c, n) in enumerate(zip(C, N)):
+        for p in parts:
+            q, _, f, d = p.tree.find_nearest(V3(c)); hit = p.tree.ray_cast(V3(c - n * .004), V3(n), .12)
+            if (hit[0] is not None and p.dist[p.T0[hit[2]]].mean() > .03) or (d < .02 and p.dist[p.T0[f]].mean() > .03): r.append(i); break
+    return r
 def pack(parts, file, **about):
+    if her.you:  # back to their own size
+        for p in parts:
+            p.P = her.bend(p.P, 1, 0); f = np.cross(p.P[p.T[:, 1]] - p.P[p.T[:, 0]], p.P[p.T[:, 2]] - p.P[p.T[:, 0]]); key = np.unique(np.round(p.P, 6), axis=0, return_inverse=True)[1].ravel(); n = np.zeros((key.max() + 1, 3))
+            for k in range(3): np.add.at(n, key[p.T[:, k]], f)
+            p.N = n[key]
     blob = bytearray(); out = []
     def put(a, t): a = np.asarray(a).astype(t); blob.extend(b'\0' * (-len(blob) % 4)); o = len(blob); blob.extend(a.tobytes()); return [o, a.size, t]
     fwd = lambda a: np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1)

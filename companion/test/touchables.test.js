@@ -19,8 +19,8 @@ test('everything that can be clicked has something to do and something to say', 
   for (const l of Object.values(PLACES)) assert.equal(new Set(l.map(i => i.id)).size, l.length);
 });
 test('every box still has part of the scenery in it', () => {
-  const bytes = s => Uint8Array.from(Buffer.from(s, 'base64')).buffer, FAR = ['window', 'neon', 'globe', 'lock', 'sea', 'sun', 'sky', 'city', 'bulbs', 'bedroom-window', 'moon', 'bed-neon', 'balcony-bulbs', 'games-neon', 'pendants'];
-  for (const [id, files, get] of [['home', ['room/room.json', 'room/kitchen.json', 'room/bedroom.json', 'room/balcony.json', 'room/games.json'], d => d], ['beach', ['beach/beach.json'], d => d.things], ['cafe', ['cafe/cafe.json'], d => d.things]]) {
+  const bytes = s => Uint8Array.from(Buffer.from(s, 'base64')).buffer, FAR = ['window', 'neon', 'globe', 'lock', 'sea', 'sun', 'sky', 'city', 'bulbs', 'bedroom-window', 'moon', 'bed-neon', 'balcony-bulbs', 'games-neon', 'pendants', 'hills'];
+  for (const [id, files, get] of [['home', ['room/room.json', 'room/kitchen.json', 'room/bedroom.json', 'room/balcony.json', 'room/games.json'], d => d], ['beach', ['beach/beach.json'], d => d.things], ['cafe', ['cafe/cafe.json'], d => d.things], ['adventure', ['adventure/village.json'], d => d]]) {
     const found = new Map(); for (const file of files) {
     const d = get(JSON.parse(fs.readFileSync(new URL(`../web/${file}`, import.meta.url)))), q = new Uint16Array(bytes(d.position)), index = new Uint32Array(bytes(d.index)), at = (i, k) => d.lo[k] + q[i * 3 + k] / 65535 * d.size[k];
     for (let t = 0; t < index.length; t += 3) { const m = [0, 1, 2].map(k => (at(index[t], k) + at(index[t + 1], k) + at(index[t + 2], k)) / 3), i = boxAt(PLACES[id], ...m); found.set(i, (found.get(i) ?? 0) + 1); }

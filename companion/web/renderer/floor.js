@@ -37,7 +37,7 @@ export const seatIn = (room, from, taken = () => false) => SEATS.filter(s => roo
 // The piece of furniture a seat belongs to: `bed` for bed-left and bed-right.
 export const pieceOf = s => s ? s.id.replace(/-(left|right|\d)$/, '') : 'sofa'; // null is the middle of the sofa, which is hers
 // Which furniture each word for it can mean. Where there are several, the one the user is on or in the same room as wins.
-const PIECES = { bed: ['bed'], sofa: ['sofa', 'games', 'bench'], armchair: ['armchair', 'wicker'], chair: ['armchair', 'bed-chair', 'table', 'wicker'], table: ['table'], bench: ['bench'], pouffe: ['pouffe'], log: ['log', 'short-log'] };
+const PIECES = { bed: ['bed'], sofa: ['sofa', 'games', 'bench', 'settle'], armchair: ['armchair', 'wicker'], chair: ['armchair', 'bed-chair', 'table', 'wicker'], table: ['table'], bench: ['bench'], settle: ['settle'], pouffe: ['pouffe'], log: ['log', 'short-log'] };
 const HERS = { id: 'sofa', x: 0, z: -1.75 };
 // The seat she takes when asked to sit. ask: { piece, beside }, either left out. theirs: the seat the user is on, if any. Returns { seat }, with null for the middle of the sofa, or { full: a place to stand } when what they asked for is taken.
 export function seatFor({ piece, beside } = {}, { from, room, theirs = null, taken = () => false }) {
@@ -51,13 +51,23 @@ export function seatFor({ piece, beside } = {}, { from, room, theirs = null, tak
   return { full: pool[0] };
 }
 // Whether a click there is near enough to mean walking there.
-export const inReach = (x, z) => home ? x > EDGE[0] - 1 && x < EDGE[1] + 1 && z > EDGE[2] - 1 && z < EDGE[3] + 1 : Math.hypot(x, z) <= 9;
+export const inReach = (x, z) => home ? x > EDGE[0] - 1 && x < EDGE[1] + 1 && z > EDGE[2] - 1 && z < EDGE[3] + 1 : wide() ? x > EDGE[0] && x < EDGE[1] && z > EDGE[2] && z < EDGE[3] : Math.hypot(x, z) <= 9;
 const HOME_BOUNDS = BOUNDS;
-const CELL = 0.1, EDGE = []; let W = 0, H = 0; const grids = new Map();
+const EDGE = []; let CELL = 0.1, W = 0, H = 0; const grids = new Map(); // a wide open place is measured in larger squares
 // Changes the floor for another place. With nothing given it is her apartment again. bounds: [min x, max x, min z, max z].
-let bought = {}, home = true;
-export function setFloor({ blocks, bounds = HOME_BOUNDS, seats = HOME_SEATS } = {}) {
-  home = !blocks; for (const k in BLOCKS) delete BLOCKS[k]; Object.assign(BLOCKS, blocks ?? { ...HOME, ...bought }); SEATS.splice(0, SEATS.length, ...seats); EDGE.splice(0, 4, ...bounds);
+let bought = {}, home = true, hills = null;
+// How high the ground is. Flat everywhere but in the adventure world. Bodies are posed on a flat floor and lifted onto it afterwards.
+export const groundAt = (x, z) => hills ? hills(x, z) : 0;
+export const wide = () => CELL > 0.1;
+// Where a ray (from, along) meets the ground, as { x, y, z }, or null for the sky.
+export function onGround(from, along, far = 260) {
+  if (!hills) { const t = along.y < 0 ? -from.y / along.y : -1; return t > 0 ? { x: from.x + along.x * t, y: 0, z: from.z + along.z * t } : null; }
+  const over = t => from.y + along.y * t - hills(from.x + along.x * t, from.z + along.z * t); if (over(0) < 0) return null;
+  for (let t = 0, step = 0.3; t < far; step = Math.min(3, step * 1.08)) { const was = t; t += step; if (over(t) > 0) continue; let a = was, b = t; for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (over(m) > 0) a = m; else b = m; } return { x: from.x + along.x * b, y: from.y + along.y * b, z: from.z + along.z * b }; }
+  return null;
+}
+export function setFloor({ blocks, bounds = HOME_BOUNDS, seats = HOME_SEATS, ground = null } = {}) {
+  hills = ground;  home = !blocks; for (const k in BLOCKS) delete BLOCKS[k]; Object.assign(BLOCKS, blocks ?? { ...HOME, ...bought }); SEATS.splice(0, SEATS.length, ...seats); EDGE.splice(0, 4, ...bounds); CELL = (bounds[1] - bounds[0]) * (bounds[3] - bounds[2]) > 4000 ? 0.3 : 0.1;
   W = Math.round((EDGE[1] - EDGE[0]) / CELL); H = Math.round((EDGE[3] - EDGE[2]) / CELL); grids.clear();
 }
 setFloor();
@@ -67,9 +77,16 @@ export function furnish(blocks) { if (home) for (const id in bought) delete BLOC
 export function setBlock(id, box) { if (box) BLOCKS[id] = box; else delete BLOCKS[id]; grids.clear(); }
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
+// The blocks that could be within a metre of a place. Where there are hundreds of trees they are sorted into squares first.
+const SQUARE = 5;
+function about(x, z) {
+  if (CELL === 0.1) return grids.get('all') ?? grids.set('all', Object.values(BLOCKS)).get('all');
+  let m = grids.get('near'); if (!m) { grids.set('near', m = new Map()); for (const b of Object.values(BLOCKS)) for (let i = Math.floor((b[0] - 1) / SQUARE); i <= (b[1] + 1) / SQUARE; i++) for (let j = Math.floor((b[2] - 1) / SQUARE); j <= (b[3] + 1) / SQUARE; j++) { const k = i * 1000 + j; m.has(k) ? m.get(k).push(b) : m.set(k, [b]); } }
+  return m.get(Math.floor(x / SQUARE) * 1000 + Math.floor(z / SQUARE)) ?? [];
+}
 export function isFree(x, z, r = 0.25) {
   if (x < EDGE[0] + r || x > EDGE[1] - r || z < EDGE[2] + r || z > EDGE[3] - r) return false;
-  for (const k in BLOCKS) { const b = BLOCKS[k]; if (x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r && Math.hypot(x - clamp(x, b[0], b[1]), z - clamp(z, b[2], b[3])) < r) return false; }
+  for (const b of about(x, z)) { if (x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r && Math.hypot(x - clamp(x, b[0], b[1]), z - clamp(z, b[2], b[3])) < r) return false; }
   return true;
 }
 // The nearest place to (x, z) where someone of radius r fits. `others` are people and animals to keep clear of: { x, z, r }.
@@ -77,7 +94,7 @@ export function keepOut(x, z, r = 0.25, others = []) {
   for (let n = 0; n < 6; n++) {
     const was = [x, z];
     for (const o of others) { const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), far = r + (o.r ?? 0.25); if (d < far) { x = o.x + (d > 1e-4 ? dx / d : 0) * far; z = o.z + (d > 1e-4 ? dz / d : 1) * far; } }
-    for (const b of Object.values(BLOCKS)) {
+    for (const b of about(x, z)) {
       const nx = clamp(x, b[0], b[1]), nz = clamp(z, b[2], b[3]), dx = x - nx, dz = z - nz, d = Math.hypot(dx, dz); if (d >= r) continue;
       if (d > 1e-6) { x = nx + dx / d * r; z = nz + dz / d * r; continue; }
       // Inside the block: out by the nearest side that isn't against a wall.
@@ -93,9 +110,16 @@ export function keepOut(x, z, r = 0.25, others = []) {
 // ---- finding a way round the furniture ----
 const at = i => [EDGE[0] + (i % W + 0.5) * CELL, EDGE[2] + (Math.floor(i / W) + 0.5) * CELL];
 const cell = (x, z) => clamp(Math.floor((x - EDGE[0]) / CELL), 0, W - 1) + W * clamp(Math.floor((z - EDGE[2]) / CELL), 0, H - 1);
-const open = r => { let g = grids.get(r); if (!g) grids.set(r, g = Uint8Array.from({ length: W * H }, (_, i) => isFree(...at(i), r) ? 1 : 0)); return g; };
+const open = r => {
+  let g = grids.get(r); if (g) return g; if (CELL === 0.1) g = Uint8Array.from({ length: W * H }, (_, i) => isFree(...at(i), r) ? 1 : 0);
+  else { // in a wide place only the squares near each block are looked at
+    g = new Uint8Array(W * H).fill(1); const m = Math.ceil(r / CELL); for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) if (i < m || j < m || i >= W - m || j >= H - m) g[i + j * W] = 0;
+    for (const b of Object.values(BLOCKS)) for (let i = Math.max(0, Math.floor((b[0] - r - EDGE[0]) / CELL)); i <= Math.min(W - 1, (b[1] + r - EDGE[0]) / CELL); i++) for (let j = Math.max(0, Math.floor((b[2] - r - EDGE[2]) / CELL)); j <= Math.min(H - 1, (b[3] + r - EDGE[2]) / CELL); j++) { const x = EDGE[0] + (i + 0.5) * CELL, z = EDGE[2] + (j + 0.5) * CELL; if (Math.hypot(x - clamp(x, b[0], b[1]), z - clamp(z, b[2], b[3])) < r) g[i + j * W] = 0; }
+  }
+  grids.set(r, g); return g;
+};
 export function clearLine(a, b, r = 0.25) {
-  const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.04);
+  const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (CELL * 0.4));
   for (let i = 1; i < n; i++) if (!isFree(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, r - 0.01)) return false;
   return true;
 }
@@ -155,9 +179,9 @@ export function route(from, to, r = 0.25) {
     }
   }
   if (back[e] < 0) return [];
-  const path = [b]; for (let i = e; i >= 0; i = back[i]) path.unshift(at(i)); path.unshift(a);
+  const path = [b]; for (let i = e; i >= 0; i = back[i]) path.unshift(at(i)); path.unshift(a); const most = CELL > 0.1 ? 60 : Infinity;
   const out = []; let here = 0; // pull the path tight
-  while (here < path.length - 1) { let n = path.length - 1; while (n > here + 1 && !clearLine(path[here], path[n], r)) n--; out.push(path[n]); here = n; }
+  while (here < path.length - 1) { let n = Math.min(path.length - 1, here + most); while (n > here + 1 && !clearLine(path[here], path[n], r)) n--; out.push(path[n]); here = n; }
   return out;
 }
 // The same, keeping clear of people who are standing about: [{ x, z }].

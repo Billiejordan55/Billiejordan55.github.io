@@ -4,11 +4,12 @@ import { LEVEL, shrink } from './quality.js';
 
 // Where the two of them are. Home is the apartment. The others are fetched when someone goes there and thrown away when they leave, because phones close pages that use too much memory.
 // `about` and `card` (a picture, 1200 x 1500, from the page's folder) are for the screen where people choose where to start.
-// place.id is 'home', 'beach' or 'cafe'. onPlace(fn) is told once a new place is showing.
+// place.id is 'home', 'beach', 'cafe' or 'adventure', and place.now is what the place's own file built. onPlace(fn) is told once a new place is showing.
 export const PLACES = {
   home: { name: 'Apartment', about: 'Her place, high above a rainy neon city. The sofa, the kitchen, the games room and Ruby are all here.', card: 'select/home.webp' },
   beach: { name: 'Beach', about: 'A quiet beach a few minutes before sunset, with a small fire going.', card: 'select/beach.webp', load: () => import('./beach.js') },
   cafe: { name: 'Rooftop café', about: 'Coffee under strings of lights, while the city’s windows come on.', card: 'select/cafe.webp', load: () => import('./cafe.js') },
+  adventure: { name: 'Hollowmere', about: 'A village, a tavern and open country to ride through.', card: 'select/adventure.webp', load: () => import('./adventure.js') },
 };
 export const place = { id: 'home', name: PLACES.home.name };
 const told = new Set(); export const onPlace = f => { told.add(f); return () => told.delete(f); };
@@ -32,7 +33,7 @@ export class Places {
     catch (e) { console.error(`${PLACES[id].name} could not be loaded.`, e); this.wanted = place.id; return false; }
     if (this.wanted !== id) { if (next) this.clear(next); return true; } // they changed their mind while it was loading
     await this.cover(true); this.leaveHome(id !== 'home');
-    const was = this.now; this.now = next; const { scene, camera, renderer } = this;
+    const was = this.now; this.now = place.now = next; const { scene, camera, renderer } = this;
     if (next) { next.group.visible = true; scene.environment = next.environment; scene.environmentIntensity = next.light; scene.background = next.background; scene.fog = null; camera.far = 1500; renderer.toneMappingExposure = next.exposure ?? 1; }
     camera.updateProjectionMatrix(); setFloor(next?.floor);
     Object.assign(place, { id, name: PLACES[id].name }); this.arrive(); for (const f of told) f(place);

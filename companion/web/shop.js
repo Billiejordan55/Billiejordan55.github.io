@@ -1,6 +1,6 @@
 import { setRoom } from './renderer/room.js';
 import { GOODS, KINDS, inKind, slotOf } from './goods.js';
-import { FIRST_OUTFIT, hasOutfit, outfitOf, putOn } from './clothes.js';
+import { FIRST_OUTFIT, hasOutfit, outfitNow, outfitOf, putOn } from './clothes.js';
 import { COIN } from './wallet.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -37,7 +37,7 @@ export class Store {
   dress() {
     const { scene, stage } = this.app, p = this.picked && GOODS[this.picked]; if (!stage()) return;
     const ids = this.wallet.using.filter(id => this.fits(GOODS[id]) && id !== p?.id && !(p?.slot && slotOf(id) === p.slot)); if (p) ids.push(p.id);
-    this.app.wear(p?.kind === 'jacket' ? FIRST_OUTFIT : outfitOf(ids)); stage().show(ids); setRoom(scene(), p?.kind === 'room' ? p.id : this.room);
+    this.app.wear(p?.kind === 'jacket' ? FIRST_OUTFIT : outfitNow(ids)); stage().show(ids); setRoom(scene(), p?.kind === 'room' ? p.id : this.room);
   }
   // Opens one section of the store, such as her wardrobe.
   show(kind) { this.kind = kind; this.pick(null); }

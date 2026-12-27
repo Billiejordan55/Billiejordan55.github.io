@@ -17,7 +17,7 @@ export function whichRoom(text) {
   const m = text.toLowerCase().replace(/[.!?,]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(?:(?:hey|ok|okay|so|yeah|yes|well|now|mira|please) )+/, '').replace(/ mira$/, '').match(GO);
   return m && /^(?:.* )?(?:go|back|head|come|get|walk|run|move|sit|step|wait|going|to|into|show me|meet me|take me|bring me|follow me)\b/.test(m[0]) ? Object.keys(NAMES).find(k => m.groups[k]) : null;
 }
-const SEAT_WORDS = { bed: 'bed|mattress', sofa: 'sofa|couch|settee', armchair: 'arm ?chair', chair: 'chair', table: '(?:kitchen |dining )?table', bench: 'bench', pouffe: 'pouffe?|foot ?stool|ottoman|cushion(?: thing)?', log: '(?:driftwood )?log' };
+const SEAT_WORDS = { bed: 'bed|mattress', sofa: 'sofa|couch|settee', armchair: 'arm ?chair', chair: 'chair', table: '(?:kitchen |dining )?table', bench: 'bench', settle: 'settle|fire ?side', pouffe: 'pouffe?|foot ?stool|ottoman|cushion(?: thing)?', log: '(?:driftwood )?log' };
 const SIT = new RegExp(`^(?:(?:can|could|will|would) you |come(?: over)?(?: here)?(?: and)? |go(?: and)? |i want you to |let['’]?s )?(?:please |just )?(?:sit|take a seat|have a seat)(?: back)?(?: down)?(?: here| over here)?(?<a> (?:next to|beside|by|with|near) me)?(?: (?:on|in|at|onto) (?:the |your |my |our |this |that )?(?:edge of (?:the |your |my )?|end of (?:the |your |my )?)?(?:gold |red |round )*(?:${Object.entries(SEAT_WORDS).map(([k, w]) => `(?<${k}>${w})`).join('|')}))?(?<b> (?:next to|beside|by|with|near) me)?(?: (?:too|as well|again|now|then|instead|please|for me))*$`);
 // “sit on the bed”, “come sit next to me”. Returns { piece, beside }, or null when it isn't that. A plain “sit” counts too, with neither.
 export function askedToSit(text) {

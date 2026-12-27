@@ -12,7 +12,7 @@ export const PARTS = {
   chats: { label: 'Chats', about: 'Every message with each companion, and their notes on past chats.', lists: each('chat', 'past') },
   memories: { label: 'Memories', about: 'What she knows about you, and what she meant to ask. If your chats stay, you can still read them, but she no longer uses them. She still knows what you gave her from the store.', lists: each('memory', 'ahead'), quiets: true },
   her: { label: 'Who she is', about: 'Mira and the room go back to how they came, and the characters you made are deleted.', docs: SLOTS.flatMap(id => [own('person', id), own('picture', id)]), local: ['made', 'pictures'], fields: ['name', 'personality', 'before', 'room', 'made'] },
-  play: { label: 'Play money, purchases and achievements', about: 'Coins, everything bought or won, gifts, achievements and any blackjack hand in progress.', docs: ['wallet', 'achievements'], local: ['blackjack'] },
+  play: { label: 'Play money, purchases and achievements', about: 'Coins, everything bought or won, gifts, achievements and any blackjack hand in progress.', docs: ['wallet', 'achievements', 'adventure'], local: ['blackjack'] },
   settings: { label: 'Settings', about: 'Everything on the settings screen, your shortcuts, her voice, your character, and who you chose and unlocked.', docs: ['settings'], local: ['companion.settings', 'entered', 'companion', 'place', 'folded', 'music-volume', 'pace', 'phone-voice'], restOfPerson: true },
   other: { label: 'Anything else', about: 'What other features have saved for you.', rest: true },
 };

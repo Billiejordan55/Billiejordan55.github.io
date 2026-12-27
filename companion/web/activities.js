@@ -12,6 +12,8 @@ import { WAITS, startPool } from './poolgame.js';
 import { Dartboard } from './renderer/dartboard.js';
 import { THROWS_FROM, startDarts } from './dartsgame.js';
 import { AT_MACHINE, startDrift } from './arcadegame.js';
+import { TALES, RUMOURS } from './adventure.js';
+import { QUESTS } from './quests.js';
 
 const V = (x, y, z) => new Vector3(x, y, z), pick = l => l[Math.floor(Math.random() * l.length)], RAD = Math.PI / 180;
 const STOP = Symbol('stopped');
@@ -42,7 +44,7 @@ export const ACTIVITIES = {
   window: { name: 'Look at the city', says: 'standing at the big window with the user, looking out at the rainy city', get at() { return isFree(2.42, -2.92) ? { x: 2.42, z: -2.92, turn: 180 } : { x: 2.42, z: -2.1, turn: 180 }; }, get you() { return this.at.z < -2.5 ? [2.98, -2.28, 190] : [2.95, -1.75, 190]; }, view: [0.14, 0.05, 2.7],
     words: /^(look|stare|gaze|watch|see)( out)?( at| of| over)?( the| that)? ?(window|city|view|rain|skyline|lights)\b|^(look out|go to|stand (by|at)) (of )?the window\b|^people ?watch/ },
   read: { name: 'Read together', says: 'reading a book aloud to the user on the sofa', kinds: keys(BOOKS), at: { x: 3.28, z: 1.2, turn: 90 }, you: 'sofa', view: [0.4, 0.1, 2.5],
-    words: /^read( |$)(to me|me|a|an|something|some|the|together|with me|alice|war|poem|poetry|us)?\b|^(tell|read) me a (story|poem)\b/, kind: t => /alice/.test(t) ? 'alice' : /war|worlds|martian|wells/.test(t) ? 'worlds' : /poe/.test(t) ? 'poems' : null },
+    words: /^(?!read the (?:notice|board|quest))read( |$)(to me|me|a|an|something|some|the|together|with me|alice|war|poem|poetry|us)?\b|^(tell|read) me a (story|poem)\b/, kind: t => /alice/.test(t) ? 'alice' : /war|worlds|martian|wells/.test(t) ? 'worlds' : /poe/.test(t) ? 'poems' : null },
   plants: { name: 'Water the plants', says: 'watering the plants with the user', at: { x: -2.36, z: -2.02, turn: 208 }, you: [-3.02, -1.72, 160], view: [0.95, 0.22, 2.7],
     words: /^(water|look after|take care of|check on|feed)( the| your| our)? (plants?|flowers?)\b/ },
   movie: { name: 'Watch a film', says: 'watching a film with the user on the sofa', kinds: keys(FILMS), at: 'sofa', you: 'sofa', view: [-0.42, 0.05, 2.9],
@@ -59,6 +61,10 @@ export const ACTIVITIES = {
     words: /^(play |have a (game|round) of |throw |shoot )?(some |a game of )?darts\b(?! board)/ },
   drift: { name: 'Play Star Drift', says: 'playing Star Drift, a space shooter, with the user on the red arcade machine in the games room', at: AT_MACHINE, you: [6.2, 3.75, 100], view: null,
     words: /^(play |have a (game|round|go) (of|on|at) )(on )?(some |a game of |the |an? )?(star ?drift|(red )?arcade( games?| machines?)?|space shooter|video ?games?)\b|^star ?drift\b/ },
+  // In the adventure world. place: they go there first. quick: over as soon as it has begun, with no buttons.
+  ride: { name: 'Ride the horses', says: 'riding with the user', place: 'adventure', quick: true, words: /^(ride|mount)( (the |our |a |some )?(horses?|horseback|together|with me|out))*$|^((go )?(horse ?)?riding|((go )?(for|on) |have |take )a (horse )?ride|get on (the |our |your )?horses?|saddle up|mount up)( together| with me| now)?$/ },
+  tavern: { name: 'Sit by the tavern fire', says: 'sitting by the fire in the Drowsy Griffin with the user', place: 'adventure', words: /^(go |head |get |sit |rest |stop )?(back )?(to |in |into |at |by )?(the |a )?(tavern|inn|pub|drowsy griffin|griffin)( fire)?( together| for a (drink|bit|while|rest))?$|^(have|get|grab) (a |an |some )?(drinks?|ale|mead|cider) (at|in) the (tavern|inn|pub|griffin)$/ },
+  board: { name: 'Read the notice board', says: 'reading the notice board in the village square with the user', place: 'adventure', words: /^(look at|read|check|see|go to|visit) (the |that )?(notice ?board|board|quests?|notices?)$|^(get|find|take|start|do|go on|have) (us )?(a |an |another |the )?(new |next )?(quests?|adventure)$/ },
 };
 // “Let’s stop”, “that’s enough”, “stop the movie”: ends what is going on.
 export const STOPS = /^(ok(ay)? )?(done|(i'?m|we'?re|i am) (done|finished)|that'?s enough|enough|turn (it|the (film|movie)) off|turn off the (film|movie)|(can we |could we |let'?s |please )?(stop|finish|end|quit)( (this|here|now|it))?( (reading|drawing|cooking|watching|playing|stretching))?( ((the |this )?(film|movie|book|story|poem|drawing|game|tea|coffee)))?( (now|please))?)$/;
@@ -73,7 +79,7 @@ export function asked(text) {
 
 export class Activities {
   // speak(text): says a line aloud if her voice is on. perform(name): one of her moves. changed(on): an activity began or ended. ready(): whether the room is on screen.
-  constructor({ speak, perform, changed, kept, ready, record, hush = () => {}, blackjack, wardrobe, goHome = () => null, out = () => false, trips = [], rooms = [], where = () => 'home', name = () => 'Mira' }) { Object.assign(this, { blackjack, wardrobe, goHome, out, trips, rooms, where, name });
+  constructor({ speak, perform, changed, kept, ready, record, hush = () => {}, blackjack, wardrobe, goHome = () => null, out = () => false, trips = [], rooms = [], where = () => 'home', travel = () => null, name = () => 'Mira' }) { Object.assign(this, { travel, blackjack, wardrobe, goHome, out, trips, rooms, where, name });
     Object.assign(this, { speak, perform, changed, kept, ready, record, hush }); this.on = this.game = null; this.kind = null; this.clock = 0; this.waits = []; this.run = 0; this.body = this.things = this.hands = null; this.stage = ''; this.sharp = null; this.tick = null; this.spot = null; this.log = []; this.build();
   }
   attach({ body, scene, camera, canvas, you, follow }) { Object.assign(this, { body, scene, camera, canvas, you, follow }); this.hands = new Hands(body); this.things = new Things(scene); this.poolTable = new PoolTable(scene); this.poolTable.show(rack()); this.dartboard = new Dartboard(scene); if (this.kept.get('drawing') in SUBJECTS) sketch(this.things.sheet.c, DRAWINGS[this.kept.get('drawing')](), 0, 1e9); this.listen(); }
@@ -82,7 +88,7 @@ export class Activities {
   build() {
     const make = (tag, o = {}, ...in_) => { const e = Object.assign(document.createElement(tag), o); e.append(...in_); return e; };
     this.menu = make('section', { id: 'doing-list', hidden: true }, make('h2', { textContent: 'Things to do' }), make('p', { textContent: 'Pick one, click its object in the room, or just ask her.' })); this.menu.setAttribute('aria-label', 'Things to do');
-    const list = make('div', { className: 'do-list' }); for (const [id, a] of Object.entries(ACTIVITIES)) list.append(make('button', { type: 'button', textContent: a.name, onclick: () => { this.showMenu(false); this.start(id); } })); if (this.blackjack) list.append(make('button', { type: 'button', textContent: 'Play blackjack', onclick: () => { this.showMenu(false); this.blackjack(); } })); if (this.wardrobe) list.append(make('button', { type: 'button', className: 'her-clothes', textContent: 'Change her outfit', onclick: () => { this.showMenu(false); this.wardrobe(); } })); this.menu.append(list);
+    const list = make('div', { className: 'do-list' }); for (const [id, a] of Object.entries(ACTIVITIES)) { const b = make('button', { type: 'button', textContent: a.name, onclick: () => { this.showMenu(false); if (id === 'ride' && this.adventure?.riding.riding) this.adventure.riding.dismount(); else this.start(id); } }); b.dataset.do = id; list.append(b); } if (this.blackjack) list.append(make('button', { type: 'button', textContent: 'Play blackjack', onclick: () => { this.showMenu(false); this.blackjack(); } })); this.list = list; if (this.wardrobe) list.append(make('button', { type: 'button', className: 'her-clothes', textContent: 'Change her outfit', onclick: () => { this.showMenu(false); this.wardrobe(); } })); this.menu.append(list);
     if (this.rooms.length) this.menu.append(make('h2', { id: 'do-rooms', textContent: 'Rooms' }), make('div', { className: 'do-list' }, ...this.rooms.map(({ id, name, go }) => { const b = make('button', { type: 'button', textContent: name, onclick: () => { this.showMenu(false); go(); } }); b.dataset.trip = id; return b; })));
     // Going out. On phones this is the only way there besides asking, so that the picture has fewer buttons on it.
     if (this.trips.length) this.menu.append(make('h2', { id: 'do-out', textContent: 'Go out' }), make('div', { className: 'do-list' }, ...this.trips.map(({ id, name, go }) => { const b = make('button', { type: 'button', textContent: name, onclick: () => { this.showMenu(false); go(); } }); b.dataset.trip = id; return b; })));
@@ -90,7 +96,7 @@ export class Activities {
     this.meter = make('div', { id: 'do-meter', hidden: true }, make('i'), make('b')); this.pad = make('canvas', { id: 'do-pad', width: SHEET.w, height: SHEET.h, hidden: true }); this.pad.setAttribute('aria-label', 'Your half of the drawing. Draw with the mouse or a finger.');
     this.row = make('div', { className: 'row' }); this.bar.append(this.words, this.meter, this.pad, this.row); this.tip = make('div', { id: 'do-tip', hidden: true }); document.body.append(this.menu, this.bar, this.tip); this.drawPad();
   }
-  showMenu(on = this.menu.hidden) { this.menu.hidden = !on; for (const b of this.menu.querySelectorAll('[data-trip]')) b.hidden = [this.where()].flat().includes(b.dataset.trip); document.getElementById('do')?.setAttribute('aria-expanded', on); if (on) this.menu.querySelector('.do-list button').focus({ preventScroll: true }); }
+  showMenu(on = this.menu.hidden) { this.menu.hidden = !on; for (const b of this.menu.querySelectorAll('[data-trip]')) b.hidden = [this.where()].flat().includes(b.dataset.trip); const away = this.where() === 'adventure'; for (const b of this.list.children) { const a = ACTIVITIES[b.dataset.do]; b.style.order = a?.place && away ? -1 : 0; if (b.dataset.do === 'ride') b.textContent = this.adventure?.riding.riding ? 'Get off the horses' : a.name; } document.getElementById('do')?.setAttribute('aria-expanded', on); if (on) this.menu.querySelector('.do-list button').focus({ preventScroll: true }); }
   // Buttons under the line, as { id: label }. The last is always the way out.
   buttons(list = {}) { this.offers = list; const had = document.activeElement?.dataset?.act; this.row.replaceChildren(...Object.entries({ ...list, stop: 'Finish' }).map(([id, label], i) => { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: label, className: i === 0 && id !== 'stop' ? 'primary' : '', onclick: () => this.press(id) }); b.dataset.act = id; return b; })); if (had) (this.row.querySelector(`[data-act="${had}"]`) ?? this.row.firstChild).focus({ preventScroll: true }); }
   say(text, aloud = true) { this.words.textContent = text; if (aloud) { this.speak(text); this.log.push(text); this.log = this.log.slice(-4); } }
@@ -104,7 +110,8 @@ export class Activities {
 
   // ---- beginning and ending ----
   async start(id, kind = null) {
-    const a = ACTIVITIES[id]; if (!a || !this.body || !this.ready()) return false; const home = this.goHome(); if (home && !await home) return false; if (this.on) this.end(false); this.onStart?.(); // the card table closes first
+    const a = ACTIVITIES[id]; if (!a || !this.body || !this.ready()) return false; const there = a.place ? this.where() === a.place ? null : this.travel(a.place) : this.goHome(); if (there && !await there) return false; if (this.on) this.end(false); this.onStart?.(); // the card table closes first
+    if (a.quick) { this.showMenu(false); await this[id](a); return true; }
     const run = ++this.run; this.on = id; this.kind = kind && a.kinds?.[kind] ? kind : null; this.stage = 'just starting'; this.log = []; this.spot = null; this.you.follows = false; this.bar.hidden = false; this.meter.hidden = this.pad.hidden = true; this.words.textContent = a.name; this.buttons(); document.body.classList.add('doing'); this.showMenu(false);
     this.changed(true); dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'activity', id } }));
     try { await this[id](a); if (run === this.run) this.end(); } catch (e) { if (e !== STOP) console.error(e); if (run === this.run) { this.end(); if (e === STOP) this.speak('Hm, I can’t get there right now.'); } } // she gave up on the way
@@ -117,7 +124,7 @@ export class Activities {
     const f = this.follow, was = this.saw, y = this.you; this.saw = this.shot = null;
     if (y.body) { if (this.wasZoom) f.goal.zoom = this.wasZoom; this.wasZoom = null; if (was && y.watching && !was.watching) { y.follow(false); this.turnedTo?.(); } }
     else { if (was) { f.goal = { ...was.goal }; f.slide.copy(was.slide); f.held = was.held; } if (this.body.acting?.posture !== 'sit' && roomOf(y.them) !== 'games') y.them.goTo(0, 0, { face: 0 }); }
-    this.changed(false);
+    this.changed(false); if (this.where() === 'adventure') y.follows = !!y.body;
   }
 
   // ---- getting there ----
@@ -144,6 +151,31 @@ export class Activities {
   steam(at, amount) { const s = this.things.steam(at, amount); (this.steams ??= []).push(s); return s; }
   carry(name, side, shape) { this.things.carry(name, () => this.hands.grip(side), shape); }
   get facing() { return this.body.base['body.turn'] * RAD; }
+
+  // ---- in the adventure world ----
+  async ride() { if (!this.adventure.riding.riding) this.adventure.riding.mount(); }
+  async afoot() { const r = this.adventure.riding; if (r.riding || r.herOn || r.coming) { r.dismount(); await this.until(() => !r.riding && !r.herOn, 6); } }
+  // The notices one after another. Taking one closes the board, so the picture is clear again for the way there.
+  async board() {
+    const Q = this.adventure.quests, y = this.you; this.stage = 'walking over to the board'; this.say('Let’s see who needs us.'); await this.afoot(); if (y.body) y.walk(-3.95, -8.6, () => { y.walker.face = 180; }); await this.go({ x: -2.9, z: -8.55, turn: 190 });
+    for (let n = 0; ;) {
+      const left = Q.left, on = Q.on; if (!left.length && !on) { this.stage = 'at the board, with every quest on it finished'; this.say('Nothing left with our names on it. We’ve helped the whole village.'); await this.wait(5); return; }
+      if (on && !n) { this.stage = `at the board; you two are already on “${on.name}”`; this.say(`We’re still on “${on.name}”. ${Q.step.goal}.`, false); const got = await this.choose(left.length ? { on: 'Keep going', other: 'Another one' } : { on: 'Keep going' }, 40); if (got !== 'other') { this.speak('Right. Lead the way.'); return; } }
+      const id = left[n % left.length], q = QUESTS[id]; n++; this.stage = `reading a notice called “${q.name}”`; this.say(`${q.name} (${q.coins} play coins)\n${q.notice}`, false); const got = await this.choose(left.length > 1 ? { take: 'Take this one', next: 'Next notice' } : { take: 'Take this one' }, 90);
+      if (got === 'take') { Q.take(id); this.speak(pick(['We’ll do it. Look for the light, it’ll show us where.', 'That one’s ours, then. Shall we ride?'])); this.adventure.note(`${q.steps[0].goal}. A column of light marks the place.`); return; } if (got === null) return;
+    }
+  }
+  async tavern() {
+    const y = this.you; this.stage = 'on the way to the tavern fire'; this.say(pick(['A fire and a seat. Yes. Come on.', 'I thought you’d never ask.'])); await this.afoot(); const [mine, hers] = ['settle-left', 'settle-right'].map(id => SEATS.find(s => s.id === id)); if (y.body && y.seated !== mine) y.sit(mine);
+    const b = this.body, sat = () => b.acting?.posture === 'sit' && b.seat === hers; this.you.follows = false; if (!sat()) { b.interrupt(); y.them.goTo(hers.x, hers.z, { then: () => { b.seat = hers; b.play('sit'); } }); if (!await this.until(() => sat() && !b.busy, 40)) throw STOP; } this.spot = { sat }; this.hands.eyes = 'you'; this.look([-0.95, 0.1, 2.7]);
+    this.stage = 'sitting by the fire'; this.say(pick(['Boots off, almost. What’ll it be?', 'There. Now it’s an evening.'])); let tale = Math.floor(Math.random() * TALES.length), word = Math.floor(Math.random() * RUMOURS.length);
+    for (;;) {
+      const got = await this.choose({ tale: 'Tell me a tale', rumour: 'Heard anything?', cheers: 'Cheers' }, 1e9);
+      if (got === 'tale') { const t = TALES[tale++ % TALES.length]; this.stage = 'telling an old tale by the fire'; for (let i = 0; i < t.length; i++) { this.say(t[i]); if (await this.choose(i < t.length - 1 ? { more: 'Go on' } : { more: 'Good one' }, 26) === null) continue; } this.stage = 'sitting by the fire'; }
+      if (got === 'rumour') { this.say(RUMOURS[word++ % RUMOURS.length]); }
+      if (got === 'cheers') { if (y.body) y.say('Cheers.'); this.say(pick(['To the road.', 'To Bramble and Ash, who do all the work.', 'To whatever’s over the next hill.'])); if (!b.busy) b.play('thumbs_up'); }
+    }
+  }
 
   // ---- the activities ----
   async tea(a) {
@@ -281,7 +313,7 @@ export class Activities {
     const a = asked(text); if (!a || !this.body || !this.ready()) return null; if (a.id === this.on && !a.kind) return null; this.start(a.id, a.kind); return 'begin';
   }
   // [[do: tea]] or [[do: movie robot]] in one of her replies.
-  tag(words) { const [id, kind] = words.trim().toLowerCase().split(/[\s,:]+/); if (ACTIVITIES[id] && id !== this.on) this.start(id, kind); }
+  tag(words) { const [id, kind] = words.trim().toLowerCase().split(/[\s,:]+/); if (id === 'dismount') { this.adventure?.riding.dismount(); return; } if (id === 'ride' && this.adventure?.riding.riding) return; if (ACTIVITIES[id] && id !== this.on) this.start(id, kind); }
   listen() {
     this.canvas.addEventListener('pointerdown', () => this.showMenu(false)); addEventListener('keydown', e => { if (e.key === 'Escape' && !this.menu.hidden) { this.showMenu(false); document.getElementById('do')?.focus(); } });
   }
