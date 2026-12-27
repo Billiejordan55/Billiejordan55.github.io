@@ -11,8 +11,16 @@ body:not([data-view=chat]) :is(#doing, #doing-list, #do-tip) { display: none; }
 #do[aria-expanded=true] { color: var(--silk) !important; background: var(--raised) !important; }
 .doing #views { bottom: auto; top: 20px; } .doing[data-view] #hint { display: none; }
 .doing.folded #doing { left: calc((100vw + var(--rail)) / 2); bottom: 150px; width: min(540px, calc(100vw - var(--rail) - 24px)); }
+/* Phones. The bar at the bottom has room for five, so there blackjack is in the list instead. */
 @media (max-width: 640px), (max-width: 860px) and (orientation: portrait) {
-  #doing-list { left: 10px; right: 10px; top: auto; bottom: calc(var(--bar) + 10px); width: auto; transform: none; max-height: 74vh; } .do-list { grid-template-columns: 1fr 1fr; }
-  #doing, .doing.folded #doing { left: 0; right: 0; bottom: calc(var(--bar) + 136px); width: auto; transform: none; margin: 0 10px; padding: 12px 12px 10px; } #do-line { font-size: 18px; } #do-line.page { font-size: 16px; max-height: 18vh; } #do-pad { width: min(220px, 30vh); }
-  .doing:not(.folded) #doing { bottom: calc(var(--bar) + 50vh); } .doing.folded #log { max-height: 72px; } #doing .row button { padding-inline: 13px; }
+  #play, .doing :is(#stick, #hint, #views) { display: none !important; }
+  #doing-list { left: calc(10px + var(--sal)); right: calc(10px + var(--sar)); top: auto; bottom: calc(var(--bar) + 10px); width: auto; transform: none; max-height: min(74vh, calc(78vh - var(--bar))); padding: 16px; overscroll-behavior: contain; } .do-list { grid-template-columns: 1fr 1fr; gap: 8px; } .do-list button { min-height: 44px; padding-inline: 14px; }
+  #doing, .doing.folded #doing { left: calc(10px + var(--sal)); right: calc(10px + var(--sar)); bottom: calc(var(--panel-top) + 8px); width: auto; transform: none; padding: 12px 12px 10px; } #do-line { font-size: 18px; } #do-line.page { font-size: 16px; max-height: 18vh; overscroll-behavior: contain; } #do-pad { width: min(220px, 26vh); }
+  .doing.folded #log { max-height: 72px; padding-bottom: 8px; } .doing.folded #log > * { max-height: 64px; overflow-y: auto; } #doing .row button { min-height: 44px; padding-inline: 13px; } .doing.typing #doing { display: none; }
+}
+@media (min-width: 641px) and (max-height: 500px) and (orientation: landscape) {
+  #play, .doing :is(#stick, #hint, #views), .doing.typing #doing, .doing.folded #chat-page header { display: none !important; }
+  #doing-list { left: auto; right: calc(10px + var(--sar)); top: calc(10px + var(--sat)); bottom: 10px; transform: none; width: 48vw; max-height: none; padding: 14px; overscroll-behavior: contain; } .do-list { grid-template-columns: 1fr 1fr; gap: 8px; } .do-list button { min-height: 44px; padding: 4px 14px; }
+  #doing, .doing.folded #doing { left: auto; right: calc(10px + var(--sar)); bottom: calc(var(--panel-top) + 6px); width: 44vw; transform: none; padding: 10px; } #do-line { font-size: 17px; } #do-line.page { font-size: 15px; max-height: 30vh; overscroll-behavior: contain; } #do-pad { width: min(180px, 36vh); margin-top: 6px; } #doing .row { margin-top: 6px; gap: 8px; } #doing .row button { min-height: 44px; padding: 4px 12px; }
+  .doing.folded #chat-page { width: 44vw; } .doing.folded #log { max-height: 18vh; }
 }

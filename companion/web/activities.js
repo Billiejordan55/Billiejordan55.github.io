@@ -44,7 +44,7 @@ export const ACTIVITIES = {
     words: /^(draw|paint|sketch)( |$)(me|a|an|something|some|the|us|together|with me|picture)?\b/, kind: t => /cat|kitten/.test(t) ? 'cat' : /flower|rose/.test(t) ? 'flower' : /mountain|hill/.test(t) ? 'mountains' : /city|town/.test(t) ? 'city' : null },
   stretch: { name: 'Stretch', says: 'stretching with the user on the rug', hot: [], at: { x: 0, z: -0.35, turn: 0 }, you: [0, 1.25, 180], both: [1.05, 0.12, 4.6], view: [0.35, 0.12, 4.2],
     words: /^(stretch|exercise|work ?out|do( some| a)?( bit of)? (yoga|stretch(es|ing)?|exercises?|workout))\b/ },
-  rps: { name: 'Rock paper scissors', says: 'playing rock paper scissors with the user', hot: [], at: { x: 0, z: -0.2, turn: 0 }, you: [0, 0.95, 180], both: [1.15, 0.1, 3.2, [0, 0, 0.5]], view: [0.12, 0.06, 2.3],
+  rps: { name: 'Rock paper scissors', says: 'playing rock paper scissors with the user', hot: [], at: { x: 0, z: -0.2, turn: 0 }, you: [0, 0.95, 180], both: [1.15, 0.1, 3.2, [0, 0, 0.5]], tall: [0.75, 0.1, 2.4], view: [0.12, 0.06, 2.3],
     words: /^(play |have a (game|round) of )?(rock[, ]*(and )?paper[, ]*(and )?scissors?|rps)\b/ },
 };
 // “Let’s stop”, “that’s enough”, “stop the movie”: ends what is going on.
@@ -60,7 +60,7 @@ export function asked(text) {
 
 export class Activities {
   // speak(text): says a line aloud if her voice is on. perform(name): one of her moves. changed(on): an activity began or ended. ready(): whether the room is on screen.
-  constructor({ speak, perform, changed, kept, ready, record, hush = () => {} }) {
+  constructor({ speak, perform, changed, kept, ready, record, hush = () => {}, blackjack }) { this.blackjack = blackjack;
     Object.assign(this, { speak, perform, changed, kept, ready, record, hush }); this.on = null; this.kind = null; this.clock = 0; this.waits = []; this.run = 0; this.body = this.things = this.hands = null; this.stage = ''; this.sharp = null; this.tick = null; this.spot = null; this.log = []; this.build();
   }
   attach({ body, scene, camera, canvas, you, follow }) { Object.assign(this, { body, scene, camera, canvas, you, follow }); this.hands = new Hands(body); this.things = new Things(scene); if (this.kept.get('drawing') in SUBJECTS) sketch(this.things.sheet.c, DRAWINGS[this.kept.get('drawing')](), 0, 1e9); you.first = e => this.click(e); this.listen(); }
@@ -69,7 +69,7 @@ export class Activities {
   build() {
     const make = (tag, o = {}, ...in_) => { const e = Object.assign(document.createElement(tag), o); e.append(...in_); return e; };
     this.menu = make('section', { id: 'doing-list', hidden: true }, make('h2', { textContent: 'Things to do' }), make('p', { textContent: 'Pick one, click its object in the room, or just ask her.' })); this.menu.setAttribute('aria-label', 'Things to do');
-    const list = make('div', { className: 'do-list' }); for (const [id, a] of Object.entries(ACTIVITIES)) list.append(make('button', { type: 'button', textContent: a.name, onclick: () => { this.showMenu(false); this.start(id); } })); this.menu.append(list);
+    const list = make('div', { className: 'do-list' }); for (const [id, a] of Object.entries(ACTIVITIES)) list.append(make('button', { type: 'button', textContent: a.name, onclick: () => { this.showMenu(false); this.start(id); } })); if (this.blackjack) list.append(make('button', { type: 'button', textContent: 'Play blackjack', onclick: () => { this.showMenu(false); this.blackjack(); } })); this.menu.append(list);
     this.bar = make('section', { id: 'doing', hidden: true }); this.bar.setAttribute('aria-label', 'What you are doing'); this.words = make('p', { id: 'do-line' }); this.words.setAttribute('role', 'status');
     this.meter = make('div', { id: 'do-meter', hidden: true }, make('i'), make('b')); this.pad = make('canvas', { id: 'do-pad', width: SHEET.w, height: SHEET.h, hidden: true }); this.pad.setAttribute('aria-label', 'Your half of the drawing. Draw with the mouse or a finger.');
     this.row = make('div', { className: 'row' }); this.bar.append(this.words, this.meter, this.pad, this.row); this.tip = make('div', { id: 'do-tip', hidden: true }); document.body.append(this.menu, this.bar, this.tip); this.drawPad();
@@ -222,7 +222,7 @@ export class Activities {
     for (const [move, line] of list) { this.stage = `stretching: ${move.replace('_', ' ')}`; this.say(line); this.free = true; this.perform(move); if (this.you.body && ['stretch', 'yawn'].includes(move)) this.you.emote(move); await this.wait(1); if (move === 'splits') { await this.wait(3.5); this.perform('REST'); } await this.until(() => !this.body.busy, 16); if (move !== 'yawn' && await this.choose({ next: 'Next one' }, 6) === 'stop') return; } this.free = false; this.stage = 'finished stretching'; this.say('Better. My shoulders thank you.'); await this.wait(3.5);
   }
   async rps(a) {
-    const H = this.hands; this.say('Ready? Best of as many as you like.'); this.bring(a); await this.go(a.at); this.look(this.you.body && a.both || a.view); H.eyes = 'you'; const score = [0, 0], down = [0.06, -0.3, 0.32], high = [0.06, -0.12, 0.34], last = []; H.to('right', down, 0.6, 'rock');
+    const H = this.hands; this.say('Ready? Best of as many as you like.'); this.bring(a); await this.go(a.at); this.look(this.you.body && (this.camera.aspect < 0.8 ? a.tall : a.both) || a.view); H.eyes = 'you'; const score = [0, 0], down = [0.06, -0.3, 0.32], high = [0.06, -0.12, 0.34], last = []; H.to('right', down, 0.6, 'rock');
     for (;;) {
       this.stage = `playing rock paper scissors. Score so far: the user ${score[0]}, you ${score[1]}`; const you = await this.choose(THROWS); this.buttons(); if (!(you in THROWS)) continue;
       // She throws fairly: her pick never depends on this turn's button, only now and then on what they have played before.
@@ -291,7 +291,7 @@ export class Activities {
     if (!this.you.spot && !w.going && w.face !== null && w.up && !b.busy) w.update(dt, []); // without the user's character, renderer/you.js leaves the last turn to us
     this.hands.before(dt, !!this.on && !posing && !b.busy);
   }
-  after(dt) { this.things?.update(dt); }
+  after(dt) { this.things?.update(dt); this.things?.clear(this.camera.position.z > 4); }
   // How far off the view should be sharp, when that isn't at her.
   focus(eye) { return this.sharp ? this.sharp.distanceTo(eye) : null; }
   // What they are doing, for her chat.

@@ -62,6 +62,8 @@ export class Things {
   letGo(name) { this.carried.delete(this[name]); }
   // Moves a thing through the air to a place, or home.
   send(name, seconds = 0.5, at = null) { const o = this[name], h = o.userData.home; this.carried.delete(o); this.moving = this.moving.filter(m => m.o !== o); this.moving.push({ o, t: 0, seconds, from: o.position.clone(), q: o.quaternion.clone(), to: at?.clone() ?? h.at, toQ: h.q }); }
+  // What stands along the kitchen wall is left out when the view is from behind it, like the wall itself.
+  clear(behind) { if (behind === this.behind) return; this.behind = behind; for (const n of ['pot', 'hers', 'yours', 'hob', 'pan', 'bowl', 'spoon', 'easel', 'pencil']) this[n].visible = !behind; }
   tidy() { for (const n of ['pot', 'hers', 'spoon', 'bowl', 'can', 'pencil']) if (this.carried.has(this[n]) || this[n].position.distanceTo(this[n].userData.home.at) > 0.01) this.send(n, 0.6); this.pour(null); this.letGo('book'); this.book.visible = false; this.heat = 0; this.show(false); }
 
   // ---- steam, and anything poured ----

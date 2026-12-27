@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Body } from './renderer/body.js';
-import { dress, setTheScene, keepPace } from './renderer/look.js';
+import { dress, setTheScene, keepPace, reflect } from './renderer/look.js';
 import { Film } from './renderer/film.js';
+import { LEVEL } from './renderer/quality.js';
+import { canUnpack, unpack, unpackMotions } from './renderer/unpack.js';
+import { fitPhone, Stick } from './touch.js';
+import { phoneVoice } from './phonevoice.js';
 import { loadDog, Petting, askOfDog, DOG_ACTS } from './renderer/dog.js';
 import { alsoHere, touchRoom } from './renderer/room.js';
 import { setBlock } from './renderer/floor.js';
@@ -15,6 +19,7 @@ import { Mind, explain, opening, dayPart } from './mind.js';
 import { DEFAULTS } from './prompts.js';
 import { Store } from './shop.js';
 import { code, hearing } from './language.js';
+import { learnWords } from './lipsync.js';
 import { validDay, dayName } from './recall.js';
 import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
@@ -29,7 +34,10 @@ import { Music, musicCommand, musicPanel } from './music.js';
 import { Groove } from './renderer/groove.js';
 import { Record } from './renderer/record.js';
 
-const CHARACTER_BYTES = 19291172;
+// How English words are said, for her lips. Until it arrives, or without it, they follow spelling rules.
+fetch('words.txt').then(r => r.ok ? r.text() : Promise.reject(new Error(`words.txt: ${r.status}`))).then(learnWords).catch(e => console.warn('Pronunciations not loaded.', e));
+const small = LEVEL.small && canUnpack(); // phones download smaller copies, made by avatar/pack-phone.py
+const CHARACTER_BYTES = small ? 3434525 : 20307019;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind(), wallet = new Wallet({ slotOf });
 mind.surroundings = () => surroundings(wallet);
@@ -39,6 +47,7 @@ let body = null, stage = null, you = null, sending = false, voice = null, talk =
 // Screen names double as address hashes, so no element may have one as its id, or the browser scrolls the page to it.
 const SCREENS = { chat: 'chat-page', store: 'store-page', memories: 'memories-page', profile: 'profile-page' };
 const upright = matchMedia('(max-width: 640px), (max-width: 860px) and (orientation: portrait)');
+const sideways = matchMedia('(min-width: 641px) and (max-height: 500px) and (orientation: landscape)');
 const kept = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* it just won't be remembered */ } } };
 let screen = 'welcome', entered; const inside = new Promise(r => { entered = r; });
 function go(to) {
@@ -71,9 +80,10 @@ function aim() {
   if (screen === 'welcome') { const b = $('welcome').firstElementChild.getBoundingClientRect(); if (upright.matches) bottom = b.top + 20; else left = Math.min(b.right, w * 0.6); }
   else {
     const b = box(SCREENS[screen]);
-    if (upright.matches) { top = screen === 'chat' ? box('views').bottom : 0; bottom = screen === 'chat' ? (onCall ? b.top : folded ? box('form').top - 40 : b.top + 40) : b.top; if (screen === 'chat' && (table?.open || doing?.on)) bottom = box(table?.open ? 'table' : 'doing').top; }
-    else { left = box('nav').right; if (screen !== 'chat' || !folded) right = b.left; if (screen === 'chat' && (table?.open || doing?.on)) bottom = box(table?.open ? 'table' : 'doing').top; }
+    if (upright.matches) { top = screen === 'chat' ? box('views').top : 0; bottom = screen === 'chat' ? (onCall ? b.top : folded ? box('form').top - 40 : b.top + 40) : b.top; if (screen === 'chat' && (table?.open || doing?.on)) bottom = box(table?.open ? 'table' : 'doing').top; }
+    else { left = box('nav').right; if (screen !== 'chat' || !folded) right = b.left; if (screen === 'chat' && (table?.open || doing?.on)) { if (sideways.matches) right = box(table?.open ? 'table' : 'doing').left; else bottom = box(table?.open ? 'table' : 'doing').top; } }
   }
+  document.body.style.setProperty('--panel-top', `${h - box('chat-page').top}px`);
   if (follow) follow.inset = { left, top, right: w - right, bottom: h - bottom };
   document.body.style.setProperty('--mid-x', `${(left + right) / 2}px`); document.body.style.setProperty('--mid-y', `${(top + bottom) / 2}px`);
 }
@@ -88,18 +98,18 @@ async function download(url, progress) {
   return new Blob(parts).text();
 }
 // The loader would fetch() the model's built-in data, which the security policy blocks, so decode it here and hand it over as a GLB.
-function toGLB(gltf) {
-  const raw = atob(gltf.buffers[0].uri.split(',')[1]); delete gltf.buffers[0].uri;
+async function toGLB(gltf) {
+  let raw; if (gltf.packed) raw = (await unpack(gltf)).data; else { raw = Uint8Array.from(atob(gltf.buffers[0].uri.split(',')[1]), c => c.charCodeAt(0)); delete gltf.buffers[0].uri; }
   const json = new TextEncoder().encode(JSON.stringify(gltf)), a = Math.ceil(json.length / 4) * 4, b = Math.ceil(raw.length / 4) * 4;
   const out = new Uint8Array(28 + a + b), view = new DataView(out.buffer);
   [0x46546c67, 2, out.length, a, 0x4e4f534a].forEach((v, i) => view.setUint32(i * 4, v, true));
   out.fill(32, 20, 20 + a).set(json, 20); view.setUint32(20 + a, b, true); view.setUint32(24 + a, 0x004e4942, true);
-  for (let i = 0; i < raw.length; i++) out[28 + a + i] = raw.charCodeAt(i);
+  out.set(raw, 28 + a);
   return out.buffer;
 }
 async function start3D() {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, keepPace.max));
   scene = new THREE.Scene(); setTheScene(scene, renderer);
   camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
   follow = new FollowCamera(camera, canvas, scene); film = new Film(renderer);
@@ -107,22 +117,26 @@ async function start3D() {
   const loader = new GLTFLoader();
   // Load textures through <img>, because the page's security policy may refuse the default route.
   loader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'image-textures' }; });
-  const { scene: model } = await loader.parseAsync(toGLB(JSON.parse(await download('character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; }))), '');
+  const { scene: model } = await loader.parseAsync(await toGLB(JSON.parse(await download(small ? 'character-phone.json' : 'character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; }))), '');
   dress(model, renderer);
   scene.add(model, record.disc); body = new Body(model); body.mood = 'warm'; follow.body = body; table.attach(body, scene, renderer, follow);
   you = new You({ scene, renderer, camera, canvas, follow, her: body, playing: what => screen !== 'welcome' && (what === 'seen' || !sheet() && !table.open), onWalk: () => $('hint').classList.add('done'),
-    load: async kind => { const r = await fetch(`you/${kind}.json`); if (!r.ok) throw new Error(`you/${kind}.json: ${r.status}`); return (await loader.parseAsync(toGLB(await r.json()), '')).scene; },
-    recordings: async kind => { const r = await fetch(`you/${kind}-motions.json`); if (!r.ok) throw new Error(`you/${kind}-motions.json: ${r.status}`); return r.json(); } });
+    load: async kind => { const r = await fetch(`you/${kind}${small ? '-phone' : ''}.json`); if (!r.ok) throw new Error(`you/${kind}.json: ${r.status}`); return (await loader.parseAsync(await toGLB(await r.json()), '')).scene; },
+    recordings: async kind => { const r = await fetch(`you/${kind}-motions${small ? '-phone' : ''}.json`); if (!r.ok) throw new Error(`you/${kind}-motions.json: ${r.status}`); return small ? unpackMotions(await r.json()) : r.json(); } });
   you.stepAside(table.open); doing.attach({ body, scene, camera, canvas, you, follow });
   stage = new Stage(scene, camera); stage.body = body; stage.people = () => [body, you.body]; stage.rename(mind.person.name); store.dress();
   // Her recorded movement arrives after she does. Until then she moves with computed motion.
-  fetch('motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
+  fetch(small ? 'motions-phone.json' : 'motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => small ? unpackMotions(m) : m).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
   loadDog(scene, renderer).then(d => { dog = d; petting = new Petting(d, body); you.others.push(d); const before = you.first; you.first = e => before?.(e) || overDog(e); $('see-dog').hidden = false; }).catch(e => console.warn('Ruby could not be loaded.', e));
   $('loading').hidden = true;
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); aim(); follow.resize(w, h); };
   new ResizeObserver(size).observe(canvas); size();
-  const timer = new THREE.Timer();
-  renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
+  // A phone may throw the picture away while the page is in the background. three.js brings back everything but the reflections.
+  canvas.addEventListener('webglcontextrestored', () => { reflect(scene, renderer); renderer.shadowMap.needsUpdate = true; });
+  if (LEVEL.small) keepPace.ease = () => { const q = film.quality; if (q.contact) q.contact = false; else if (q.samples > 2) q.samples = 2; else q.blur = 0; };
+  new Stick($('stick'), (x, y) => you.steer(x, y), () => $('hint').classList.add('done'));
+  const timer = new THREE.Timer(); let drawn = 0;
+  renderer.setAnimationLoop(t => { if (window.__manual || (keepPace.fps && t - drawn < 1000 / keepPace.fps - 3)) return; drawn = t; timer.update(t); frame(timer.getDelta()); });
 }
 const STOOL = { ...PLACE.seat, z: PLACE.seat.z - 0.42, high: PLACE.seat.y, id: 'stool', by: 'at the card table' }; // where they stand before sitting down on it
 function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' && !talk.speaking || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; if (you.aside && table.cards?.shown > 0.98) you.sitAt(STOOL); you.update(dt); if (dog) dogFrame(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); doing.before(dt, !!(photo?.on && photo.pose)); body.music = music.now(dt); if (scenePlaying && !body.busy) nextInScene(); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); doing.after(dt); follow.update(dt); stage.tick(dt); draw(); }
@@ -195,21 +209,23 @@ function perform(action, opts) {
 
 // ---- blackjack ----
 // A line of hers that is heard but not kept as chat. She never talks over a reply.
-const aside = text => { if (!voice || voice.state !== 'idle' || sending || mind.person.speaks === false || screen !== 'chat') return; const said = talk?.sent() ?? (() => {}); voice.say(text).finally(said); };
+const aside = text => { if (!voice || voice.state !== 'idle' || sending || !aloud() || screen !== 'chat') return; const said = talk?.sent() ?? (() => {}); voice.say(text).finally(said); };
 const CARDS = [PLACE.table.x - PLACE.table.width / 2, PLACE.table.x + PLACE.table.width / 2, PLACE.table.z - PLACE.table.depth / 2, PLACE.seat.z + 0.18]; // the floor the card table and its stool cover
 table = new Table({
   wallet, sit: () => perform('sit'), move: name => { if (body && !body.busy) perform(name); }, kept, name: () => mind.person.name,
   speak: aside,
   remark: what => sending ? null : mind.remark(what),
-  changed: on => { setBlock('cards', on ? CARDS : null); mind.table = on ? () => table.describe() : null; $('play').setAttribute('aria-pressed', on); if (on && upright.matches) fold(true); aim(); },
+  changed: on => { setBlock('cards', on ? CARDS : null); mind.table = on ? () => table.describe() : null; $('play').setAttribute('aria-pressed', on); if (on && (upright.matches || sideways.matches)) fold(true); aim(); },
 });
+new ResizeObserver(aim).observe($('chat-page'));
+fitPhone(() => { aim(); if (document.activeElement === $('input')) $('log').scrollTop = $('log').scrollHeight; });
 new ResizeObserver(aim).observe($('table'));
 table.onOpen = () => { if (doing.on) doing.end(false); you?.stepAside(true); }; table.onClose = () => you?.stepAside(false);
 
 // ---- things to do in the apartment ----
-doing = new Activities({
+doing = new Activities({ blackjack: () => table.start(),
   speak: aside, perform, kept, ready: () => screen === 'chat' && !!body, record: () => music, hush: on => music?.hush(on),
-  changed: on => { mind.doing = on ? () => doing.describe() : null; if (on && upright.matches) fold(true); aim(); },
+  changed: on => { mind.doing = on ? () => doing.describe() : null; if (on && (upright.matches || sideways.matches)) fold(true); aim(); },
 });
 doing.onStart = () => { scenePlaying = null; if (table.open) table.leave(); }; doing.turnedTo = () => showYou();
 new ResizeObserver(aim).observe($('doing'));
@@ -276,7 +292,7 @@ async function comeBack() {
   bubble.className = 'them'; bubble.textContent = line; log.scrollTop = log.scrollHeight;
   if (screen !== 'chat') document.querySelector('[data-go=chat]').classList.add('new');
   // A browser stays silent until the page has been clicked, so before that the line is only shown.
-  if (!voice || voice.state !== 'idle' || mind.person.speaks === false || !navigator.userActivation?.hasBeenActive) { body?.say(line); return; }
+  if (!voice || voice.state !== 'idle' || !aloud() || !navigator.userActivation?.hasBeenActive) { body?.say(line); return; }
   const answered = talk?.sent() ?? (() => {}), speech = new Reply(voice, mind.language); speech.feed(line);
   speech.end().then(r => spoke(r, bubble)).finally(answered);
 }
@@ -375,17 +391,23 @@ function spoke(result, bubble) {
   const text = bubble.textContent, b = Object.assign(document.createElement('button'), { className: 'replay', textContent: 'Hear it' });
   b.onclick = () => { b.remove(); voice.say(text, false, bubble.lang || null).then(r => spoke(r, bubble)); }; bubble.append(b);
 }
-function showSpeaks() { const on = mind.person.speaks !== false; $('speaks').setAttribute('aria-pressed', on); $('speaks').textContent = on ? 'Voice on' : 'Voice off'; }
+let simple = false; // true when the phone's own voice stands in for hers
+const aloud = () => simple ? kept.get('phone-voice') === '1' : mind.person.speaks !== false;
+function showSpeaks() { const on = aloud(); $('speaks').setAttribute('aria-pressed', on); $('speaks').textContent = simple ? (on ? 'Phone voice on' : 'Phone voice off') : on ? 'Voice on' : 'Voice off'; }
 let restoreVoice = null; // a voice picked but not saved before the page reloaded
 async function startVoice() {
   const use = n => window.claude?.use?.(n).catch(() => null) ?? null;
   use('tts')?.then(tts => {
+    // On a phone without her own voice, the phone's voice can read instead. It is plainer, so it stays off until asked for.
+    simple = !tts && LEVEL.small && !!window.speechSynthesis && !!window.SpeechSynthesisUtterance;
+    if (simple) tts = phoneVoice(speechSynthesis, SpeechSynthesisUtterance, { home: navigator.language });
     if (!tts) return;
     voice = new Voice(tts); if (mind.person.voice in VOICES) voice.voice = mind.person.voice;
-    voice.onState = s => { $('hush').hidden = s === 'idle'; showTalk(); if (s === 'idle' || talk?.call) talk?.resume(); };
+    voice.pace = Math.min(1.8, Math.max(0.55, +kept.get('pace') || 1)); // how fast this voice turned out to talk last time
+    voice.onState = s => { if (s === 'idle') kept.set('pace', voice.pace.toFixed(3)); $('hush').hidden = s === 'idle'; showTalk(); if (s === 'idle' || talk?.call) talk?.resume(); };
     $('set-voice').replaceChildren(...Object.entries(VOICES).map(([value, name]) => Object.assign(document.createElement('option'), { value, textContent: name })));
     $('set-voice').value = shownVoice = voice.voice; if (restoreVoice) $('set-voice').value = restoreVoice;
-    showSpeaks(); showEdits(); $('speaks').hidden = $('voice').hidden = $('voice-settings').hidden = false;
+    showSpeaks(); showEdits(); $('speaks').hidden = $('voice').hidden = false; $('voice-settings').hidden = simple;
   });
   // The browser's recognition can stay on for a whole conversation. Dictation needs a press for each turn, so it comes second.
   const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition, engines = [];
@@ -427,7 +449,9 @@ $('hang-up').onclick = () => talk.hangUp();
 $('mute').onclick = () => talk.mute(!talk.muted);
 $('mic').onclick = () => talk.press();
 $('hush').onclick = () => voice.stop();
-$('speaks').onclick = () => { const on = mind.person.speaks === false; if (!on) voice.stop(); mind.savePerson({ speaks: on }); showSpeaks(); };
+$('speaks').onclick = () => {
+  if (simple) { const on = !aloud(); kept.set('phone-voice', on ? '1' : ''); showSpeaks(); if (on) { add('note', 'Her own voice isn’t available on this phone, so its built-in voice reads for her.'); voice.say('Okay, you can hear me now.', false, 'en').then(r => { if (r !== true && r !== 'stopped') add('note', 'This phone’s voice didn’t start. Check that the sound is up and try again.'); }); } else voice.stop(); return; }
+  const on = mind.person.speaks === false; if (!on) voice.stop(); mind.savePerson({ speaks: on }); showSpeaks(); };
 $('try-voice').onclick = () => {
   const saved = voice.voice; voice.voice = $('set-voice').value;
   voice.say(`Hi, I’m ${$('set-name').value.trim() || mind.person.name}. This is how I’d sound.`, false, 'en').then(r => { if (r !== true && r !== 'stopped') $('settings-error').textContent = 'That voice couldn’t be played. Wait a moment, then try again.'; });
