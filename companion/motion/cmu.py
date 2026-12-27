@@ -60,7 +60,7 @@ def fit(P, Q, dt, zero, rest):
     low = np.min([J[b][:, 1] - r for b, r in THICK.items()], 0); theirs = (P[:, [at[k] for k in ('ltoes', 'rtoes', 'lfoot', 'rfoot', 'lhand', 'rhand', 'lfingers', 'rfingers')], 2]).min(1)
     air = np.clip((theirs - np.percentile(theirs, 30) - 0.08) / 0.05, 0, 1)
     fix = np.interp(np.arange(n), np.flatnonzero(air == 0), -low[air == 0]); hips[:, 1] += smooth(fix, 2)
-    low = low + smooth(fix, 2); hips[:, 1] += smooth(np.maximum(-low, 0), 1)
+    low = low + smooth(fix, 2); dip = np.pad(np.maximum(-low, 0), 3, 'edge'); hips[:, 1] += smooth(np.max([dip[k:k + n] for k in range(7)], 0), 1)
     M = np.zeros((n, len(BONES), 4, 4), np.float32); M[..., 3, 3] = 1; M[..., :3, :3] = UP.T @ D @ UP @ rest[:, :3, :3]; M[:, 0, :3, 3] = hips @ UP
     J = place(D, hips, G)
     for b, p in J.items(): M[:, AT[b], :3, 3] = p @ UP
