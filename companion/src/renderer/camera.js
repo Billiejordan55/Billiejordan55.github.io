@@ -8,10 +8,11 @@ const NEAR = 0.15, FAR = 25;    // metres from the point it looks at: just off h
 const FACE = 0.8, WHOLE = 4.4;  // closer than the first it looks at her face, beyond the second at the middle of her body
 const STEEP = 89.5 * Math.PI / 180; // straight down or up, short of flipping over
 const LENS = 2 * Math.tan(15 * Math.PI / 180); // height seen per metre of distance, for the 30 degree lens
+const WIDE = 4.9; // far enough to see all of her upside down
 const HOME = { yaw: 0, pitch: 0.03, zoom: 1.85 };
 const BEHIND = { pitch: 0.16, zoom: 3.7 }; // following the user's own character
 const INSIDE = 0.5, OUTSIDE = 1.1; // their own character: nearer than the first it sees through their eyes, beyond the second from behind them, gliding in between
-const WIDE = { lens: 30, eyes: 62 }; // degrees seen from top to bottom, from outside and through their eyes
+const SEEN = { lens: 30, eyes: 62 }; // degrees seen from top to bottom, from outside and through their eyes
 const VIEWS = { face: 0.78, half: HOME.zoom, full: 3.9 };
 
 export class FollowCamera {
@@ -19,7 +20,7 @@ export class FollowCamera {
     this.camera = camera; this.scene = scene; this.canvas = canvas; this.body = null; this.chase = null; // chase: { side } when it follows someone from behind, a little off to one side
     this.goal = { ...HOME }; this.now = { ...HOME };
     this.inset = { left: 0, right: 0, top: 0, bottom: 0 }; // pixels of the canvas covered by panels; she is centred in what is left
-    this.shown = null; this.focus = null; this.eyes = null; this.walked = null; this.tall = 1; this.fog = null;
+    this.shown = null; this.focus = null; this.eyes = null; this.walked = null; this.tall = 1; this.fog = null; this.back = 0; this.mine = false;
     this.slid = new V3(); this.slide = new V3(); this.held = null; // how far the view has been slid off her, now and wanted, and the zoom it was slid at
     this.w = this.h = 1; this.key = '';
     this.tmp = [new V3(), new V3(), new V3(), new V3()];
@@ -33,6 +34,7 @@ export class FollowCamera {
     g.pitch = clamp(g.pitch + dy * 0.0045, -STEEP, STEEP);
   }
   zoom(by) {
+    if (this.back > 0.01 && !this.mine) { this.mine = true; this.goal.zoom = this.now.zoom += Math.max(0, WIDE - this.now.zoom) * this.back; this.back = 0; }
     const g = this.goal; g.zoom = clamp(g.zoom * by, NEAR, FAR);
     if (this.chase && g.zoom < OUTSIDE) g.zoom = by < 1 ? NEAR : OUTSIDE + 0.1; // never left halfway into their head
   }
@@ -102,16 +104,19 @@ export class FollowCamera {
     for (const k in now) now[k] += (goal[k] - now[k]) * near(k === 'zoom' ? 9 : 14);
 
     // Held relative to where she stands, so small sways are softened but the camera never trails behind her.
-    const want = this.lookAt(this.held ?? now.zoom, this.tmp[0]);
+    // For a handstand or a flip it draws back to show all of her and returns afterwards, unless the user moves the zoom or the view meanwhile.
+    const over = !!this.body?.tumbling; if (!over) this.mine = false;
+    this.back += ((over && !this.mine && !this.held ? 1 : 0) - this.back) * near(3.5); const far = now.zoom + Math.max(0, WIDE - now.zoom) * this.back;
+    const want = this.lookAt(this.held ?? far, this.tmp[0]);
     if (first) this.focus = want.clone(); else this.focus.lerp(want, near(5));
     this.slid.lerp(this.slide, near(14));
     const at = this.tmp[1].copy(this.focus).add(this.slid); at.x += this.walked?.x ?? 0; at.z += this.walked?.z ?? 0;
 
     const side = (this.chase?.side ?? 0) * clamp((now.zoom - 0.6) / 2, 0, 1.6); at.x += Math.cos(now.yaw) * side; at.z -= Math.sin(now.yaw) * side;
-    const within = this.within, lens = MathUtils.lerp(WIDE.lens, WIDE.eyes, within); if (lens !== camera.fov) { camera.fov = lens; this.key = ''; }
+    const within = this.within, lens = MathUtils.lerp(SEEN.lens, SEEN.eyes, within); if (lens !== camera.fov) { camera.fov = lens; this.key = ''; }
     this.frame(near(9));
     const flat = Math.cos(now.pitch), dir = this.tmp[2].set(Math.sin(now.yaw) * flat, Math.sin(now.pitch), Math.cos(now.yaw) * flat);
-    camera.position.copy(at).addScaledVector(dir, now.zoom); camera.lookAt(at);
+    camera.position.copy(at).addScaledVector(dir, far); camera.lookAt(at);
     // The same direction from their eyes, with most of the bobbing of a walk taken out.
     const eyes = this.chase && this.spot('Head', this.tmp[3]);
     if (eyes) {
@@ -123,7 +128,7 @@ export class FollowCamera {
     // From far off, the haze moves back with the camera so that she stays clear.
     const fog = this.scene?.fog; if (!fog) return;
     if (this.fog?.of !== fog) this.fog = { of: fog, near: fog.near, far: fog.far };
-    const back = Math.max(0, now.zoom - WHOLE); fog.near = this.fog.near + back; fog.far = this.fog.far + back;
+    const back = Math.max(0, far - WHOLE); fog.near = this.fog.near + back; fog.far = this.fog.far + back;
   }
 
   spot(name, out) { const b = this.body?.bones[name]; if (!b) return null; b.updateWorldMatrix(true, false); return out.setFromMatrixPosition(b.matrixWorld); }
@@ -131,14 +136,14 @@ export class FollowCamera {
   // When she walks toward or away from the viewer the camera stays put, so "come closer" really brings her closer.
   walk() {
     const v = this.body?.v; if (!v) return;
-    const x = v['body.x'] ?? 0, z = v['body.z'] ?? 0;
-    if (this.walked && !this.chase) {
+    const x = (v['body.x'] ?? 0) + (this.body.drift?.x ?? 0), z = (v['body.z'] ?? 0) + (this.body.drift?.z ?? 0);
+    if (this.walked && !this.chase && !this.body.tumbling && !this.body.active?.home) { // a tumble carries the camera along
       const nearer = (x - this.walked.x) * Math.sin(this.now.yaw) + (z - this.walked.z) * Math.cos(this.now.yaw);
       for (const o of [this.goal, this.now]) o.zoom = clamp(o.zoom - nearer, Math.min(o.zoom, 0.55), FAR); // she stops short of the lens
     }
     this.walked = { x, z };
     // As she lies down the view lifts once, to see her from above rather than from her feet. After that it is the user's again.
-    const lying = Math.abs(v['body.pitch'] ?? 0) > 45; if (lying && !this.lying) this.goal.pitch = Math.max(this.goal.pitch, 0.85); this.lying = lying;
+    const flat = Math.max(Math.abs(Math.sin((v['body.pitch'] ?? 0) * Math.PI / 180)), Math.abs(Math.sin((v['body.roll'] ?? 0) * Math.PI / 180))), lying = flat > 0.95 && Math.abs(this.body?.speed?.['body.pitch'] ?? 0) + Math.abs(this.body?.speed?.['body.roll'] ?? 0) < 60; if (lying && !this.lying) this.goal.pitch = Math.max(this.goal.pitch, 0.85); this.lying = lying;
   }
 
   // Far out it looks at the middle of her body, close in at her face, with a smooth path between. Relative to where she stands.
@@ -147,7 +152,7 @@ export class FollowCamera {
     if (l && r) out.addVectors(l, r).multiplyScalar(0.5).y -= 0.035;
     else if (head) out.copy(head).y += 0.09; else out.set(0, 1.56, 0);
     const far = clamp(Math.log(zoom / FACE) / Math.log(WHOLE / FACE), 0, 1) ** 1.4, hips = this.spot('Hips', a) ?? a.set(0, 0, 0);
-    a.set(hips.x, Math.max(0.2, out.y * 0.55), hips.z); out.lerp(a, far);
+    a.set(hips.x, Math.max(0.2, out.y * 0.55) * (1 - this.back) + Math.max(0.45, hips.y) * this.back, hips.z); out.lerp(a, far);
     out.x -= this.walked?.x ?? 0; out.z -= this.walked?.z ?? 0; return out;
   }
   // Fits the view into the part of the canvas that no panel covers, with her in its middle. A narrow part shows more above and below, so she still fits across.
