@@ -99,12 +99,12 @@ def carried(target, src, UV, lp, lt, count):  # Epic only shapes its finest face
     return out
 
 # ---- the skeleton ----
-def folded(rig, names):  # each joint's nearest ancestor that the page has
+def folded(rig, names):  # each joint's nearest ancestor that the page has; the head file starts part way up the spine, so its first joint has none
     out = []
     for i, n in enumerate(rig.names):
         k = i
         while rig.names[k] not in BONES and rig.parent[k] != k: k = rig.parent[k]
-        out.append(names.index(BONES.get(rig.names[k], 'Hips')))
+        out.append(names.index(BONES.get(rig.names[k], {'spine_04': 'Spine1', 'spine_02': 'Spine'}.get(rig.names[k], 'Hips'))))
     return np.array(out)
 
 def between(a, b):  # the smallest turn that takes direction a to direction b
