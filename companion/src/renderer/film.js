@@ -57,7 +57,8 @@ void main() {
 
 export class Film {
   constructor(renderer) {
-    this.quality = { contact: LEVEL.contact, glow: true, blur: 1, grain: true, samples: LEVEL.samples }; // the settings screen may change these while running this.bright = 1;
+    this.quality = { contact: LEVEL.contact, glow: true, blur: 1, grain: true, samples: LEVEL.samples }; // the settings screen may change these while running
+    this.bright = 1;
     this.renderer = renderer; this.on = renderer.capabilities.isWebGL2 && !!(renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
     if (!this.on) return;
     const target = (o = {}) => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, ...o });
@@ -88,7 +89,7 @@ export class Film {
     const soften = (from, to, dx, dy, knee = 0) => { const u = this.blurring.uniforms; u.map.value = from.texture; u.by.value.set(dx / to.width, dy / to.height); u.knee.value = knee; this.pass(this.blurring, to); };
     if (q.glow) { soften(this.shot, this.b1, 1, 0, 0.9); soften(this.b1, this.a1, 0, 1); soften(this.a1, this.b2, 1, 0); soften(this.b2, this.a2, 0, 1); soften(this.a2, this.b2, 2.2, 0); soften(this.b2, this.a2, 0, 2.2); }
     p.use.value.set(+q.contact, +q.glow, +q.grain);
-    p.size.value.set(w, h); p.sharpAt.value = focus; p.blur.value = Math.min(1.1, 1.0 / Math.max(0.3, focus)) * this.soft * q.blur; p.time.value = (p.time.value + 0.0167) % 60; p.exposure.value = r.toneMappingExposure * this.light * this.bright;
+    p.size.value.set(w, h); p.sharpAt.value = focus; p.blur.value = Math.min(1.1, 1.0 / Math.max(0.3, focus)) * this.soft * q.blur * (this.deep ?? 1); p.time.value = (p.time.value + 0.0167) % 60; p.exposure.value = r.toneMappingExposure * this.light * this.bright;
     this.pass(this.print, null);
   }
 }

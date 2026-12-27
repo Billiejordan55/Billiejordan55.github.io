@@ -13,8 +13,11 @@ export const OUTFITS = {
   bomber: { name: 'Neon bomber', file: 'bomber', look: { bomber: { color: '#262a36', trim: '#12141a', glow: '#ff2f8e', zip: true }, jeans: { color: '#15161b', weft: '#33353d', thread: '#1c1d23', wear: 0.3 }, boots: BOOTS } },
   dress: { name: 'Evening dress', file: 'dress', look: { dress: { color: '#0f4a3d' }, liner: { color: '#0f4a3d' }, heels: BOOTS } },
   reward_crop_top: { name: 'Striped crop top', file: 'crop', look: { crop: { color: '#15161b', stripe: '#ff2f8e', every: 0.045, wide: 0.12 }, shorts: { color: '#1b1d24', weft: '#3a3d46', thread: '#22242b', wear: 0.4 }, sneakers: SNEAKERS } },
+  traveller: { name: 'Travelling clothes', file: 'traveller', look: { breeches: { color: '#6b5640' }, gaiters: { color: '#4b2d1a' }, tunic: { color: '#cfc3a6' }, jerkin: { color: '#5a3a24', weft: '#8a6442', wear: 0.5, coat: 0.1, laced: [1.06, 1.268] }, belt: { color: '#2a180e', buckle: 1.018 }, cowl: { color: '#33452f' }, boots: { color: '#a8764e', rough: 0.55 } } },
 };
 export const FIRST = 'brocade';
+// The user's own character wears the same cut in other colours, over what they came in.
+const YOURS = { traveller: { breeches: { color: '#54463a' }, gaiters: { color: '#2f1e14' }, tunic: { color: '#8f8a78' }, jerkin: { color: '#3a2a1e', weft: '#6a4e36', wear: 0.5, coat: 0.1, laced: [1.06, 1.30] }, belt: { color: '#5b3820', buckle: 1.018 }, cowl: { color: '#5a2420' } } };
 const HERS = /^(brocade|buttons|trousers|hands)$/; // the parts of her model that another outfit replaces
 
 // ---- cloth ----
@@ -26,14 +29,14 @@ const FABRIC = {
 const swap = (text, from, to) => { if (!text.includes(from)) throw new Error(`three.js changed: ${from}`); return text.replace(from, to); };
 function cloth(kind, pics, o = {}) {
   const f = FABRIC[kind], m = new THREE.MeshPhysicalMaterial({ map: pics.map, normalMap: pics.normal, normalScale: new THREE.Vector2(f.bump, -f.bump), side: THREE.DoubleSide, roughness: 1, metalness: 0, specularIntensity: f.coat ? 0.8 : 0.35, envMapIntensity: 0.9,
-    sheen: f.sheen, sheenRoughness: 0.5, sheenColor: new THREE.Color(o.color ?? '#fff').lerp(new THREE.Color('#fff'), 0.45), clearcoat: f.coat ?? 0, clearcoatRoughness: 0.45 });
+    sheen: f.sheen, sheenRoughness: 0.5, sheenColor: new THREE.Color(o.color ?? '#fff').lerp(new THREE.Color('#fff'), 0.45), clearcoat: o.coat ?? f.coat ?? 0, clearcoatRoughness: 0.45 });
   const C = c => ({ value: new THREE.Color(c) });
-  const u = { tint: C(o.color ?? '#ffffff'), weft: C(o.weft ?? o.color ?? '#ffffff'), thread: C(o.thread ?? o.color ?? '#ffffff'), trimTint: C(o.trim ?? o.color ?? '#ffffff'), glow: C(o.glow ?? '#000000'), stripe: C(o.stripe ?? '#000000'), stripes: { value: new THREE.Vector2(o.stripe ? o.every ?? 0.03 : 0, o.wide ?? 0.35) }, wear: { value: o.wear ?? (f.felled ? 1 : 0) }, zip: { value: o.zip ? 1 : 0 } };
+  const u = { tint: C(o.color ?? '#ffffff'), weft: C(o.weft ?? o.color ?? '#ffffff'), thread: C(o.thread ?? o.color ?? '#ffffff'), trimTint: C(o.trim ?? o.color ?? '#ffffff'), glow: C(o.glow ?? '#000000'), stripe: C(o.stripe ?? '#000000'), stripes: { value: new THREE.Vector2(o.stripe ? o.every ?? 0.03 : 0, o.wide ?? 0.35) }, wear: { value: o.wear ?? (f.felled ? 1 : 0) }, zip: { value: o.zip ? 1 : 0 }, buckle: { value: o.buckle ?? -1 }, laced: { value: new THREE.Vector2(...(o.laced ?? [0, 0])) } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec2 edge; varying vec2 vEdge; varying vec2 vCloth; varying vec3 vCut;'), '#include <uv_vertex>', '#include <uv_vertex>\nvEdge = edge; vCloth = uv; vCut = position;');
     let g = swap(s.fragmentShader, '#include <common>', `#include <common>
-      varying vec2 vEdge; varying vec2 vCloth; varying vec3 vCut; uniform vec3 tint, weft, thread, trimTint, glow, stripe; uniform vec2 stripes; uniform float wear, zip; float clothRough; float clothHigh; float clothGlow; float clothMetal;
+      varying vec2 vEdge; varying vec2 vCloth; varying vec3 vCut; uniform vec3 tint, weft, thread, trimTint, glow, stripe; uniform vec2 stripes; uniform float wear, zip, buckle; uniform vec2 laced; float clothRough; float clothHigh; float clothGlow; float clothMetal;
       float line( float d, float w ) { float a = fwidth( d ) * 0.7 + 1e-6; return 1.0 - smoothstep( w - a, w + a, abs( d ) ); }
       float hash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
       float blot( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( hash( i ), hash( i + vec2( 1, 0 ) ), f.x ), mix( hash( i + vec2( 0, 1 ) ), hash( i + vec2( 1, 1 ) ), f.x ), f.y ); }
@@ -67,6 +70,11 @@ function cloth(kind, pics, o = {}) {
       ${f.felled ? `{ float loops = 1.0; vec2 w = vec2( abs( vCut.x ), vCut.y - 1.026 ); loops = min( abs( w.x - 0.072 ), vCut.z < 0.0 ? w.x : 1.0 ) - 0.0055; if ( t < 1.25 && vCut.y > 0.95 && loops < 0.0045 ) { float on = smoothstep( 0.0006, 0.0, loops ); clothHigh += on * 0.0022; body *= 1.0 - 0.45 * smoothstep( 0.0040, 0.0, loops ) * ( 1.0 - on ); body = mix( body, thread, on * line( loops + 0.0022, 0.0004 ) * 0.7 ); }
       float button = length( vec2( vCut.x, vCut.y - 1.028 ) ) - 0.0085; if ( vCut.z > 0.0 && button < 0.0 ) { body = vec3( 0.62, 0.47, 0.28 ); clothMetal = 1.0; clothRough = 0.34; clothHigh += 0.0022 * sqrt( clamp( - button / 0.0085, 0.0, 1.0 ) ) - 0.0007 * line( button + 0.0035, 0.0006 ); } }` : ''}
       if ( zip > 0.5 && vCut.z > 0.0 && abs( vCut.x ) < 0.016 ) { float x = abs( vCut.x ), tooth = step( 0.5, fract( vCut.y / 0.0034 + step( 0.0, vCut.x ) * 0.5 ) ); float teeth = 1.0 - smoothstep( 0.0034, 0.0040, x ); body = mix( body, mix( vec3( 0.03 ), vec3( 0.62, 0.62, 0.66 ), tooth ), teeth ); clothMetal = max( clothMetal, teeth * tooth ); clothRough = mix( clothRough, 0.32, teeth ); clothHigh += teeth * tooth * 0.0010 - 0.0012 * line( x - 0.0050, 0.0008 ) - 0.0008 * line( x - 0.0135, 0.0006 ); body *= 1.0 - 0.5 * line( x - 0.0050, 0.0008 ); }
+      if ( vCut.z > 0.0 && vCut.y > laced.x && vCut.y < laced.y && abs( vCut.x ) < 0.034 ) { // a front laced through two rows of eyelets
+        float x = abs( vCut.x ), k = ( vCut.y - laced.x ) / 0.030, up = abs( fract( k ) - 0.5 ) * 2.0, cord = min( abs( x - 0.022 * up ), abs( x - 0.022 * ( 1.0 - up ) ) ), on = smoothstep( 0.0024, 0.0014, cord ) * step( x, 0.023 ), slit = smoothstep( 0.0050, 0.0030, x ), eye = length( vec2( x - 0.022, ( fract( k * 1.0 + 0.5 ) - 0.5 ) * 0.030 ) );
+        body *= 1.0 - 0.75 * slit; clothHigh -= slit * 0.0015; body = mix( body, vec3( 0.52, 0.40, 0.24 ), max( on, smoothstep( 0.0040, 0.0032, eye ) ) ); clothHigh += on * 0.0016;
+      }
+      if ( buckle > 0.0 && vCut.z > 0.0 ) { vec2 q = abs( vec2( vCut.x, vCut.y - buckle ) ) - vec2( 0.026, 0.021 ); float frame_ = abs( max( q.x, q.y ) + 0.003 ), pin = max( abs( vCut.y - buckle ) - 0.0022, max( vCut.x - 0.026, - 0.004 - vCut.x ) ), on = max( smoothstep( 0.0042, 0.0034, frame_ ), smoothstep( 0.0004, -0.0004, pin ) ); body = mix( body, vec3( 0.55, 0.40, 0.20 ), on ); clothMetal = max( clothMetal, on ); clothRough = mix( clothRough, 0.32, on ); clothHigh += on * 0.002; }
       if ( ! gl_FrontFacing ) body *= 0.45;
       diffuseColor.rgb = body;`);
     g = swap(g, '#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( clothRough, 0.08, 1.0 );');
@@ -82,9 +90,14 @@ function cloth(kind, pics, o = {}) {
 const TYPES = { uint8: Uint8Array, int8: Int8Array, uint16: Uint16Array, uint32: Uint32Array };
 export class Wardrobe {
   /** @param model her loaded model, already dressed by look.js */
-  constructor(model, renderer, { base = 'wardrobe/' } = {}) {
-    this.model = model; this.base = base; this.sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy()); this.files = new Map(); this.pics = new Map(); this.worn = FIRST; this.asked = 0; this.on = []; this.hers = [];
-    model.traverse(o => { if (o.isSkinnedMesh && o.material.name === 'skin') this.face = o; if (o.isMesh && HERS.test(o.material.name)) this.hers.push(o); });
+  // you: man or woman, when the model is the user's own character
+  constructor(model, renderer, { base = 'wardrobe/', you = null } = {}) {
+    this.you = you; this.model = model; this.base = base; this.sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy()); this.files = new Map(); this.pics = new Map(); this.worn = FIRST; this.asked = 0; this.on = []; this.hers = [];
+    model.traverse(o => { if (o.isSkinnedMesh && o.material.name === (you ? 'body' : 'skin')) this.face = o; if (o.isMesh && HERS.test(o.material.name)) this.hers.push(o); if (o.isMesh && o.material.name === 'hands') this.body = o; });
+    this.whole = { skin: this.face.geometry.index, hands: this.body?.geometry.index }; // the parts of her that show beside the jacket
+    if (you) { // their own shoes turn to dark leather under tall boots
+      const m = this.face.material, on = m.userData.shoes = { value: 0 }; m.onBeforeCompile = s => { s.uniforms.shoes = on; s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nvarying float vFoot;'), '#include <begin_vertex>', '#include <begin_vertex>\nvFoot = position.y;'); s.fragmentShader = swap(swap(s.fragmentShader, '#include <common>', '#include <common>\nuniform float shoes; varying float vFoot;'), '#include <map_fragment>', '#include <map_fragment>\n{ float g = dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.105, 0.052, 0.028 ) * ( 0.35 + 3.0 * g ), shoes * step( vFoot, 0.2 ) ); }'); };
+    }
   }
   picture(name, colour = false) {
     if (!this.pics.has(name)) this.pics.set(name, new THREE.TextureLoader().loadAsync(`${this.base}${name}.webp`).then(t => { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.sharp; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; }).catch(e => { this.pics.delete(name); throw e; }));
@@ -97,32 +110,43 @@ export class Wardrobe {
   read(j) {
     const raw = atob(j.data), all = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) all[i] = raw.charCodeAt(i);
     const get = ([at, n, type]) => new TYPES[type](all.buffer, at, n), bones = j.bones.map(n => this.face.skeleton.bones.findIndex(b => b.name === n));
-    return j.parts.map(p => {
+    const shown = j.shown && Object.fromEntries(Object.entries(j.shown).map(([k, v]) => [k, new THREE.BufferAttribute(get(v), 1)]));
+    const parts = j.parts.map(p => {
       const g = new THREE.BufferGeometry(), P = get(p.position), n = P.length / 3, pos = new Float32Array(n * 3), U = get(p.uv), uv = new Float32Array(n * 2), J = get(p.joints).map(i => bones[i]);
       for (let i = 0; i < n * 3; i++) pos[i] = p.at[i % 3] + P[i] / 65535 * p.size; for (let i = 0; i < n * 2; i++) uv[i] = p.uvAt[i % 2] + U[i] / 65535 * p.uvSize;
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(get(p.normal), 4, true)); g.setAttribute('skinIndex', new THREE.BufferAttribute(J, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(get(p.weights), 4, true));
       if (p.edge) g.setAttribute('edge', new THREE.BufferAttribute(get(p.edge), 2, true));
       if (p.color) { const c = get(p.color), f = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) f[i * 3 + k] = c[i * 4 + k] / 255 * p.colorSize; g.setAttribute('color', new THREE.BufferAttribute(f, 3)); }
-      g.setIndex(new THREE.BufferAttribute(get(p.index), 1)); return { name: p.name, fabric: p.fabric, geometry: g };
+      g.setIndex(new THREE.BufferAttribute(get(p.index), 1)); return { name: p.name, fabric: p.fabric, marks: p.marks, geometry: g };
     });
+    return Object.assign(parts, { shown, covers: j.covers });
+  }
+  // Leaves out the faces of the user's own clothes that lie under something else.
+  cover(faces) {
+    this.face.material.userData.shoes.value = faces ? 1 : 0;
+    const g = this.face.geometry, all = this.whole.skin; if (!faces) { g.setIndex(all); return; }
+    const under = new Set(faces), left = []; for (let i = 0; i < all.count / 3; i++) if (!under.has(i)) left.push(all.getX(i * 3), all.getX(i * 3 + 1), all.getX(i * 3 + 2)); g.setIndex(left);
   }
   async material(part, look) {
     if (part.fabric === 'skin') { const [map, normalMap] = await Promise.all([this.picture(part.name, true), this.picture(`${part.name}_normal`)]), m = skin({ map, normalMap }); m.vertexColors = true; return m; }
     if (part.fabric === 'shoe') { const [map, normalMap] = await Promise.all([this.picture(part.name, true), this.picture(`${part.name}_normal`)]); return new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1, -1), roughness: look?.rough ?? 0.6, color: look?.color ?? '#ffffff', side: THREE.DoubleSide }); }
-    const kind = look?.fabric ?? part.fabric, [map, normal] = await Promise.all([this.picture(kind), this.picture(`${kind}_normal`)]), r = 1 / FABRIC[kind].size; map.repeat.set(r, r); normal.repeat.set(r, r); return cloth(kind, { map, normal }, look);
+    const kind = look?.fabric ?? part.fabric, [map, normal] = await Promise.all([this.picture(kind), this.picture(`${kind}_normal`)]), r = 1 / FABRIC[kind].size; map.repeat.set(r, r); normal.repeat.set(r, r); return cloth(kind, { map, normal }, { ...look, ...part.marks }); // marks: heights that differ on another body
   }
   /** Changes her clothes. Everything is ready before anything is swapped, so one outfit is replaced by the next within a single frame. False if a later choice overtook this one. */
   async wear(id) {
-    const o = OUTFITS[id] ?? OUTFITS[FIRST], ask = ++this.asked; let next = [];
+    const o = this.you ? YOURS[id] ? { file: `${id}-${this.you}`, look: YOURS[id] } : {} : OUTFITS[id] ?? OUTFITS[FIRST], ask = ++this.asked; let next = [], covers = null, shown = null;
     if (o.file) {
-      const parts = await this.shape(o.file), made = await Promise.all(parts.map(p => this.material(p, o.look[p.name])));
+      const parts = await this.shape(o.file); ({ covers, shown } = parts); const made = await Promise.all(parts.map(p => this.material(p, o.look[p.name])));
       next = parts.map((p, i) => { const s = new THREE.SkinnedMesh(p.geometry, made[i]); s.name = `worn-${p.name}`; s.frustumCulled = false; s.castShadow = s.receiveShadow = true; return s; });
     }
     if (o.file && this.ready) await this.ready(next); // the graphics card gets it first, so that changing doesn't stop the picture
     if (ask !== this.asked) { next.forEach(s => s.material.dispose()); return false; }
     for (const s of this.on) { s.removeFromParent(); s.material.dispose(); }
     for (const s of next) { this.face.parent.add(s); s.bind(this.face.skeleton, this.face.bindMatrix); }
-    for (const h of this.hers) h.visible = !o.file;
+    // A body with bare skin of its own keeps it: the outfit says which faces are in sight. Otherwise the outfit brings the skin.
+    for (const h of this.hers) h.visible = !o.file || (!!shown && h === this.body);
+    if (this.you) this.cover(covers);
+    else { this.face.geometry.setIndex((this.face.material.userData.whole ? null : shown?.skin) ?? this.whole.skin); this.body?.geometry.setIndex(shown?.hands ?? this.whole.hands); }
     if (this.small) for (const f of this.files.keys()) if (f !== o.file) { this.files.get(f).then(ps => ps.forEach(p => p.geometry.dispose()), () => {}); this.files.delete(f); } // phones keep one at a time
     this.on = next; this.worn = o.file ? id : FIRST; return true;
   }

@@ -418,7 +418,13 @@ export class Body {
     return dShin;
   }
 
+  // Puts her where she stands on the land: `up` metres above the flat floor her pose was worked out on.
+  lift(up) { this.level = this.high = up; this.root.position.y = up; this.root.updateMatrixWorld(true); this.raised = true; }
+
   update(dt) {
+    // A pose is worked out on a flat floor at 0. On hills and in the saddle horse.js moves the whole of her afterwards, which is undone here first.
+    if (this.raised) { this.root.position.set(0, 0, 0); this.root.quaternion.identity(); this.bones.Hips.updateWorldMatrix(true, false); this.raised = false; }
+    const eyes = this.viewer; if (this.high && eyes && eyes !== this.lowered) this.viewer = this.lowered = eyes.clone().setY(eyes.y - this.high); // where to look, also as on a flat floor
     dt = clamp(dt || 0, 0, 0.1); this.time += dt; const T = this.time, S = this.s; this.settle();
     this.advance(dt); this.idle(dt);
     const v = this.v, B = this.bones, calm = S.calm.x, still = 1 / Math.max(dt, 1e-4);

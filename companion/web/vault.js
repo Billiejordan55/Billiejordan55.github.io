@@ -9,7 +9,7 @@ export const PARTS = {
   chats: { label: 'Chats', about: 'Every message, and her notes on past chats.', lists: ['chat', 'past'] },
   memories: { label: 'Memories', about: 'What she knows about you, and what she meant to ask. If your chats stay, you can still read them, but she no longer uses them. She still knows what you gave her from the store.', lists: ['memory', 'ahead'], quiets: true },
   her: { label: 'Who she is', about: 'Her name, personality and room go back to how they came.', fields: ['name', 'personality', 'before', 'room'] },
-  play: { label: 'Play money, purchases and achievements', about: 'Coins, everything bought or won, gifts, achievements and any blackjack hand in progress.', docs: ['wallet', 'achievements'], local: ['blackjack'] },
+  play: { label: 'Play money, purchases and achievements', about: 'Coins, everything bought or won, gifts, achievements and any blackjack hand in progress.', docs: ['wallet', 'achievements', 'adventure'], local: ['blackjack'] },
   settings: { label: 'Settings', about: 'Everything on the settings screen, your shortcuts, her voice and your character.', docs: ['settings'], local: ['companion.settings', 'entered', 'folded', 'music-volume', 'pace', 'phone-voice'], restOfPerson: true },
   other: { label: 'Anything else', about: 'What other features have saved for you.', rest: true },
 };

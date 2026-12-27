@@ -84,7 +84,7 @@ const ALOUD_RULES = `Your replies are being spoken aloud to the user, and they m
 
 const CALL_RULES = `You are on a voice call with them right now. Answer as people do on the phone: usually one or two short sentences, more only when they ask for a story or an explanation. Open with something very short, such as “Yeah.” or “Oh, really?”, when it comes naturally, and vary it. Don't end every turn with a question. They can talk over you, and if they do, go with what they said and don't pick up your old sentence. Leave emoji out.`;
 
-const WHERE = { home: 'in your apartment', beach: 'on a quiet beach at sunset', cafe: 'at a rooftop café at dusk' };
+const WHERE = { home: 'in your apartment', beach: 'on a quiet beach at sunset', cafe: 'at a rooftop café at dusk', adventure: 'in the adventure world around the village of Hollowmere' };
 export class Mind {
   constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.raisedAt = 0; this.brought = []; this.aloud = this.calling = false; this.opening = null; this.saving = 0; this.table = this.doing = null; this.music = null; this.onChange = () => {}; this.scene = () => ''; this.surroundings = () => ''; this.chunk = null; this.keeps = true; this.echo = true; this.length = 'usual'; this.vault = null; }
 
@@ -99,6 +99,7 @@ export class Mind {
       const mine = db.collection(`data/users/${id}`), lists = `data/users/${id}/lists`;
       this.settings = mine.doc('settings'); // see settings.js
       this.achievements = mine.doc('achievements');
+      this.adventure = mine.doc('adventure'); // quests, see quests.js
       this.wallet = mine.doc('wallet'); // play money, see wallet.js
       const list = n => db.collection(`${lists}/${n}`);
       this.db = { person: mine.doc('person'), memory: list('memory'), chat: list('chat'), past: list('past'), ahead: list('ahead') };
@@ -195,7 +196,7 @@ export class Mind {
     this.turns++; for (const id of this.unanswered?.m.raised ?? []) this.raised(id);
     const recent = this.recent();
     const about = this.surroundings();
-    const rules = `${system(this.person, this.dog)}${about && `\n\n${about}`}\n\n${BECOME_RULES}\n\n${this.keeps ? MEMORY_RULES : UNKEPT_RULES}\n\n${OPEN_RULES}${LENGTHS[this.length] && !this.calling ? `\n\n${LENGTHS[this.length]}` : ''}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.calling ? `\n\n${CALL_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${placeRules(this.place ?? 'home', this.going)}\n\n${this.table ? TABLE_RULES(this.table()) : this.doing ? DOING_RULES(this.doing()) : `${PLAY_RULES}\n\n${DO_RULES}${(this.place ?? 'home') === 'home' ? '' : ' All of these are at home, so starting one takes you both back there first.'}`}${this.music ? `\n\n${this.music()}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
+    const rules = `${system(this.person, this.dog)}${about && `\n\n${about}`}\n\n${BECOME_RULES}\n\n${this.keeps ? MEMORY_RULES : UNKEPT_RULES}\n\n${OPEN_RULES}${LENGTHS[this.length] && !this.calling ? `\n\n${LENGTHS[this.length]}` : ''}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.calling ? `\n\n${CALL_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${placeRules(this.place ?? 'home', this.going)}\n\n${this.table ? TABLE_RULES(this.table()) : this.doing ? DOING_RULES(this.doing()) : `${PLAY_RULES}\n\n${DO_RULES}${(this.place ?? 'home') === 'home' ? '' : `${this.place === 'adventure' ? ' [[do: ride]], [[do: dismount]], [[do: tavern]] and [[do: board]] happen right here.' : ''} The others are at home, so starting one takes you both back there first.`}`}${this.music ? `\n\n${this.music()}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
     const turn = { role: 'user', content: text.slice(0, 8000), t: Date.now(), ...(spoken && { spoken }) };
     const { text: full } = await this.sample([{ role: 'user', content: rules }, ...recent.map(({ m }) => ({ role: m.role, content: m.lang ? `[[in: ${m.lang}]] ${m.content}` : m.content })), { role: 'user', content: turn.content }],
       { cache: false, effort: 'low', onText: ({ delta }) => onText(delta) });

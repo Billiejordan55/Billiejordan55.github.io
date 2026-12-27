@@ -33,6 +33,10 @@ SOFTWARE.
 
 The beach and the rooftop café were made for this project. They use no outside models, pictures or textures.
 
+The adventure world (web/adventure): the land, buildings, trees, saddles and movement were made for this project (adventure/ and src/renderer).
+Horses: based on "HORSE [DRAFT HORSE]" by BlueMesh, sketchfab.com/3d-models/725065392aad4b04b7a172f8cd965497, licensed under CC BY 4.0, creativecommons.org/licenses/by/4.0. Changed here by adventure/horse.py: fewer points, a new skeleton, hair, tack and colours.
+Ground and building surfaces, and the sky (golden_gate_hills): Poly Haven, polyhaven.com (CC0).
+
 How English words are said (web/words.txt) comes from the CMU Pronouncing Dictionary.
 Copyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.
 

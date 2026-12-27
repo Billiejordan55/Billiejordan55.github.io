@@ -22,6 +22,8 @@ export const ACHIEVEMENTS = [
   { id: 'tricks', name: 'Dog trainer', how: 'Ask Ruby for three different tricks.', on: (w, i) => w === 'ruby' && TRICKS.includes(i), of: 3, gives: 'blossom_tree' },
   { id: 'beach', name: 'Salt air', how: 'Go to the beach together.', on: is('place', 'beach'), gives: 'golden' },
   { id: 'cafe', name: 'Table for two', how: 'Go to the rooftop café together.', on: is('place', 'cafe'), gives: 'camellia' },
+  { id: 'saddle', name: 'In the saddle', how: 'Ride the horses in Hollowmere.', on: is('ride'), gives: 100 },
+  { id: 'quests', name: 'Heroes of Hollowmere', how: 'Finish all three quests from the notice board.', on: is('quest'), of: 3, gives: 200 },
   { id: 'album', name: 'Photo album', how: 'Take a photo at home, at the beach and at the café.', on: (w, i) => w === 'photo' && PLACES.includes(i), of: 3, gives: 'reward_crop_top', soon: 'A different crop top' },
   { id: 'outfit', name: 'Something else on', how: 'Change what she’s wearing.', on: is('outfit'), gives: 100, after: 'reward_crop_top' },
 ];
