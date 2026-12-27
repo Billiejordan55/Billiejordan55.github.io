@@ -35,7 +35,7 @@ function go(to) {
   aim();
 }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
-$('play').onclick = () => { go('chat'); table.start(); };
+$('play').onclick = () => { if (table.open && screen === 'chat') { table.leave(); return; } go('chat'); table.start(); };
 document.querySelectorAll('[data-enter]').forEach(b => b.onclick = () => { go(location.hash.slice(1)); if (!upright.matches) $('input').focus({ preventScroll: true }); });
 $('leave').onclick = () => { kept.set('entered', ''); go('welcome'); };
 addEventListener('hashchange', () => { if (screen !== 'welcome' && location.hash.slice(1) !== screen) go(location.hash.slice(1)); });
