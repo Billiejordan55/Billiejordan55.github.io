@@ -1,4 +1,7 @@
-{ "appId": "app.companion.desktop", "productName": "Companion", "directories": { "output": "release" }, "npmRebuild": false,
-  "files": ["src/*.js", "src/preload.cjs", "build/web/**", "package.json", "!node_modules/three/**"],
-  "extraResources": [{ "from": "CREDITS.txt", "to": "CREDITS.txt" }],
-  "win": { "target": ["zip"], "signAndEditExecutable": false, "artifactName": "Companion-${version}-windows.zip" } }
+{ "appId": "app.companion.desktop", "productName": "Mira", "directories": { "output": "release" }, "npmRebuild": false, "publish": null,
+  "files": ["src/*.js", "src/preload.cjs", "src/page/icon.png", "build/web/**", "package.json", "!node_modules/three/**", "!node_modules/sherpa-onnx-linux-x64/**"],
+  "asarUnpack": ["node_modules/sherpa-onnx-*/**", "src/speech.js"],
+  "extraFiles": [{ "from": "first-steps.txt", "to": "First steps.txt" }],
+  "extraResources": [{ "from": "CREDITS.txt", "to": "CREDITS.txt" }, { "from": "models", "to": "models" }],
+  "win": { "target": ["nsis"], "icon": "src/page/icon.png", "signExecutable": false },
+  "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Mira-Setup-${version}.exe", "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "Mira", "runAfterFinish": true, "deleteAppDataOnUninstall": false } }

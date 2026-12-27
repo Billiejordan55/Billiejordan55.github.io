@@ -1,0 +1,10 @@
+Mira on your desktop
+
+1. Open Mira-Setup. If Windows shows "Windows protected your PC", choose More info, then Run anyway. It appears because the app isn't signed. She installs for you only, puts an icon on your desktop and in the Start menu, and appears by herself.
+2. To talk with her, right-click her, open Settings and memories, and paste a Claude API key. Without one she still moves, for example when you type "wave".
+
+Drag: move her.   Scroll: resize.   Right-drag: turn her.   Click: open or close the chat.   Right-click: everything else.
+Alt+Shift+M hides or shows her. The icon by the clock does too.
+
+She can't see your screen, files or other windows. Her chats and memories stay in %APPDATA%\companion on this PC. What you say to her is sent to Claude so that she can answer.
+To remove her, use Apps in Windows Settings. Your chats and memories stay in %APPDATA%\companion until you delete that folder.
