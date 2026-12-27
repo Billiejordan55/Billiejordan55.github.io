@@ -3,12 +3,12 @@ import { SCENES } from './scenes.js';
 // Every body part is a number (usually degrees). A move is a list of steps that set some of them.
 
 const arm = side => ({
-  [`${side}Arm.forward`]: [-60, 180, 'arm swings forward: 0 hangs down, 90 points straight ahead, 180 overhead'],
-  [`${side}Arm.out`]: [-30, 180, 'arm swings out sideways: 0 hangs down, 90 straight out to the side, 180 overhead'],
+  [`${side}Arm.forward`]: [-75, 200, 'arm swings forward: 0 hangs down, 90 points straight ahead, 180 overhead'],
+  [`${side}Arm.out`]: [-45, 190, 'arm swings out sideways: 0 hangs down, 90 straight out to the side, 180 overhead'],
   [`${side}Arm.twist`]: [-90, 90, 'turns the upper arm; positive swings a bent forearm outward, negative across the body'],
   [`${side}Arm.elbow`]: [0, 150, 'elbow bend: 0 straight, 90 right angle'],
   [`${side}Arm.palm`]: [-90, 100, 'forearm roll: 0 palm faces the body, 90 palm faces back or down, -90 palm faces forward or up'],
-  [`${side}Arm.wrist`]: [-70, 70, 'wrist bend, positive toward the palm'],
+  [`${side}Arm.wrist`]: [-90, 90, 'wrist bend, positive toward the palm'],
   [`${side}Arm.wave`]: [-40, 40, 'wrist side to side'],
 });
 const reach = side => ({
@@ -17,26 +17,27 @@ const reach = side => ({
   [`${side}Reach.front`]: [-0.3, 0.6, 'how far in front of her: 0.15 close to the body, 0.35 comfortable, 0.55 stretched out, negative is behind'],
 });
 const leg = side => ({
-  [`${side}Leg.forward`]: [-45, 125, 'thigh lifts forward; 90 is level'],
-  [`${side}Leg.out`]: [-15, 80, 'leg out to the side'],
+  [`${side}Leg.forward`]: [-85, 155, 'thigh lifts forward; 90 is level, 150 beside her ear, negative is behind her'],
+  [`${side}Leg.out`]: [-30, 95, 'leg out to the side; 88 both sides is a side split'],
   [`${side}Leg.knee`]: [0, 150, 'knee bend'],
-  [`${side}Leg.foot`]: [-35, 50, 'points the toes, positive is tiptoe'],
+  [`${side}Leg.foot`]: [-40, 70, 'points the toes, positive is tiptoe'],
 });
 const hand = side => Object.fromEntries(['thumb', 'index', 'middle', 'ring', 'pinky'].map(f =>
   [`${side}Hand.${f}`, [0, 1, `${f} curl: 0 straight, 1 fully curled`]]));
 
 export const JOINTS = {
   'head.turn': [-80, 80, 'positive to her left'],
-  'head.nod': [-45, 45, 'positive looks down'],
+  'head.nod': [-60, 55, 'positive looks down'],
   'head.tilt': [-40, 40, 'positive toward her left shoulder'],
-  'torso.bend': [-30, 100, 'positive bends forward'],
-  'torso.twist': [-60, 60, 'positive to her left'],
-  'torso.lean': [-40, 40, 'positive to her left'],
-  'body.turn': [-720, 720, 'turns the whole body, positive to her left; 180 faces away'],
-  'body.pitch': [-90, 90, '-90 lies on her back, 90 lies face down'],
-  'body.x': [-1.5, 1.5, 'where she stands in metres, positive to her left; she walks there'],
+  'torso.bend': [-60, 110, 'positive bends forward, -60 is a deep backbend'],
+  'torso.twist': [-75, 75, 'positive to her left'],
+  'torso.lean': [-55, 55, 'positive to her left'],
+  'body.turn': [-1440, 1440, 'turns the whole body, positive to her left; 180 faces away'],
+  'body.pitch': [-1080, 1080, 'tips the whole body forward: 90 is face down, 180 upside down, 360 a full forward somersault; -90 is on her back, -360 a full backward one'],
+  'body.roll': [-1080, 1080, 'tips the whole body sideways to her left: 90 lies on her left side, 180 upside down, 360 a full cartwheel; negative to her right'],
+  'body.x': [-2, 2, 'where she stands in metres, positive to her left; she walks there'],
   'body.z': [-2, 1.2, 'where she stands in metres, positive toward the viewer; she walks there'],
-  'body.jump': [0, 0.5, 'height off the ground in metres'],
+  'body.jump': [0, 1.2, 'height off the ground in metres'],
   'shoulders.shrug': [0, 1, 'raises both shoulders'],
   ...arm('left'), ...arm('right'), ...reach('left'), ...reach('right'), ...leg('left'), ...leg('right'), ...hand('left'), ...hand('right'),
 };
@@ -57,7 +58,7 @@ for (const s of ['left', 'right']) Object.assign(REST, { [`${s}Reach.out`]: 0.2,
 export const rest = j => REST[j] ?? 0;
 
 export const TOUCH = ['none', 'reach', 'nose', 'mouth', 'chin', 'cheek', 'ear', 'eye', 'temple', 'forehead', 'top_of_head', 'back_of_head', 'neck',
-  'heart', 'stomach', 'hip', 'other_shoulder', 'other_elbow', 'other_hand', 'behind_back', 'knee', 'toes'];
+  'heart', 'stomach', 'hip', 'floor', 'other_shoulder', 'other_elbow', 'other_hand', 'behind_back', 'knee', 'toes'];
 export const HANDS = { //            thumb index middle ring pinky
   relaxed: [0.15, 0.15, 0.22, 0.28, 0.32], open: [0, 0, 0, 0, 0], fist: [0.8, 1, 1, 1, 1], point: [0.8, 0, 1, 1, 1],
   thumbs_up: [0, 1, 1, 1, 1], peace: [0.9, 0, 0, 1, 1], ok: [0.55, 0.62, 0.1, 0.05, 0], rock: [0.8, 0, 1, 1, 0], cup: [0.4, 0.45, 0.45, 0.45, 0.45],
@@ -69,9 +70,9 @@ export const EXPRESSIONS = {
   laugh: { ...both('mouthSmile', 0.95), jawOpen: 0.3, ...both('cheekSquint', 0.6), ...both('eyeSquint', 0.35), browInnerUp: 0.15 },
   playful: { mouthSmileLeft: 0.65, mouthSmileRight: 0.25, browOuterUpLeft: 0.5, ...both('eyeSquint', 0.2) },
   warm: { ...both('mouthSmile', 0.42), browInnerUp: 0.08, ...both('eyeSquint', 0.2) },
-  sad: { ...both('mouthFrown', 0.6), browInnerUp: 0.75, ...both('eyeSquint', 0.15) },
+  sad: { ...both('mouthFrown', 0.6), mouthShrugLower: 0.35, browInnerUp: 0.75, ...both('eyeSquint', 0.15), ...both('eyeBlink', 0.15) },
   concerned: { ...both('mouthFrown', 0.22), browInnerUp: 0.6, ...both('browDown', 0.15) },
-  angry: { ...both('browDown', 0.9), ...both('mouthFrown', 0.35), ...both('noseSneer', 0.35), ...both('eyeSquint', 0.35), ...both('mouthPress', 0.4) },
+  angry: { ...both('browDown', 0.9), ...both('mouthFrown', 0.4), ...both('noseSneer', 0.35), ...both('eyeSquint', 0.3), mouthShrugLower: 0.3 },
   surprised: { ...both('browOuterUp', 0.8), browInnerUp: 0.7, ...both('eyeWide', 0.7), jawOpen: 0.3 },
   scared: { browInnerUp: 0.9, ...both('eyeWide', 0.8), ...both('mouthStretch', 0.5), jawOpen: 0.12 },
   thinking: { browDownLeft: 0.35, browOuterUpRight: 0.45, mouthLeft: 0.25, ...both('mouthPress', 0.25) },
@@ -79,10 +80,43 @@ export const EXPRESSIONS = {
   sleepy: { ...both('eyeBlink', 0.55), browInnerUp: 0.2 },
   wink: { eyeBlinkLeft: 1, mouthSmileLeft: 0.6, mouthSmileRight: 0.35, cheekSquintLeft: 0.5 },
   curious: { browOuterUpLeft: 0.45, browOuterUpRight: 0.3, browInnerUp: 0.2, ...both('eyeWide', 0.15), ...both('mouthSmile', 0.2) },
-  unsure: { browInnerUp: 0.55, browOuterUpLeft: 0.3, ...both('mouthFrown', 0.35), ...both('mouthPress', 0.35), mouthLeft: 0.2 },
-  annoyed: { ...both('browDown', 0.5), ...both('eyeSquint', 0.3), ...both('mouthPress', 0.45), mouthRight: 0.2 },
-  yawn: { jawOpen: 0.85, browInnerUp: 0.5, ...both('eyeBlink', 0.85), ...both('eyeSquint', 0.4), mouthFunnel: 0.25 },
-  kiss: { mouthPucker: 0.9, ...both('eyeBlink', 0.25) },
+  unsure: { browInnerUp: 0.5, browOuterUpLeft: 0.35, ...both('mouthFrown', 0.2), mouthShrugLower: 0.4, mouthLeft: 0.3 },
+  annoyed: { ...both('browDown', 0.45), ...both('eyeSquint', 0.35), ...both('eyeBlink', 0.15), ...both('mouthFrown', 0.2), mouthRight: 0.35, mouthShrugLower: 0.2 },
+  yawn: { jawOpen: 0.85, browInnerUp: 0.4, ...both('eyeBlink', 0.85), ...both('eyeSquint', 0.4), mouthFunnel: 0.25 },
+  kiss: { mouthPucker: 1, mouthFunnel: 0.25, ...both('eyeBlink', 0.25) },
+  // Finer shades. The strength of each eases a little after it arrives, so a hold doesn't look like a mask.
+  delighted: { ...both('mouthSmile', 1), jawOpen: 0.16, ...both('cheekSquint', 0.6), ...both('browOuterUp', 0.35), browInnerUp: 0.25 },
+  excited: { ...both('mouthSmile', 1), jawOpen: 0.32, ...both('eyeWide', 0.45), ...both('browOuterUp', 0.6), browInnerUp: 0.4, ...both('cheekSquint', 0.35) },
+  amazed: { ...both('mouthSmile', 0.4), jawOpen: 0.38, ...both('eyeWide', 0.6), ...both('browOuterUp', 0.65), browInnerUp: 0.55 },
+  loving: { ...both('mouthSmile', 0.55), ...both('eyeSquint', 0.35), ...both('cheekSquint', 0.35), browInnerUp: 0.35, ...both('eyeBlink', 0.12) },
+  dreamy: { ...both('mouthSmile', 0.35), ...both('eyeBlink', 0.42), browInnerUp: 0.22, ...both('browOuterUp', 0.15) },
+  content: { ...both('mouthSmile', 0.5), ...both('eyeBlink', 0.3), ...both('cheekSquint', 0.25) },
+  proud: { ...both('mouthSmile', 0.55), ...both('mouthPress', 0.25), ...both('browOuterUp', 0.3), ...both('cheekSquint', 0.3), ...both('eyeBlink', 0.12) },
+  smug: { mouthSmileLeft: 0.75, mouthSmileRight: 0.12, ...both('eyeSquint', 0.4), browOuterUpLeft: 0.4, browDownRight: 0.2, ...both('eyeBlink', 0.18) },
+  shy: { ...both('mouthSmile', 0.42), ...both('mouthPress', 0.4), browInnerUp: 0.45, ...both('eyeBlink', 0.22), mouthRight: 0.1 },
+  hopeful: { ...both('mouthSmile', 0.32), browInnerUp: 0.7, ...both('eyeWide', 0.3), jawOpen: 0.05 },
+  touched: { ...both('mouthSmile', 0.38), browInnerUp: 0.8, ...both('eyeSquint', 0.3), ...both('mouthPress', 0.2) },
+  relieved: { ...both('mouthSmile', 0.45), ...both('eyeBlink', 0.5), browInnerUp: 0.45, jawOpen: 0.1, mouthFunnel: 0.12 },
+  wistful: { ...both('mouthSmile', 0.25), browInnerUp: 0.6, mouthFrownLeft: 0.15, mouthFrownRight: 0.15, ...both('eyeSquint', 0.2) },
+  determined: { ...both('browDown', 0.6), ...both('mouthPress', 0.35), ...both('mouthSmile', 0.18), ...both('eyeSquint', 0.25), jawForward: 0.15 },
+  focused: { ...both('browDown', 0.4), ...both('eyeSquint', 0.35), ...both('mouthPress', 0.15) },
+  skeptical: { browOuterUpRight: 0.85, browDownLeft: 0.6, eyeSquintLeft: 0.4, mouthLeft: 0.2, ...both('mouthPress', 0.25), mouthFrownRight: 0.2 },
+  confused: { browDownLeft: 0.5, browInnerUp: 0.45, browOuterUpRight: 0.5, ...both('mouthFrown', 0.25), jawOpen: 0.06, mouthRight: 0.15, eyeSquintLeft: 0.25 },
+  bored: { ...both('eyeBlink', 0.42), ...both('mouthFrown', 0.2), mouthLeft: 0.4, mouthShrugLower: 0.25 },
+  blank: { ...both('eyeWide', 0.1) },
+  nervous: { browInnerUp: 0.7, ...both('mouthStretch', 0.35), ...both('mouthSmile', 0.25), ...both('eyeWide', 0.25), ...both('mouthPress', 0.2) },
+  embarrassed: { ...both('mouthSmile', 0.35), ...both('mouthStretch', 0.3), browInnerUp: 0.65, ...both('eyeSquint', 0.45), ...both('mouthPress', 0.25) },
+  guilty: { browInnerUp: 0.8, mouthShrugLower: 0.4, ...both('mouthFrown', 0.25), ...both('eyeBlink', 0.2), mouthRight: 0.2 },
+  disappointed: { ...both('mouthFrown', 0.45), browInnerUp: 0.4, ...both('eyeBlink', 0.28), mouthShrugLower: 0.35, mouthLeft: 0.15 },
+  hurt: { ...both('mouthFrown', 0.5), browInnerUp: 0.95, ...both('eyeSquint', 0.35), ...both('browDown', 0.2), jawOpen: 0.05 },
+  tearful: { ...both('mouthFrown', 0.65), browInnerUp: 0.95, ...both('eyeSquint', 0.5), ...both('eyeBlink', 0.25), ...both('mouthStretch', 0.35), mouthShrugLower: 0.45, ...both('cheekSquint', 0.3) },
+  pouting: { mouthPucker: 0.4, mouthShrugLower: 0.7, ...both('mouthFrown', 0.35), ...both('browDown', 0.25), browInnerUp: 0.4 },
+  frustrated: { ...both('browDown', 0.75), ...both('mouthStretch', 0.45), ...both('eyeSquint', 0.4), ...both('noseSneer', 0.3), browInnerUp: 0.15 },
+  furious: { ...both('browDown', 1), ...both('noseSneer', 0.7), ...both('eyeWide', 0.25), jawOpen: 0.22, ...both('mouthStretch', 0.45), ...both('mouthFrown', 0.4) },
+  shocked: { ...both('eyeWide', 1), ...both('browOuterUp', 0.95), browInnerUp: 0.9, jawOpen: 0.55 },
+  horrified: { ...both('eyeWide', 0.95), browInnerUp: 1, ...both('mouthStretch', 0.75), jawOpen: 0.35, ...both('mouthFrown', 0.35) },
+  cringing: { ...both('mouthStretch', 0.85), ...both('eyeSquint', 0.65), ...both('browDown', 0.3), browInnerUp: 0.35, ...both('noseSneer', 0.3), jawOpen: 0.06 },
+  pained: { ...both('eyeBlink', 0.7), ...both('eyeSquint', 0.7), ...both('browDown', 0.65), browInnerUp: 0.5, ...both('mouthStretch', 0.6), ...both('noseSneer', 0.35) },
 };
 export const GAZE = { viewer: [0, 0], up: [0, 25], down: [0, -25], left: [32, 0], right: [-32, 0], closed: [0, 0] };
 
@@ -109,7 +143,7 @@ export function cleanMove(raw) {
       steps.push({ clip: s.use, pace: num(s.speed || 1, 0.4, 2, 1), ...own, seconds: Math.min(own.seconds, 1) }); ends = known;
     } else if (known) {
       const pace = num(s.speed || 1, 0.25, 3, 1), last = known.steps.length - 1;
-      for (let r = 0; r < known.repeat; r++) known.steps.forEach((k, i) => steps.push({ seconds: k.seconds / pace, hold: i === last && r === known.repeat - 1 ? Math.max(k.hold / pace, own.hold) : k.hold / pace,
+      for (let r = 0; r < known.repeat; r++) known.steps.forEach((k, i) => steps.push({ ...(k.beat && { beat: true, under: k.under, first: k.first }), seconds: k.seconds / pace, hold: i === last && r === known.repeat - 1 ? Math.max(k.hold / pace, own.hold) : k.hold / pace,
         joints: [...k.joints.filter(j => !own.joints.some(o => o.joint === j.joint)), ...own.joints], poses: [...k.poses.filter(p => !own.poses.some(o => o.slot === p.slot)), ...own.poses] }));
       ends = known;
       if (known.after === 'rest' && s !== raw.steps.at(-1)) steps.push(home(known)); // finish the gesture before the next one starts
@@ -209,7 +243,103 @@ Object.assign(LIBRARY, {
   act_annoyed: mv([st(0.6, { 'head.tilt': 6 }, { leftTouch: 'hip', rightTouch: 'hip', expression: 'annoyed' }, 2)]),
   invite: mv([st(0.6, { 'rightArm.out': 42, 'rightArm.forward': 28, 'rightArm.elbow': 40, 'rightArm.palm': -70, 'torso.bend': 5 }, { rightHand: 'open', expression: 'smile' }, 1.2)]),
 });
+// Gymnastics. The body finds its own height from whatever touches the floor, and turns over the hand or foot that carries it.
+const both2 = (k, v) => ({ [`left${k}`]: v, [`right${k}`]: v }), up = { ...both2('Arm.out', 4), ...both2('Arm.elbow', 0), ...both2('Arm.palm', 90) }, flat = { leftHand: 'open', rightHand: 'open' }, floor = { leftTouch: 'floor', rightTouch: 'floor' };
+const tuck = { ...both2('Leg.forward', 128), ...both2('Leg.knee', 138), 'torso.bend': 50, 'head.nod': 40 }, straight = { ...both2('Leg.forward', 0), ...both2('Leg.knee', 0), ...both2('Leg.foot', 0), 'torso.bend': 0, 'head.nod': 0 };
+const handsDown = { ...up, 'body.pitch': 138, ...both2('Arm.forward', 150), 'leftLeg.forward': 118, 'rightLeg.forward': 118, ...both2('Leg.knee', 30), 'head.nod': -10 };
+const kickUp = { 'body.pitch': 162, ...both2('Arm.forward', 172), 'rightLeg.forward': -8, 'rightLeg.knee': 4, 'leftLeg.forward': 88, 'leftLeg.knee': 40, 'head.nod': -25 };
+const inverted = { 'body.pitch': 180, ...both2('Arm.forward', 180), ...both2('Leg.forward', 0), ...both2('Leg.knee', 0), ...both2('Leg.foot', 55), 'torso.bend': -4, 'head.nod': -28 };
+const comeDown = [st(0.6, { ...kickUp, ...both2('Leg.foot', 10) }), st(0.6, { ...handsDown, 'torso.bend': 0 }), st(0.9, { 'body.pitch': 0, ...straight, ...both2('Arm.forward', 2), ...both2('Arm.elbow', 14), ...both2('Arm.out', 9), ...both2('Arm.palm', 15) })];
+const wheel = d => mv([st(0.9, { 'body.x': -1.3 * d }), st(0.55, { ...up, ...both2('Arm.forward', 0), ...both2('Arm.out', 165), [`${d > 0 ? 'left' : 'right'}Leg.out`]: 30, 'body.roll': 10 * d, 'torso.lean': 18 * d }, flat), st(0.42, { 'body.roll': 92 * d, 'torso.lean': 45 * d, ...both2('Leg.out', 42), ...both2('Leg.foot', 45) }), st(0.36, { 'body.roll': 180 * d, 'torso.lean': 0, ...both2('Leg.out', 58) }), st(0.36, { 'body.roll': 268 * d, 'torso.lean': -45 * d, ...both2('Leg.out', 40) }), st(0.45, { 'body.roll': 352 * d, 'torso.lean': -12 * d, ...both2('Leg.out', 14), ...both2('Leg.foot', 0) }), st(0.4, { 'body.roll': 360 * d, 'torso.lean': 0, ...both2('Leg.out', 6), ...both2('Arm.out', 150) }, { expression: 'smile' }, 0.4)]);
+const flip = d => mv([st(0.4, { ...both2('Leg.forward', 52), ...both2('Leg.knee', 98), 'torso.bend': 28, ...both2('Arm.forward', -45) }), st(0.2, { ...straight, ...both2('Leg.foot', 45), 'body.jump': 0.3, 'body.pitch': 14 * d, ...both2('Arm.forward', 165) }), st(0.24, { ...tuck, 'body.jump': 0.72, 'body.pitch': 165 * d, ...both2('Arm.forward', 60), ...both2('Arm.elbow', 80) }), st(0.24, { ...both2('Leg.forward', 40), ...both2('Leg.knee', 50), 'torso.bend': 15, 'head.nod': 10, 'body.jump': 0.35, 'body.pitch': 318 * d, ...both2('Arm.forward', 40), ...both2('Arm.elbow', 20) }), st(0.14, { ...both2('Leg.forward', 28), ...both2('Leg.knee', 40), 'body.jump': 0, 'body.pitch': 356 * d }), st(0.18, { ...both2('Leg.forward', 58), ...both2('Leg.knee', 102), 'torso.bend': 30, 'body.pitch': 360 * d }), st(0.6, { ...straight, ...both2('Arm.forward', 0), ...both2('Arm.out', 150) }, { expression: 'smile' }, 0.4)]);
+const plank = { 'body.pitch': 75, ...straight, 'head.nod': -22, ...both2('Leg.foot', -25) };
+Object.assign(LIBRARY, {
+  handstand: mv([st(0.9, handsDown, flat), st(0.5, kickUp), st(0.5, inverted, {}, 2.6), ...comeDown]),
+  handstand_splits: mv([st(0.9, handsDown, flat), st(0.5, kickUp), st(0.5, inverted, {}, 0.4), st(0.9, { ...both2('Leg.out', 78) }, {}, 1.4), st(0.8, both2('Leg.out', 1)), ...comeDown]),
+  cartwheel: wheel(1), cartwheel_right: wheel(-1), backflip: flip(-1), front_flip: flip(1),
+  forward_roll: mv([st(0.7, { ...both2('Leg.forward', 110), ...both2('Leg.knee', 130), 'torso.bend': 45, 'head.nod': 45, 'body.pitch': 30, ...both2('Arm.forward', 70), ...both2('Arm.elbow', 30), ...both2('Arm.palm', 90) }, flat), st(0.5, { ...tuck, 'torso.bend': 80, 'head.nod': 55, 'body.pitch': 130, ...both2('Arm.forward', 110), ...both2('Arm.elbow', 60) }), st(0.6, { ...tuck, 'body.pitch': 285, ...both2('Arm.forward', 75), ...both2('Arm.elbow', 25) }), st(0.45, { ...both2('Leg.forward', 100), ...both2('Leg.knee', 128), 'torso.bend': 40, 'head.nod': 0, 'body.pitch': 360 }), st(0.7, { ...straight, ...both2('Arm.forward', 2), ...both2('Arm.elbow', 14) })]),
+  splits: mv([st(1.6, { 'leftLeg.forward': 87, 'rightLeg.forward': -82, ...both2('Leg.knee', 0), ...both2('Leg.foot', 50), 'torso.bend': 4, ...both2('Arm.out', 80), ...both2('Arm.elbow', 6) }, { expression: 'smile' })], 'hold'),
+  side_splits: mv([st(1.6, { ...both2('Leg.out', 86), ...both2('Leg.knee', 0), ...both2('Leg.foot', 45), 'torso.bend': 18, ...both2('Arm.forward', 45), ...both2('Arm.palm', 90) }, { expression: 'smile' })], 'hold'),
+  plank: mv([st(1.1, plank, floor)], 'hold'),
+  push_ups: mv([st(1.1, plank, floor), ...[0, 1, 2, 3].flatMap(() => [st(0.7, { 'body.pitch': 84 }), st(0.55, { 'body.pitch': 75 })])]),
+  sit_ups: mv([st(1.5, { 'body.pitch': -90, 'torso.bend': 0, ...both2('Leg.forward', 52), ...both2('Leg.knee', 100) }, { leftTouch: 'back_of_head', rightTouch: 'back_of_head' }), ...[0, 1, 2].flatMap(() => [st(0.8, { 'torso.bend': 65, 'head.nod': 14, 'body.pitch': -75 }), st(0.8, { 'torso.bend': 0, 'head.nod': 0, 'body.pitch': -90 })])]),
+  bridge: mv([st(1.4, { 'body.pitch': -90, ...both2('Leg.forward', 50), ...both2('Leg.knee', 105), ...up, ...both2('Arm.forward', 170), ...both2('Arm.elbow', 100) }, flat), st(1.3, { 'body.pitch': -84, 'torso.bend': -60, ...both2('Leg.forward', -27), ...both2('Leg.knee', 68), ...both2('Arm.forward', 195), ...both2('Arm.elbow', 0), 'head.nod': -45 })], 'hold'),
+  downward_dog: mv([st(1.4, { ...up, 'body.pitch': 128, ...both2('Leg.forward', 92), ...both2('Leg.knee', 4), ...both2('Arm.forward', 172), 'head.nod': 5 }, flat)], 'hold'),
+  all_fours: mv([st(1.3, { 'body.pitch': 93, ...both2('Leg.forward', 93), ...both2('Leg.knee', 92), ...both2('Leg.foot', 45), 'head.nod': -30 }, floor)], 'hold'),
+  high_kick: mv([st(0.35, { 'rightLeg.forward': -28, 'rightLeg.knee': 40, 'leftArm.out': 40, 'rightArm.out': 40 }), st(0.3, { 'rightLeg.forward': 142, 'rightLeg.knee': 4, 'rightLeg.foot': 45, 'torso.bend': -12, 'leftArm.out': 70, 'rightArm.out': 70 }, {}, 0.25), st(0.45, { 'rightLeg.forward': 10, 'rightLeg.knee': 20, 'torso.bend': 0 })]),
+  lunge: mv([st(1, { 'leftLeg.forward': 82, 'leftLeg.knee': 88, 'rightLeg.forward': -38, 'rightLeg.knee': 42, 'rightLeg.foot': 30 }, { leftTouch: 'hip', rightTouch: 'hip' })], 'hold'),
+  squats: mv([st(0.8, { ...both2('Leg.forward', 88), ...both2('Leg.knee', 105), ...both2('Leg.out', 12), 'torso.bend': 24, ...both2('Arm.forward', 85), ...both2('Arm.elbow', 6) }), st(0.7, { ...both2('Leg.forward', 6), ...both2('Leg.knee', 10), 'torso.bend': 2, ...both2('Arm.forward', 20) })], 'rest', 4),
+  jumping_jacks: mv([st(0.18, { 'body.jump': 0.1, ...both2('Leg.out', 14), ...both2('Arm.out', 90) }), st(0.14, { 'body.jump': 0, ...both2('Leg.out', 26), ...both2('Arm.out', 160), ...both2('Leg.knee', 8) }), st(0.18, { 'body.jump': 0.1, ...both2('Leg.out', 14), ...both2('Arm.out', 90) }), st(0.14, { 'body.jump': 0, ...both2('Leg.out', 1), ...both2('Arm.out', 12) })], 'rest', 6),
+  arabesque: mv([st(1.2, { 'rightLeg.forward': -78, 'rightLeg.knee': 0, 'rightLeg.foot': 55, 'body.pitch': 28, 'leftLeg.forward': 28, 'torso.bend': -22, 'leftArm.forward': 110, 'rightArm.out': 85, ...both2('Arm.elbow', 6) }, { expression: 'warm' })], 'hold'),
+  tree_pose: mv([st(1.3, { 'rightLeg.forward': 52, 'rightLeg.out': 62, 'rightLeg.knee': 132, ...both2('Arm.out', 168), ...both2('Arm.elbow', 18) }, { ...flat, gaze: 'closed' })], 'hold'),
+  lie_on_side: mv([st(1.2, { ...both2('Leg.forward', 80), ...both2('Leg.knee', 110), 'torso.bend': 20 }), st(1.2, { 'body.roll': 76, ...both2('Leg.forward', 34), ...both2('Leg.knee', 52), 'torso.bend': 8, 'head.tilt': -14, 'rightArm.forward': 30, 'rightArm.elbow': 40 }, { leftTouch: 'temple' })], 'hold'),
+  lie_on_front: mv([st(1, { ...both2('Leg.forward', 60), ...both2('Leg.knee', 110), 'torso.bend': 30 }), st(1.3, { 'body.pitch': 90, ...both2('Leg.forward', 0), 'leftLeg.knee': 70, 'rightLeg.knee': 50, ...both2('Leg.foot', 40), 'torso.bend': -26, 'head.nod': -22 }, { leftTouch: 'chin', rightTouch: 'chin' })], 'hold'),
+});
 LIBRARY.dance_silly = LIBRARY.dance; LIBRARY.dance_wild = LIBRARY.dance;
+// Dances written to a beat: d(beats, joints, poses), half a second to the beat until music sets another pace. `under` is a recorded dance that keeps her hips and feet moving meanwhile.
+const danceOf = (steps, { under, repeat = 1, after = 'rest' } = {}) => ({ ...mv(steps.map((s, i) => ({ ...s, beat: true, ...(!i && { first: true }), ...(under && { under }) })), after, repeat), dance: true });
+const d = (beats, joints, poses, still = 0) => st(beats * 0.5 * (1 - still), joints, poses, beats * 0.5 * still);
+const flipSides = steps => steps.map(s => { const swap = n => n.startsWith('left') ? n.replace('left', 'right') : n.replace('right', 'left'); return { ...s, joints: s.joints.map(j => ({ joint: swap(j.joint), value: /^(head|torso)\.(turn|tilt|twist|lean)|^body\.(x|turn|roll)/.test(j.joint) ? -j.value : j.value })), poses: s.poses.map(p => ({ ...p, slot: swap(p.slot) })) }; });
+const discoUp = d(1, { 'rightArm.out': 138, 'rightArm.forward': 18, 'rightArm.elbow': 4, 'rightArm.palm': 0, 'torso.lean': -7, 'torso.twist': -12, 'head.turn': -24, 'head.nod': -12 }, { rightHand: 'point', leftTouch: 'hip', leftHand: 'relaxed', expression: 'delighted' }, 0.25);
+const discoDown = d(1, { 'rightArm.out': -22, 'rightArm.forward': 38, 'rightArm.elbow': 14, 'torso.lean': 6, 'torso.twist': 16, 'head.turn': 8, 'head.nod': 10 }, {}, 0.25);
+const disco = [discoUp, discoDown, discoUp, discoDown], rolls = Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 2, p = s => ({ [`${s}Reach.out`]: 0.02, [`${s}Reach.up`]: -0.17 + 0.09 * Math.cos(a + (s === 'left' ? 0 : Math.PI)), [`${s}Reach.front`]: 0.31 + 0.09 * Math.sin(a + (s === 'left' ? 0 : Math.PI)) }); return d(0.5, { ...p('left'), ...p('right'), ...both2('Arm.palm', 60), 'torso.lean': i < 4 ? 5 : -5, 'torso.twist': 0, 'head.turn': 0, 'head.nod': 4 }, { leftHand: 'fist', rightHand: 'fist' }); });
+const robotArms = (l, r) => ({ 'leftArm.forward': l[0], 'leftArm.elbow': l[1], 'leftArm.palm': 0, 'rightArm.forward': r[0], 'rightArm.elbow': r[1], 'rightArm.palm': 0, ...both2('Arm.out', 8), ...both2('Arm.twist', 0) });
+const robot = [
+  [robotArms([0, 90], [0, 90]), { 'torso.twist': 0, 'head.turn': 0 }], [{ 'head.turn': 45 }], [{ 'torso.twist': 40, 'head.turn': 10 }], [robotArms([60, 90], [0, 90])], [robotArms([0, 90], [60, 90])], [{ 'torso.twist': 0, 'head.turn': 0 }],
+  [{ 'head.turn': -45 }], [{ 'torso.twist': -40, 'head.turn': -10 }], [robotArms([60, 90], [60, 90])], [robotArms([60, 20], [60, 20])], [{ 'torso.twist': 0, 'head.turn': 0, 'torso.bend': 28 }], [{ 'torso.bend': 0, ...robotArms([0, 90], [0, 90]) }],
+  [{ ...both2('Arm.out', 85), 'leftArm.elbow': 90, 'rightArm.elbow': 90, 'leftArm.twist': 85, 'rightArm.twist': -80 }], [{ 'leftArm.twist': -80, 'rightArm.twist': 85, 'head.tilt': 16 }], [{ 'leftArm.twist': 85, 'rightArm.twist': -80, 'head.tilt': -16 }], [{ ...robotArms([0, 90], [0, 90]), 'head.tilt': 0 }],
+].map(([a, b], i) => st(0.13, { ...a, ...b }, i ? {} : { leftHand: 'open', rightHand: 'open', expression: 'blank' }, 0.37));
+const waltzFrame = { 'leftArm.out': 78, 'leftArm.forward': 22, 'leftArm.elbow': 48, 'leftArm.twist': 50, 'leftArm.palm': -30, 'rightArm.out': 62, 'rightArm.forward': 42, 'rightArm.elbow': 82, 'rightArm.twist': -35, 'rightArm.palm': 40, 'head.turn': 18, 'head.tilt': 6, 'torso.bend': -5 };
+const waltz = [0, 1, 2, 3].flatMap(q => { const c = [[0, 0], [0, 0.5], [0.5, 0.5], [0.5, 0]], a = c[q], b = c[(q + 1) % 4], at = (k, up, lean) => ({ 'body.x': a[0] + (b[0] - a[0]) * k, 'body.z': a[1] + (b[1] - a[1]) * k, 'body.turn': 90 * (q + k), ...both2('Leg.foot', up), 'torso.lean': lean });
+  return [d(1.15, { ...waltzFrame, ...at(0.5, 0, 6) }, { expression: 'dreamy', leftHand: 'relaxed', rightHand: 'relaxed' }), d(1.15, at(0.85, 16, -3)), d(1.15, at(1, 14, 0))]; });
+const salsaArms = k => ({ 'leftArm.forward': 12 - 24 * k, 'rightArm.forward': 12 + 24 * k, ...both2('Arm.elbow', 92), ...both2('Arm.out', 20), ...both2('Arm.palm', 10), 'torso.twist': 14 * k });
+const salsa = [[0.2, 1, 7], [0.05, -1, -7], [0, 0.4, 5], [0, 0.4, 5], [-0.2, -1, -7], [-0.05, 1, 7], [0, -0.4, -5], [0, -0.4, -5]].map(([z, k, lean], i) => d(1, { 'body.z': z, 'body.x': lean * 0.012, 'torso.lean': lean, 'head.tilt': -lean * 0.8, ...salsaArms(k) }, i ? {} : { leftHand: 'relaxed', rightHand: 'relaxed', expression: 'delighted' }));
+const twist = [18, 26, 34, 42, 34, 26, 18, 14].map((k, i) => { const s = i % 2 ? -1 : 1; return d(1, { 'body.turn': 17 * s, 'torso.twist': -34 * s, 'head.turn': 14 * s, ...both2('Leg.forward', k * 0.5), ...both2('Leg.knee', k), 'torso.bend': k * 0.22, 'leftArm.forward': 32 + 26 * s, 'rightArm.forward': 32 - 26 * s, ...both2('Arm.elbow', 88), ...both2('Arm.out', 24) }, i ? {} : { leftHand: 'fist', rightHand: 'fist', expression: 'playful' }); });
+const macarena = [['rightArm', { 'rightArm.forward': 88, 'rightArm.out': 4, 'rightArm.elbow': 2, 'rightArm.palm': 88 }], ['leftArm', { 'leftArm.forward': 88, 'leftArm.out': 4, 'leftArm.elbow': 2, 'leftArm.palm': 88 }], ['', { 'rightArm.palm': -85 }], ['', { 'leftArm.palm': -85 }],
+  ['', {}, { rightTouch: 'other_shoulder' }], ['', {}, { leftTouch: 'other_shoulder' }], ['', {}, { rightTouch: 'back_of_head' }], ['', {}, { leftTouch: 'back_of_head' }], ['', {}, { rightTouch: 'hip' }], ['', {}, { leftTouch: 'hip' }], ['', { 'torso.lean': 13 }], ['', { 'torso.lean': -13 }], ['', { 'torso.lean': 13 }], ['', { 'torso.lean': 0, 'body.turn': 360 }]]
+  .map(([, j, p], i) => d(i === 13 ? 2 : 1, { 'torso.lean': i % 2 ? 5 : -5, ...j }, { ...(i ? {} : { leftHand: 'open', rightHand: 'open', expression: 'delighted' }), ...p }, i === 13 ? 0 : 0.3));
+const floss = [1, -1, 1, -1, 1, -1, 1, -1].map((s, i) => d(0.75, { 'leftArm.out': s > 0 ? 46 : -30, 'rightArm.out': s > 0 ? -30 : 46, ...both2('Arm.forward', i % 4 < 2 ? 24 : -22), ...both2('Arm.elbow', 4), 'torso.lean': -13 * s, 'head.tilt': 9 * s, 'body.x': -0.03 * s, ...both2('Leg.knee', 12), ...both2('Leg.forward', 6) }, i ? {} : { leftHand: 'fist', rightHand: 'fist', expression: 'playful' }));
+const kickStep = [d(1, { ...both2('Leg.forward', 10), ...both2('Leg.knee', 22), 'rightArm.forward': 0, 'leftArm.forward': 0, ...both2('Arm.elbow', 45), ...both2('Arm.out', 22), 'torso.bend': 5, 'torso.twist': 0 }, { leftHand: 'open', rightHand: 'open', expression: 'delighted' }),
+  d(1, { 'leftLeg.forward': 58, 'leftLeg.knee': 10, 'leftLeg.foot': 25, 'rightLeg.knee': 14, 'rightLeg.forward': 6, 'rightArm.forward': 62, 'leftArm.forward': -34, 'torso.bend': -5, 'torso.twist': 14 }), d(1, { 'leftLeg.forward': 10, 'leftLeg.knee': 24, 'leftLeg.foot': 0, 'rightLeg.forward': 10, 'rightLeg.knee': 22, 'rightArm.forward': 0, 'leftArm.forward': 0, 'torso.bend': 6, 'torso.twist': 0 }),
+  d(1, { 'rightLeg.forward': -34, 'rightLeg.knee': 48, 'rightLeg.foot': 20, 'leftLeg.knee': 18, 'leftLeg.forward': 12, 'rightArm.forward': -30, 'leftArm.forward': 58, 'torso.bend': 16, 'torso.twist': -14 }), d(0.01, { 'rightLeg.foot': 18 })];
+const fifth = { ...both2('Arm.out', 158), ...both2('Arm.forward', 14), ...both2('Arm.elbow', 38), ...both2('Arm.twist', -20), ...both2('Arm.palm', 0) }, first = { ...both2('Arm.out', 14), ...both2('Arm.forward', 38), ...both2('Arm.elbow', 48), ...both2('Arm.twist', -38), ...both2('Arm.palm', 0) }, second = { ...both2('Arm.out', 82), ...both2('Arm.forward', 14), ...both2('Arm.elbow', 16), ...both2('Arm.twist', 0), ...both2('Arm.palm', -10) };
+const ballet = [d(2, { ...first, ...both2('Leg.out', 6) }, { leftHand: 'relaxed', rightHand: 'relaxed', expression: 'dreamy' }), d(2, { ...second, ...both2('Leg.forward', 34), ...both2('Leg.knee', 62), ...both2('Leg.out', 26) }), d(2, { ...fifth, ...both2('Leg.forward', 0), ...both2('Leg.knee', 0), ...both2('Leg.out', 2), ...both2('Leg.foot', 36), 'head.nod': -8 }, {}, 0.3),
+  d(1.5, { ...second, ...both2('Leg.foot', 0), ...both2('Leg.forward', 18), ...both2('Leg.knee', 34), 'body.turn': -20, 'head.nod': 0 }), d(1, { ...first, ...both2('Leg.forward', 0), ...both2('Leg.knee', 0), 'leftLeg.foot': 34, 'rightLeg.forward': 58, 'rightLeg.out': 38, 'rightLeg.knee': 118, 'rightLeg.foot': 45, 'body.turn': 200 }), d(2, { 'body.turn': 560 }), d(1.5, { ...second, 'body.turn': 720, 'leftLeg.foot': 0, 'rightLeg.forward': 0, 'rightLeg.out': 4, 'rightLeg.knee': 0, 'rightLeg.foot': 0, ...both2('Leg.knee', 6) }),
+  d(2.5, { 'rightLeg.forward': -66, 'rightLeg.knee': 0, 'rightLeg.foot': 52, 'body.pitch': 22, 'leftLeg.forward': 22, 'torso.bend': -18, 'leftArm.forward': 118, 'leftArm.out': 6, 'rightArm.out': 88 }, {}, 0.4), d(2, { ...first, 'body.pitch': 0, 'torso.bend': 0, ...both2('Leg.forward', 0), ...both2('Leg.foot', 0) })];
+const rock = { leftHand: 'rock', rightHand: 'rock', expression: 'determined' }, stanceWide = { ...both2('Leg.out', 13) };
+const headbang = [0, 1, 2, 3].flatMap(i => [d(0.5, { ...stanceWide, 'torso.bend': 24, 'head.nod': 40, 'leftArm.out': 60, 'leftArm.forward': 30, 'leftArm.elbow': 95, 'leftArm.twist': 70, 'rightArm.out': i % 4 < 2 ? 130 : 60, 'rightArm.forward': 25, 'rightArm.elbow': i % 4 < 2 ? 30 : 95, 'rightArm.twist': i % 4 < 2 ? 0 : 70 }, i ? {} : rock), d(0.5, { 'torso.bend': 2, 'head.nod': -16 })]);
+const airGuitar = Array.from({ length: 8 }, (_, i) => d(0.5, { ...stanceWide, 'leftReach.out': 0.44 - (i > 3 ? 0.14 : 0), 'leftReach.up': -0.1 - (i > 3 ? 0.06 : 0), 'leftReach.front': 0.3, 'leftArm.palm': -70, 'rightReach.out': 0.06, 'rightReach.up': i % 2 ? -0.5 : -0.3, 'rightReach.front': 0.24, 'rightArm.palm': 20, 'torso.bend': i % 2 ? 8 : -8, 'torso.lean': -8, 'torso.twist': -14, 'head.nod': i % 2 ? 24 : -14, 'head.turn': 10 }, i ? {} : { leftHand: 'cup', rightHand: 'cup', expression: 'determined' }));
+const letters = [[{ ...both2('Arm.out', 142), ...both2('Arm.forward', 6), ...both2('Arm.elbow', 0) }, { leftTouch: 'none', rightTouch: 'none', leftHand: 'open', rightHand: 'open', expression: 'delighted' }], [{ 'torso.lean': 0 }, { leftTouch: 'top_of_head', rightTouch: 'top_of_head' }],
+  [{ 'leftArm.out': 128, 'leftArm.forward': 20, 'leftArm.elbow': 62, 'leftArm.twist': -30, 'rightArm.out': 48, 'rightArm.forward': 20, 'rightArm.elbow': 20, 'torso.lean': -14 }, { leftTouch: 'none', rightTouch: 'none' }], [{ ...both2('Arm.out', 160), ...both2('Arm.elbow', 28), ...both2('Arm.twist', -30), 'torso.lean': 0 }, {}]].map(([j, p]) => d(1, j, p, 0.4));
+const lasso = Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 2; return d(0.5, { 'rightArm.out': 135 + 14 * Math.cos(a), 'rightArm.forward': 30 + 22 * Math.sin(a), 'rightArm.elbow': 42 }, i ? {} : { rightHand: 'fist', leftTouch: 'hip', expression: 'delighted' }); });
+Object.assign(LIBRARY, {
+  dance_slow: LIBRARY.dance, dance_cool: LIBRARY.dance,
+  disco: danceOf([...disco, ...rolls, ...flipSides(disco), ...rolls], { under: 'dance_cool' }), robot: danceOf(robot, { repeat: 2 }),
+  waltz: danceOf(waltz, { repeat: 2 }), salsa: danceOf(salsa, { repeat: 4 }), twist: danceOf(twist, { repeat: 3 }),
+  macarena: danceOf(macarena, { repeat: 4 }), floss: danceOf(floss, { repeat: 4 }), charleston: danceOf([...kickStep, ...kickStep, ...flipSides([...kickStep, ...kickStep])], { repeat: 2 }),
+  ballet: danceOf(ballet), headbang: danceOf(headbang, { repeat: 3 }), air_guitar: danceOf(airGuitar, { repeat: 4 }), ymca: danceOf([...letters, ...lasso], { under: 'dance_cool', repeat: 2 }),
+  // Waves with a character of their own.
+  wave_small: mv([st(0.5, { 'rightReach.out': 0.24, 'rightReach.up': 0.02, 'rightReach.front': 0.26, 'rightArm.palm': -82, 'head.tilt': -9, 'shoulders.shrug': 0.25 }, { rightHand: 'open', expression: 'shy' }), ...Array.from({ length: 9 }, (_, i) => st(0.11, Object.fromEntries(['index', 'middle', 'ring', 'pinky'].map((f, n) => [`rightHand.${f}`, 0.4 + 0.4 * Math.sin(i * 1.9 - n * 0.8)]))))]),
+  wave_excited: mv([st(0.35, { ...both2('Arm.out', 150), ...both2('Arm.forward', 14), ...both2('Arm.elbow', 22), ...both2('Leg.foot', 20) }, { ...flat, expression: 'excited' }), ...Array.from({ length: 10 }, (_, i) => st(0.17, { ...both2('Arm.out', i % 2 ? 128 : 158), ...both2('Arm.wave', i % 2 ? -20 : 20), ...both2('Leg.foot', i % 2 ? 0 : 24), 'head.tilt': i % 4 < 2 ? 5 : -5 }))]),
+  wave_goodbye: mv([st(0.8, { 'rightArm.out': 128, 'rightArm.forward': 22, 'rightArm.elbow': 28, 'rightArm.palm': 70, 'torso.lean': 3, 'head.tilt': 7 }, { rightHand: 'open', expression: 'smile' }), ...[1, -1, 1, -1, 1].map(k => st(0.42, { 'rightArm.out': 128 + 13 * k, 'rightArm.elbow': 28 - 12 * k, 'rightArm.wave': 16 * k })), st(0.8, { 'rightArm.out': 40, 'rightArm.elbow': 70 }, { expression: 'wistful' }, 0.5)]),
+  wave_royal: mv([st(0.6, { 'rightArm.out': 40, 'rightArm.forward': 34, 'rightArm.elbow': 118, 'rightArm.twist': 24, 'head.nod': -5 }, { rightHand: 'cup', expression: 'smug' }), ...[1, -1, 1, -1, 1, -1].map(k => st(0.34, { 'rightArm.palm': 50 + 34 * k, 'rightArm.wave': 7 * k }))]),
+});
+// With something in her hands, for the things there are to do at home.
+Object.assign(LIBRARY, {
+  drink: mv([st(0.7, { 'rightReach.out': 0.18, 'rightReach.up': -0.25, 'rightReach.front': 0.3 }, { rightHand: 'cup' }, 1), st(0.8, { 'head.nod': -6 }, { rightTouch: 'mouth' }, 1.2), st(0.8, { 'rightReach.out': 0.18, 'rightReach.up': -0.25, 'rightReach.front': 0.3, 'head.nod': 0 }, {}, 1)]),
+  hold_drink: mv([st(0.7, { 'rightReach.out': 0.18, 'rightReach.up': -0.25, 'rightReach.front': 0.3 }, { rightHand: 'cup' }, 8)]),
+  read_paper: mv([st(0.7, { ...both2('Reach.out', 0.14), ...both2('Reach.up', -0.2), ...both2('Reach.front', 0.33), 'head.nod': 14 }, { leftHand: 'cup', rightHand: 'cup', gaze: 'down' }, 8)]),
+  work_counter: mv([st(0.7, { ...both2('Reach.out', 0.14), ...both2('Reach.up', -0.38), ...both2('Reach.front', 0.34), 'head.nod': 16 }, { gaze: 'down' }, 0.3), ...Array.from({ length: 6 }, (_, i) => st(0.7, { 'leftReach.front': i % 2 ? 0.3 : 0.38, 'rightReach.front': i % 2 ? 0.38 : 0.3 }))]),
+});
+for (const n of ['dance', 'dance_slow', 'dance_cool', 'dance_silly', 'dance_wild']) LIBRARY[n] = { ...LIBRARY[n], dance: true };
+// Faces that move.
+Object.assign(LIBRARY, {
+  roll_eyes: mv([st(0.25, { 'head.tilt': 5, 'head.nod': -4 }, { gaze: 'left', expression: 'annoyed' }), st(0.3, {}, { gaze: 'up' }, 0.25), st(0.3, { 'head.turn': -10 }, { gaze: 'right' }, 0.2)]),
+  gasp: mv([st(0.18, { 'head.nod': -8, 'shoulders.shrug': 0.4, 'torso.bend': -5 }, { expression: 'shocked', rightTouch: 'mouth', rightHand: 'open' }, 1.4)]),
+  raise_eyebrow: mv([st(0.3, { 'head.tilt': -5, 'head.nod': 4 }, { expression: 'skeptical' }, 2)]),
+  puff_cheeks: mv([st(0.3, {}, { expression: 'pouting' }, 0.2), st(0.4, { 'face.cheekPuff': 0.9, 'face.mouthPressLeft': 0.5, 'face.mouthPressRight': 0.5 }, {}, 1.4)]),
+  sigh: mv([st(0.7, { 'shoulders.shrug': 0.45, 'head.nod': -6, 'torso.bend': -3 }, { gaze: 'up' }), st(0.9, { 'shoulders.shrug': 0, 'head.nod': 12, 'torso.bend': 5, 'face.mouthFunnel': 0.35, 'face.jawOpen': 0.12 }, { gaze: 'down', expression: 'disappointed' }, 0.6)]),
+});
 for (const e of Object.keys(EXPRESSIONS)) LIBRARY[`face_${e}`] = mv([st(e === 'wink' ? 0.15 : 0.35, {}, { expression: e }, e === 'wink' ? 0.35 : 5)]);
 for (const g of Object.keys(GAZE)) LIBRARY[`look_${g}`] = mv([st(0.4, g === 'closed' || g === 'viewer' ? {} : { 'head.turn': GAZE[g][0] * 0.8, 'head.nod': -GAZE[g][1] * 0.7 }, { gaze: g }, 2.5)]);
 export const MOVE_NAMES = Object.keys(LIBRARY);
@@ -221,16 +351,23 @@ const QUICK = [
   [/^wave (your )?left( hand)?$/, 'wave_left'], [/^wave( your)?( right)?( hand)?( (at|to) me)?$/, 'wave'],
   [/^nod( your head)?$/, 'nod'], [/^shake your head$/, 'shake_head'], [/^tilt your head$/, 'tilt_head'], [/^shrug( your shoulders)?$/, 'shrug'],
   [/^(give me a )?thumbs? up$/, 'thumbs_up'], [/^(make a |do a |give me a )?peace sign$/, 'peace'], [/^(clap|applaud)( your hands)?$/, 'clap'],
-  [/^(take a )?bow$/, 'bow'], [/^jump( up)?$/, 'jump'], [/^(crouch|squat)( down)?$/, 'crouch'], [/^spin( around)?$/, 'spin'], [/^dance( for me)?$/, 'dance'], [/^(dance silly|do a (silly|funny) dance)$/, 'dance_silly'], [/^(dance wildly|go wild)$/, 'dance_wild'], [/^cheer$/, 'cheer'], [/^(wave with both (hands|arms)|wave both (hands|arms)|do a big wave)$/, 'wave_big'], [/^(roll|stretch) your neck$/, 'roll_neck'], [/^scratch your head$/, 'scratch_head'], [/^(look at|check) your nails$/, 'check_nails'], [/^shake (out )?your arms$/, 'shake_arms'], [/^laugh (hard|really hard|out loud)$/, 'laugh_hard'],
+  [/^(take a )?bow$/, 'bow'], [/^jump( up)?$/, 'jump'], [/^(crouch|squat)( down)?$/, 'crouch'], [/^spin( around)?$/, 'spin'], [/^dance( for me)?$/, 'dance'], [/^(dance silly|do a (silly|funny) dance)$/, 'dance_silly'], [/^(dance wildly|go wild)$/, 'dance_wild'],
+  [/^((do a )?slow dance|dance slow(ly)?)$/, 'dance_slow'], [/^(dance cool(ly)?|do a cool dance|bust a move|show me your moves)$/, 'dance_cool'], [/^((do|dance) (the |some |a )?)?(disco|robot|waltz|salsa|twist|macarena|floss|charleston|ballet|ymca)( dance)?$/, m => m[4]], [/^headbang$/, 'headbang'], [/^(play |do (some )?)?(the )?air guitar$/, 'air_guitar'],
+  [/^(do a )?(little|small|tiny|shy) wave$/, 'wave_small'], [/^(wave (excitedly|like crazy)|do an excited wave)$/, 'wave_excited'], [/^(wave (goodbye|bye)|say goodbye)$/, 'wave_goodbye'], [/^(do a )?(royal wave|wave like (a|the) queen)$/, 'wave_royal'],
+  [/^roll your eyes$/, 'roll_eyes'], [/^gasp$/, 'gasp'], [/^raise (an|your|one) eyebrow$/, 'raise_eyebrow'], [/^puff( out)? your cheeks$/, 'puff_cheeks'], [/^sigh$/, 'sigh'], [/^pout$/, 'face_pouting'], [/^cheer$/, 'cheer'], [/^(wave with both (hands|arms)|wave both (hands|arms)|do a big wave)$/, 'wave_big'], [/^(roll|stretch) your neck$/, 'roll_neck'], [/^scratch your head$/, 'scratch_head'], [/^(look at|check) your nails$/, 'check_nails'], [/^shake (out )?your arms$/, 'shake_arms'], [/^laugh (hard|really hard|out loud)$/, 'laugh_hard'],
   [/^sit( down)?( on the (sofa|couch))?$/, 'sit'], [/^sit( down)? on the (floor|ground|rug)$/, 'sit_floor'], [/^(raise|lift) your left (hand|arm)$/, 'raise_left_hand'], [/^(raise|lift) your( right)? (hand|arm)$/, 'raise_right_hand'],
   [/^(raise|lift|put) (both )?(your )?(hands|arms)( up)?( in the air)?$|^hands up$/, 'arms_up'], [/^(put your )?hands on (your )?hips$/, 'hands_on_hips'],
   [/^(cross|fold) your arms$/, 'cross_arms'], [/^point (at|to) me$/, 'point_at_viewer'], [/^turn around$/, 'turn_around'],
   [/^(come|step|move|walk) (a bit |a little )?(closer|here|forward|towards? me)$/, 'come_closer'], [/^(step|move|walk) (a bit |a little )?(back|backwards?|away)$/, 'step_back'],
-  [/^(lie|lay) down( on (your back|the floor))?$/, 'lie_down'], [/^kneel( down)?$/, 'kneel'], [/^(have a |do a )?stretch$/, 'stretch'], [/^yawn$/, 'yawn'], [/^(hug me|(give me )?a? ?hug)$/, 'hug'],
+  [/^(lie|lay) down( on (your back|the floor))?$/, 'lie_down'], [/^kneel( down)?$/, 'kneel'],
+  [/^(do (a |an? )?)?hand ?stands?$/, 'handstand'], [/^(do (a )?)?cart ?wheels?$/, 'cartwheel'], [/^(do (a )?)?back ?flips?$/, 'backflip'], [/^(do (a )?)?(front ?flips?|flip|somersault in the air)$/, 'front_flip'], [/^(do (a )?)?(forward roll|somersault|roly poly)$/, 'forward_roll'],
+  [/^(do (the )?|do a )?splits?$/, 'splits'], [/^(do (the )?)?side splits?$/, 'side_splits'], [/^(do (a )?)?plank$/, 'plank'], [/^(do (some |a )?)?(push|press)[ -]?ups?$/, 'push_ups'], [/^(do (some |a )?)?sit[ -]?ups?$/, 'sit_ups'], [/^(do (a )?)?(bridge|backbend)$/, 'bridge'], [/^(do (a )?|do the )?downward(s)? dog$/, 'downward_dog'],
+  [/^(get )?(down )?on all fours$|^on your hands and knees$/, 'all_fours'], [/^(do (a )?)?high kick$/, 'high_kick'], [/^(do (a )?)?lunge$/, 'lunge'], [/^(do (some )?)?squats$/, 'squats'], [/^(do (some )?)?(jumping jacks|star jumps)$/, 'jumping_jacks'], [/^(do (an )?)?arabesque$/, 'arabesque'], [/^(do (the |a )?)?tree pose$/, 'tree_pose'],
+  [/^(lie|lay)( down)? on your side$/, 'lie_on_side'], [/^(lie|lay)( down)? on your (front|stomach|tummy|belly)$/, 'lie_on_front'], [/^(have a |do a )?stretch$/, 'stretch'], [/^yawn$/, 'yawn'], [/^(hug me|(give me )?a? ?hug)$/, 'hug'],
   [/^(beckon( me)?|wave me over)$/, 'beckon'], [/^(tuck|fix) your hair( behind your ear)?$/, 'tuck_hair'], [/^look around$/, 'look_around'], [/^giggle$/, 'giggle'], [/^salute( me)?$/, 'salute'], [/^(do a )?curtsy$/, 'curtsy'],
   [/^(flex|show me your muscles|flex your muscles)$/, 'flex'], [/^(stand|balance) on one (leg|foot)$/, 'stand_on_one_leg'], [/^(stand|go up) on (your )?tiptoes?$/, 'tiptoe'], [/^(do a )?kick$/, 'kick'], [/^march( on the spot| in place)?$/, 'march'], [/^sway$/, 'sway'], [/^shiver$/, 'shiver'],
   [/^blow (me )?a kiss$/, 'blow_kiss'], [/^wink( at me)?$/, 'face_wink'], [/^smile( for me)?$/, 'face_smile'], [/^laugh$/, 'laugh'], [/^frown$/, 'face_sad'],
-  [/^(look|act|be) (sad|angry|surprised|scared|sleepy)$/, m => `face_${m[2]}`], [/^look (up|down|left|right)$/, m => `look_${m[1]}`],
+  [new RegExp(`^(look|act|be|make an?|do an?) (${Object.keys(EXPRESSIONS).join('|')})( face)?$`), m => `face_${m[2]}`], [/^look (up|down|left|right)$/, m => `look_${m[1]}`],
   [/^(look at me|open your eyes)$/, 'look_viewer'], [/^close your eyes$/, 'look_closed'],
 ];
 export function quickMatch(text) {

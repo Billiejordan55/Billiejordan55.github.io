@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { ROOM, SEAT, setRoom } from '../src/renderer/room.js';
+import { ROOM, SEAT, LIGHTS, setRoom } from '../src/renderer/room.js';
 import { LIBRARY } from '../src/moves.js';
 
 test('the room and the baked shapes are the same size', () => {
@@ -14,6 +14,6 @@ test('she sits down in front of the sofa back, not through it', () => {
 });
 test('each room in the store changes the light, and the first puts it back', () => {
   const rim = new THREE.SpotLight('#ffbd85'), key = new THREE.SpotLight('#e6eef0'), scene = new THREE.Scene(); rim.position.z = -2; key.position.z = 2; scene.add(rim, key);
-  const seen = new Set(); for (const id of ['ember', 'rose', 'city', 'dawn']) { setRoom(scene, id); seen.add(rim.color.getHexString()); assert.equal(key.color.getHexString(), 'e6eef0'); }
-  assert.equal(seen.size, 4); assert.equal(rim.color.getHexString(), 'ffbd85');
+  const seen = new Set(); for (const id of LIGHTS.toReversed()) { setRoom(scene, id); seen.add(rim.color.getHexString()); assert.equal(key.color.getHexString(), 'e6eef0'); }
+  assert.equal(seen.size, LIGHTS.length); assert.equal(rim.color.getHexString(), 'ffbd85');
 });
