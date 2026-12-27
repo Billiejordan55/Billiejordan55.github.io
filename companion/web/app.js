@@ -29,6 +29,8 @@ import { Table } from './table.js';
 import { Activities } from './activities.js';
 import { Wallet } from './wallet.js';
 import { GOODS, slotOf, sceneNamed, surroundings } from './goods.js';
+import { clothesRules, hasOutfit, outfitNamed, outfitOf, putOn } from './clothes.js';
+import { Wardrobe } from './renderer/wardrobe.js';
 import { Stage } from './renderer/props.js';
 import { Photo } from './photo.js';
 import { moodOf } from './delivery.js';
@@ -43,8 +45,8 @@ const small = LEVEL.small && canUnpack(); // phones download smaller copies, mad
 const CHARACTER_BYTES = small ? 3434525 : 20307019;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind(), wallet = new Wallet({ slotOf });
-mind.surroundings = () => surroundings(wallet, Date.now(), place.id === 'home');
-let body = null, stage = null, you = null, sending = false, voice = null, talk = null, table = null, music = null, doing = null, wiring = null;
+mind.surroundings = () => [clothesRules(wallet), surroundings(wallet, Date.now(), place.id === 'home')].filter(Boolean).join('\n\n');
+let body = null, wardrobe = null, stage = null, you = null, sending = false, voice = null, talk = null, table = null, music = null, doing = null, wiring = null;
 
 // ---- screens ----
 // Screen names double as address hashes, so no element may have one as its id, or the browser scrolls the page to it.
@@ -128,6 +130,7 @@ async function start3D() {
     load: async kind => { const r = await fetch(`you/${kind}${small ? '-phone' : ''}.json`); if (!r.ok) throw new Error(`you/${kind}.json: ${r.status}`); return (await loader.parseAsync(await toGLB(await r.json()), '')).scene; },
     recordings: async kind => { const r = await fetch(`you/${kind}-motions${small ? '-phone' : ''}.json`); if (!r.ok) throw new Error(`you/${kind}-motions.json: ${r.status}`); return small ? unpackMotions(await r.json()) : r.json(); } });
   you.stepAside(table.open); doing.attach({ body, scene, camera, canvas, you, follow });
+  wardrobe = new Wardrobe(model, renderer); wardrobe.small = LEVEL.small; wardrobe.ready = async ms => { const g = new THREE.Group(); g.add(...ms); await renderer.compileAsync(g, camera, scene).catch(() => {}); g.remove(...ms); };
   stage = new Stage(scene, camera); stage.body = body; stage.people = () => [body, you.body]; stage.rename(mind.person.name); store.dress();
   // Her recorded movement arrives after she does. Until then she moves with computed motion.
   fetch(small ? 'motions-phone.json' : 'motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => small ? unpackMotions(m) : m).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
@@ -181,7 +184,7 @@ const faceAt = new THREE.Vector3();
 function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, store.looking ? follow.now.zoom : doing.focus(camera.position) ?? Math.max(faceAt.distanceTo(camera.position), you.body ? follow.now.zoom : 0)); photo?.drawn(); }
 photo = new Photo({ body: () => body, you: () => window.__test.you, follow: () => follow, film: () => film, renderer: () => renderer, camera: () => camera, draw, name: () => mind.person.name, reframe: aim });
 $('open-photo').onclick = () => { if (talk?.on) talk.press(); photo.open(); };
-window.__test = { photo, get music() { return music; }, get dog() { return dog; }, get petting() { return petting; }, tellDog, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, get doing() { return doing; }, get places() { return places; }, place, goOut, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform, wallet, store: () => store, stage: () => stage };
+window.__test = { photo, get wardrobe() { return wardrobe; }, get dressing() { return dressing; }, get music() { return music; }, get dog() { return dog; }, get petting() { return petting; }, tellDog, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, get doing() { return doing; }, get places() { return places; }, place, goOut, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform, wallet, store: () => store, stage: () => stage };
 $('reset-view').onclick = () => { if (you?.body && !table.open) you.follow(you.watching); else follow?.view('half'); };
 $('look-at').onclick = () => { you.follow(!you.watching); showYou(); };
 $('see-dog').onclick = () => {
@@ -195,6 +198,16 @@ $('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRA
 // Scenes that were bought join the ready-made moves.
 function showScenes() { document.querySelectorAll('#moves .scene').forEach(b => b.remove()); $('moves').prepend(...Object.values(GOODS).filter(g => g.kind === 'scene' && wallet.owns(g.id) && g.moves.every(m => LIBRARY[m])).map(g => Object.assign(document.createElement('button'), { type: 'button', className: 'scene', textContent: g.name, onclick: () => playScene(g) }))); }
 $('open-moves').onclick = () => { const open = $('moves').hidden; $('moves').hidden = !open; $('open-moves').setAttribute('aria-expanded', open); $('log').scrollTop = $('log').scrollHeight; aim(); };
+
+// ---- her clothes ----
+// Asks for the outfit once. The one she has on stays until the new one is ready, and stays for good if it can't be fetched.
+let dressing = null;
+function wear(id) {
+  if (!wardrobe || id === (dressing ?? wardrobe.worn)) return; dressing = id;
+  wardrobe.wear(id).then(() => { if (dressing === id) { dressing = null; renderer.shadowMap.needsUpdate = true; } }).catch(e => { console.warn(e); if (dressing !== id) return; dressing = null; if (screen === 'store') store.tell('That outfit couldn’t be fetched. Try again.'); else add('note', 'Her clothes couldn’t be fetched, so she’s still in what she had on.'); });
+}
+// They asked her to change. False if it isn't theirs yet.
+function changeInto(id) { if (outfitOf(wallet.using) === id) return true; if (!putOn(wallet, id)) return false; dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'outfit', id } })); return true; }
 
 let scenePlaying = null;
 function playScene(g) { if (!body) return; perform('REST'); scenePlaying = { ...g, left: [...g.moves] }; if (!g.late) stage.moment(g.effect, 12); }
@@ -246,7 +259,7 @@ new ResizeObserver(aim).observe($('table'));
 table.onOpen = () => { if (doing.on) doing.end(false); you?.stepAside(true); }; table.onClose = () => you?.stepAside(false);
 
 // ---- things to do in the apartment ----
-doing = new Activities({ goHome: () => place.id === 'home' && !places?.going ? null : goOut('home'), out: () => place.id !== 'home', trips: Object.entries(OUT).map(([id, { name }]) => ({ id, name, go: () => goOut(id) })), where: () => place.id, blackjack: () => table.start(),
+doing = new Activities({ goHome: () => place.id === 'home' && !places?.going ? null : goOut('home'), out: () => place.id !== 'home', trips: Object.entries(OUT).map(([id, { name }]) => ({ id, name, go: () => goOut(id) })), where: () => place.id, blackjack: () => table.start(), wardrobe: () => { go('store'); store.show('outfit'); },
   speak: aside, perform, kept, ready: () => screen === 'chat' && !!body, record: () => music, hush: on => music?.hush(on),
   changed: on => { mind.doing = on ? () => doing.describe() : null; if (on && (upright.matches || sideways.matches)) fold(true); aim(); },
 });
@@ -278,7 +291,7 @@ const log = $('log');
 function add(cls, text, at = Date.now()) { const p = document.createElement('p'); p.className = cls; if (at && /me|them/.test(cls)) p.dataset.time = new Date(at).toLocaleString(undefined, { ...(new Date(at).toDateString() !== new Date().toDateString() && { day: 'numeric', month: 'short' }), hour: 'numeric', minute: '2-digit' }); p.dir = 'auto'; p.textContent = text; log.append(p); log.scrollTop = log.scrollHeight; return p; }
 
 // Splits streamed text into words to show and [[tags]] to act on, even when a tag arrives in pieces.
-const LONG_TAG = /^\[\[(be|name|remember|forget|done|go|in|language):/;
+const LONG_TAG = /^\[\[(be|name|remember|forget|done|go|wear|in|language):/;
 function tagReader(onWords, onTag) {
   let buf = '';
   return (d, end) => {
@@ -347,8 +360,11 @@ async function send(spoken = false, gift = null) {
   if (!gift && wiring.hears(text, t => add('note', t))) { answered(); return; } // “open settings”, “reset everything”: opens the screen, nothing more
   const toDog = !gift && dog && askOfDog(text); mind.dog = dog?.describe() ?? null;
   if (!gift && !toDog && table.hear(text)) { answered(); return; } // “hit me”, “stand”, “let’s play blackjack”
-  const out = gift || toDog ? null : whereTo(text); if (out) goOut(out);
-  const tune = gift || toDog || out ? null : musicCommand(text, music.on), show = gift || toDog || tune || out ? null : sceneNamed(text, id => wallet.owns(id)), began = gift || toDog || tune || show || out ? null : doing.hear(text), quick = toDog || tune || began || out ? null : gift?.move ?? show?.id ?? ((you?.body && askedToWalk(text)) || quickMatch(text));
+  const asked = gift || toDog ? null : outfitNamed(text), changed = asked && changeInto(asked); // “wear the dress”
+  if (asked && !changed) add('note', GOODS[asked].reward ? `The ${GOODS[asked].name.toLowerCase()} is unlocked by an achievement.` : `The ${GOODS[asked].name.toLowerCase()} is in the store, for ${GOODS[asked].price} play coins.`);
+  if (changed) mind.lastMove = `changing into ${GOODS[asked].tell}`;
+  const out = gift || toDog || asked ? null : whereTo(text); if (out) goOut(out);
+  const tune = gift || toDog || out || asked ? null : musicCommand(text, music.on), show = gift || toDog || tune || out || asked ? null : sceneNamed(text, id => wallet.owns(id)), began = gift || toDog || tune || show || out || asked ? null : doing.hear(text), quick = toDog || tune || began || out || asked ? null : gift?.move ?? show?.id ?? ((you?.body && askedToWalk(text)) || quickMatch(text));
   if (began === 'done') { answered(); return; } // “next page”, “let’s stop”
   if (toDog) tellDog(toDog); else if (dog && /\bruby\b/i.test(text)) dog.do('look');
   if (tune) { const ready = tune.do === 'dance' && (music.playing || music.play('second-floor')); // she starts once the beat is there to follow, and stops with it
@@ -357,7 +373,7 @@ async function send(spoken = false, gift = null) {
   else if (quick === 'dance' && music.on) { dance(); mind.lastMove = 'the ready-made move dance'; }
   else if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
   sending = true; $('send').disabled = true; mind.aloud = !!speech; mind.calling = !!talk?.call;
-  const bubble = add('them waiting', '…'); let started = false, commanded = !!(quick || tune || toDog || began || out);
+  const bubble = add('them waiting', '…'); let started = false, commanded = !!(quick || tune || toDog || began || out || asked);
   if (!commanded) mind.readCommand(text, body && (you.body ? body.describe().replace(/(, )?body\.(x|z|turn) -?[\d.]+/g, '').replace(/^, /, '') || 'standing normally, facing the user' : body.describe())).then(c => {
     if (!c) return;
     commanded = true; perform(c.action === 'stop' ? 'STOP' : c.action === 'rest' ? 'REST' : c.move);
@@ -376,6 +392,7 @@ async function send(spoken = false, gift = null) {
     if (speech) speech.mood = moodOf(tag) ?? speech.mood;
     if (/^face_/.test(tag) && body) { body.feel(tag.slice(5), 0.85, 30); return; } // her mood while she talks
     if (/^go:/.test(tag)) { const to = tag.slice(3).trim(); if (!out && OUT[to]) goOut(to); return; }
+    if (/^wear:/.test(tag)) { const id = tag.slice(5).trim(); if (!asked && hasOutfit(wallet, id)) changeInto(id); return; }
     if (tag === 'play') { table.start(); return; }
     if (/^open:/.test(tag)) { wiring.open(tag.slice(5).trim()); return; }
     if (/^do:/.test(tag)) { if (!began) doing.tag(tag.slice(3)); return; }
@@ -572,7 +589,7 @@ window.__test.wiring = wiring;
 
 // ---- store ----
 const store = new Store($, wallet, {
-  room: () => mind.person.room, setRoom: id => mind.savePerson({ room: id }), scene: () => scene, stage: () => stage, follow: () => follow, her: () => body, alone: yes => { if (you) you.hidden = yes; }, can: move => !!LIBRARY[move], act: playScene,
+  wear, room: () => mind.person.room, setRoom: id => mind.savePerson({ room: id }), scene: () => scene, stage: () => stage, follow: () => follow, her: () => body, alone: yes => { if (you) you.hidden = yes; }, can: move => !!LIBRARY[move], act: playScene,
   give: g => { if (sending) return 'She’s still answering. Try again in a moment.'; if (!wallet.give(g.id, g.price)) return 'You don’t have enough coins for that yet.'; go('chat'); send(false, g); },
 });
 wallet.watch(() => { store.draw(); showScenes(); table.draw(); });

@@ -11,7 +11,8 @@ export const OUTFITS = {
   lounge: { name: 'Sweatshirt and joggers', file: 'lounge', look: { sweater: { color: '#8d8f94', fabric: 'jersey' }, joggers: { color: '#7f8186' }, sneakers: SNEAKERS } },
   sweater: { name: 'Knit sweater', file: 'sweater', look: { sweater: { color: '#d9cbb4' }, jeans: { color: '#1b1d24', weft: '#3a3d46', thread: '#22242b', wear: 0.4 }, boots: BOOTS } },
   bomber: { name: 'Neon bomber', file: 'bomber', look: { bomber: { color: '#262a36', trim: '#12141a', glow: '#ff2f8e', zip: true }, jeans: { color: '#15161b', weft: '#33353d', thread: '#1c1d23', wear: 0.3 }, boots: BOOTS } },
-  dress: { name: 'Evening dress', file: 'dress', look: { dress: { color: '#0f4a3d' }, liner: { color: '#08090b' }, heels: BOOTS } },
+  dress: { name: 'Evening dress', file: 'dress', look: { dress: { color: '#0f4a3d' }, liner: { color: '#0f4a3d' }, heels: BOOTS } },
+  reward_crop_top: { name: 'Striped crop top', file: 'crop', look: { crop: { color: '#15161b', stripe: '#ff2f8e', every: 0.045, wide: 0.12 }, shorts: { color: '#1b1d24', weft: '#3a3d46', thread: '#22242b', wear: 0.4 }, sneakers: SNEAKERS } },
 };
 export const FIRST = 'brocade';
 const HERS = /^(brocade|buttons|trousers|hands)$/; // the parts of her model that another outfit replaces
@@ -117,10 +118,12 @@ export class Wardrobe {
       const parts = await this.shape(o.file), made = await Promise.all(parts.map(p => this.material(p, o.look[p.name])));
       next = parts.map((p, i) => { const s = new THREE.SkinnedMesh(p.geometry, made[i]); s.name = `worn-${p.name}`; s.frustumCulled = false; s.castShadow = s.receiveShadow = true; return s; });
     }
+    if (o.file && this.ready) await this.ready(next); // the graphics card gets it first, so that changing doesn't stop the picture
     if (ask !== this.asked) { next.forEach(s => s.material.dispose()); return false; }
     for (const s of this.on) { s.removeFromParent(); s.material.dispose(); }
     for (const s of next) { this.face.parent.add(s); s.bind(this.face.skeleton, this.face.bindMatrix); }
     for (const h of this.hers) h.visible = !o.file;
+    if (this.small) for (const f of this.files.keys()) if (f !== o.file) { this.files.get(f).then(ps => ps.forEach(p => p.geometry.dispose()), () => {}); this.files.delete(f); } // phones keep one at a time
     this.on = next; this.worn = o.file ? id : FIRST; return true;
   }
 }
