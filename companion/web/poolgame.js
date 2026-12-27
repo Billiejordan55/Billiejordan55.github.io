@@ -101,12 +101,12 @@ export function startPool(d) {
     let first = 'you'; d.say(pick(['Rack them up. You break.', 'Eight-ball. I should warn you, I’m competitive.', 'You break. Try to look cool doing it.'])); d.bring({ you: tall ? [5.36, 1.25, 90] : [6.2, 0.46, 0] }); let walk = quietly(stand(spot)); carry();
     for (;;) {
       const g = G.game = new Eight(first); T.show(g.balls); d.body.mood = 'warm'; if (G.score[0] + G.score[1] && first === 'you') d.say('You break.', false);
-      while (!g.winner) {
-        if (g.turn === 'you') { const r = await yours(); if (!g.winner) { remark(r); await d.wait(g.turn === 'her' ? 0.8 : 0.4); } }
-        else { await walk; const r = await hers(); if (!g.winner) { remark(r); if (g.turn === 'you') walk = quietly(stand(spot)); else await d.wait(1.1); } } T.show(g.balls); d.body.mood = 'warm';
+      let last = null; while (!g.winner) {
+        if (g.turn === 'you') { const r = last = await yours(); if (!g.winner) { remark(r); await d.wait(g.turn === 'her' ? 0.8 : 0.4); } }
+        else { await walk; const r = last = await hers(); if (!g.winner) { remark(r); if (g.turn === 'you') walk = quietly(stand(spot)); else await d.wait(1.1); } } T.show(g.balls); d.body.mood = 'warm';
       }
       const won = g.winner === 'you'; G.score[won ? 0 : 1]++; G.game.turn = null; note.textContent = `Games: you ${G.score[0]}, Mira ${G.score[1]}.`; d.stage = `between games of pool. Games won so far: the user ${G.score[0]}, you ${G.score[1]}. ${won ? 'The user' : 'You'} won the last one`; H.eyes = 'you';
-      feel(won ? 'smile' : 'playful', won ? 'clap' : 'cheer'); const early = g.left(won ? 'her' : 'you') > 0; d.say(won ? early ? 'The black went early. That one’s yours. Again?' : pick(['You win. That was a proper finish. Again?', 'Beaten at my own table. Again?']) : early ? 'Oh no, the black. That’s my game. Again?' : pick(['And that’s the game. Again?', 'I win. Again?']));
+      feel(won ? 'smile' : 'playful', won ? 'clap' : 'cheer'); const early = last.who !== g.winner; d.say(won ? early ? 'Oh no, the black. That one’s yours. Again?' : pick(['You win. That was a proper finish. Again?', 'Beaten at my own table. Again?']) : early ? 'The black, like that? Then it’s my game. Again?' : pick(['And that’s the game. Again?', 'I win. Again?']));
       walk = quietly(stand(spot)); await d.choose({ again: 'Play again' }); d.buttons(); first = won ? 'her' : 'you';
     }
   })();
