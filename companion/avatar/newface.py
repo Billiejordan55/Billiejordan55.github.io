@@ -9,8 +9,8 @@ from scipy.spatial import cKDTree
 
 # How far each MakeHuman shape is applied. '@' stands for left and right.
 DESIGN = {'caucasian-female-young': 1, 'universal-female-young-averagemuscle-averageweight': 1, 'female-young-averagemuscle-averageweight-idealproportions': .6,
-    'head-oval': .70, 'head-invertedtriangular': .45, 'head-fat-decr': .45, '@-cheek-bones-incr': .80, '@-cheek-inner-decr': .25, 'chin-width-decr': .70, 'chin-jaw-drop-decr': .45, 'chin-triangle': .35, 'chin-prominent-incr': .15,
-    'nose-scale-horiz-decr': .55, 'nose-scale-vert-decr': .15, 'nose-point-up': .20, 'nose-hump-decr': .5, 'nose-point-width-decr': .5, 'nose-nostrils-width-decr': .4, 'nose-width3-decr': .3, 'nose-volume-decr': .3, 'nose-scale-depth-decr': .2,
+    'head-oval': .70, 'head-invertedtriangular': .45, 'head-fat-decr': .45, '@-cheek-bones-incr': .62, '@-cheek-inner-decr': .25, 'chin-width-decr': .70, 'chin-jaw-drop-decr': .45, 'chin-triangle': .35, 'chin-prominent-incr': .15,
+    'nose-scale-horiz-decr': .55, 'nose-scale-vert-decr': .15, 'nose-point-up': .20, 'nose-hump-decr': .5, 'nose-point-width-decr': .2, 'nose-nostrils-width-decr': .4, 'nose-width3-decr': .3, 'nose-volume-decr': .3, 'nose-scale-depth-decr': .2,
     'mouth-lowerlip-volume-incr': .55, 'mouth-upperlip-volume-incr': .55, 'mouth-lowerlip-height-incr': .30, 'mouth-upperlip-height-incr': .40, 'mouth-angles-up': .55, 'mouth-cupidsbow-incr': .3, 'mouth-scale-horiz-incr': .15,
     '@-eye-scale-incr': .32, '@-eye-height2-incr': .40, '@-eye-corner2-up': .55, 'eyebrows-trans-up': .4, 'eyebrows-angle-up': .3}
 

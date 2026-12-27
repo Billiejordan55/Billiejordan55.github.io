@@ -154,7 +154,10 @@ def reshape(o, fn, lids=False):
     # Expressions keep their own movement; near the eyes they follow the new shape, so that the lids still close.
     by_eye = sum(np.exp(-((np.linalg.norm(rest - e, axis=1) / .024) ** 4)) for e in EYES)[:, None]
     for k in keys:
-        p = co(k.data); far = p - rest; k.data.foreach_set('co', (new + far * (1 - by_eye) + (fn(p) - new) * by_eye).ravel())
+        p = co(k.data); far = p - rest; p = new + far * (1 - by_eye) + (fn(p) - new) * by_eye
+        for e in EYES if 'Blink' in k.name else ():  # a closed lid clears the bulge of the iris
+            v = p - e; r = np.linalg.norm(v, axis=1); on = (r < ROUND * 1.065) & (r > ROUND * .7) & (v[:, 1] < -ROUND * .35); p[on] = e + v[on] / r[on][:, None] * ROUND * 1.065
+        k.data.foreach_set('co', p.ravel())
     o.data.vertices.foreach_set('co', new.ravel()); o.data.update()
 head.data.calc_loop_triangles(); ROUND = np.mean([np.linalg.norm(old[old[:, 0] * k > 0] - e, axis=1).mean() for k, e in zip((1, -1), EYES)]) * EYE_SCALE
 new_face = Face(co(head.data.vertices), np.array([t.vertices[:] for t in head.data.loop_triangles]), EYES, ROUND, f'{MAKEHUMAN}/makehuman/data')

@@ -165,7 +165,7 @@ def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11):
         for i in range(9):
             t = lerp(t0, 1, i / 8); s = t ** 1.15; d = top.lerp(Vector((math.sin(az), -math.cos(az), -.10)), s).normalized(); a = math.atan2(d.x, -d.y); el = math.asin(max(-1, min(1, d.z)))
             if t < .93: el = max(el, line(a) + .04)
-            d = Vector((math.sin(a) * math.cos(el), -math.cos(a) * math.cos(el), math.sin(el))); pts.append(skin(d, (.22 + .78 * smooth(0, .75, t)) * min(1, .4 + (t - t0) * 3) * lift + .0080 * smooth(.05, .7, t)))
+            d = Vector((math.sin(a) * math.cos(el), -math.cos(a) * math.cos(el), math.sin(el))); pts.append(skin(d, (.35 + .65 * smooth(0, .5, t)) * min(1, .4 + (t - t0) * 3) * lift * (1 - .30 * smooth(.35, .9, t) * smooth(1.9, 1.0, abs(az))) + .0095 - .0070 * smooth(.25, .85, t)))
         p = pts[-1].copy(); out = Vector((math.sin(az), -math.cos(az), 0)); fore = -1 if abs(az) < math.radians(100) else 1; step = length / rows
         for i in range(1, rows + 1):
             t = i / rows; w = .35 + .65 * t; ang = ph + 2 * math.pi * length * t / .125

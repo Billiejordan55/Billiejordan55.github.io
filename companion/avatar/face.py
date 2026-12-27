@@ -51,7 +51,7 @@ c *= (1 + .055 * np.clip(pits, -1.6, 0) + .018 * weave * (1 - lips) + .035 * cre
 c = c * (1 + (np.array([1.02, .90, .92]) - 1) * lips[..., None])
 
 # Brows: soften the painted ones, then lay about four hundred hairs along each.
-line = np.array([(655, 262), (610, 243), (560, 236), (480, 229), (400, 236), (330, 255), (252, 290)], float); thick = np.array([10, 14, 15, 13, 10, 6.5, 2.5])
+line = np.array([(655, 268), (610, 254), (560, 245), (480, 233), (400, 229), (330, 242), (256, 272)], float); thick = np.array([10, 14, 15, 13, 10, 6.5, 2.5])
 band = Image.new('L', (N, N)); D = ImageDraw.Draw(band); ss = 2; hair = Image.new('L', (N * ss, N * ss)); H = ImageDraw.Draw(hair)
 tone = Image.new('L', (N * ss, N * ss), 128); TD = ImageDraw.Draw(tone)
 at = lambda t: np.array([np.interp(t * 6, range(7), line[:, 0]), np.interp(t * 6, range(7), line[:, 1])])

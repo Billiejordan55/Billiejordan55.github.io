@@ -40,7 +40,7 @@ import { Record } from './renderer/record.js';
 // How English words are said, for her lips. Until it arrives, or without it, they follow spelling rules.
 fetch('words.txt').then(r => r.ok ? r.text() : Promise.reject(new Error(`words.txt: ${r.status}`))).then(learnWords).catch(e => console.warn('Pronunciations not loaded.', e));
 const small = LEVEL.small && canUnpack(); // phones download smaller copies, made by avatar/pack-phone.py
-const CHARACTER_BYTES = small ? 3434525 : 20307019;
+const CHARACTER_BYTES = small ? 3900694 : 22877194;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind(), wallet = new Wallet({ slotOf });
 mind.surroundings = () => surroundings(wallet, Date.now(), place.id === 'home');

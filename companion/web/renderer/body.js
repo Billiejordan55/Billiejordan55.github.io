@@ -673,7 +673,7 @@ export class Body {
   }
 }
 // This face's shapes are gentle, so some are pushed past their usual limit, and her lips rest just closed.
-const GAIN = { mouthSmile: 2.9, mouthFrown: 1.8, cheekSquint: 2.6, browDown: 1.8, browInnerUp: 1.5, browOuterUp: 1.7, eyeWide: 1.6, eyeSquint: 1.4, noseSneer: 1.6, mouthPucker: 1.8, mouthStretch: 1.4, mouthShrugLower: 1.3 };
+const GAIN = { mouthSmile: 2.2, mouthFrown: 1.8, cheekSquint: 2.6, browDown: 1.8, browInnerUp: 1.5, browOuterUp: 1.7, eyeWide: 1.6, eyeSquint: 1.4, noseSneer: 1.6, mouthPucker: 1.8, mouthStretch: 1.4, mouthShrugLower: 1.3 };
 // How much of an expression's mouth is left while she speaks. The rest makes room for her lips.
 const KEPT = { mouthSmile: 0.55, mouthFrown: 0.55 };
 const gain = n => GAIN[n.replace(/(Left|Right)$/, '')] ?? 1;
