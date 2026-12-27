@@ -6,6 +6,7 @@ import { LEVEL } from './quality.js';
 const MADE = {
   skin, hands: skin, eyes, hair,
   lashes: o => new THREE.MeshStandardMaterial({ map: o.map, color: '#0c0807', roughness: 0.9, side: THREE.DoubleSide, transparent: true, depthWrite: false, alphaTest: 0.02 }),
+  teeth: o => new THREE.MeshPhysicalMaterial({ map: o.map ?? null, normalMap: o.normalMap ?? null, color: o.map ? '#a89f98' : '#8f8377', roughness: 0.3, specularIntensity: 0.5, envMapIntensity: 0.12 }), // a separate part on a MetaHuman; dim, because the lips keep most light out
   brocade: o => new THREE.MeshPhysicalMaterial({ ...o, normalScale: new THREE.Vector2(1, -1), metalness: 1, roughness: 1, sheen: 0.25, sheenRoughness: 0.4, sheenColor: new THREE.Color('#5a3a22'), side: THREE.DoubleSide, envMapIntensity: 1.5 }),
   trousers: o => new THREE.MeshStandardMaterial({ ...o, normalScale: new THREE.Vector2(1, -1), roughness: 0.62 }),
   buttons: () => new THREE.MeshStandardMaterial({ color: '#b08a45', metalness: 1, roughness: 0.28 }),
@@ -18,6 +19,7 @@ export function dress(model, renderer) {
     if (!made[n] && MADE[n]) {
       const maps = {}; for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (m[k]) { maps[k] = m[k]; m[k].anisotropy = sharp; }
       if (n === 'skin' && m.emissiveMap && m.aoMap) { maps.close = m.emissiveMap; maps.fine = m.aoMap; maps.close.anisotropy = maps.fine.anisotropy = sharp; } // the close-up pictures, see avatar/pack.py
+      if (m.userData.opening) maps.opening = m.userData.opening; // where the lids are, for a model that says so
       made[n] = Object.assign(MADE[n](maps), { name: n });
     }
     if (made[n]) o.material = made[n];

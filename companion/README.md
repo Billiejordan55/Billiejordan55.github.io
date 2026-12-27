@@ -76,7 +76,7 @@ To rebuild the two characters: `python avatar/you.py <Rocketbox checkout> web/yo
 
 `unreal/convert.py` turns a MetaHuman export (Export > DCC Export in Unreal 5.8) into the character file the page loads. Its first lines explain how to run it. It bakes the page's expressions and mouth shapes from Epic's face rig, folds her skeleton into the one the page moves, and rests her the way the present character rests, so recorded and described moves carry over. `unreal/shapes.json` says which face controls make each expression.
 
-It has only been tested with a stand-in: `unreal/standin.py` writes the present character in MetaHuman's layout and `unreal/check.py` compares the result. No real MetaHuman has been through it yet, so expect to fix control names in `shapes.json`, the eye picture's layout (`eyes` in `src/renderer/skin.js`) and the skin settings. Epic's export leaves out hair and clothes.
+A real export went through it on 27 December 2026 and worked in the page: skin, eyes, lashes, all 66 face shapes and the lip sync. Epic's export leaves out hair, brows and clothes: `--curves` and `--brows` add hair and brows drawn as curves, and `--keep` borrows the present clothes, which don't refit. `unreal/standin.py` writes the present character in MetaHuman's layout and `unreal/check.py` compares the result, for testing without Epic's files. Epic's files (`.dna` and their pictures) must stay out of this public repository.
 
 Keep MetaHuman files (`.dna`, textures, converted characters) out of this public repository.
 

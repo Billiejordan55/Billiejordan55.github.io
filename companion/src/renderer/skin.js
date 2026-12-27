@@ -16,7 +16,7 @@ const SKIN_LIGHT = swap(LIGHT, 'vec3 irradiance = dotNL * directLight.color;', `
 
 export function skin(o) {
   const face = !!o.close, m = new THREE.MeshPhysicalMaterial({
-    map: o.map, normalMap: o.normalMap, normalScale: new THREE.Vector2(0.75, -0.75), color: new THREE.Color(1.03, 1.0, 1.0), roughness: 0.55, specularIntensity: 0.6,
+    map: o.map, normalMap: o.normalMap, normalScale: new THREE.Vector2(0.75, -0.75), color: new THREE.Color(1.03, 1.0, 1.0), roughness: o.roughnessMap ? 0.9 : 0.55, roughnessMap: o.roughnessMap ?? null, specularIntensity: 0.6,
     clearcoat: 0.09, clearcoatRoughness: 0.34, sheen: 0.12, sheenRoughness: 0.45, sheenColor: new THREE.Color('#ffd9c4'), // skin oil, and the fine down that catches light at the edges
   });
   m.onBeforeCompile = s => {
@@ -67,6 +67,7 @@ function poreTexture() {
 export function eyes(o) {
   const m = new THREE.MeshPhysicalMaterial({ map: o.map, roughness: 0.42, specularIntensity: 0.5, clearcoat: 1, clearcoatRoughness: 0.035, color: '#e2dcd8', envMapIntensity: 0.55 });
   m.userData.lids = { eyeTurn: { value: new THREE.Matrix3() }, eyeAt: { value: new THREE.Vector3() }, eyeShut: { value: 0 } };
+  m.userData.opening = o.opening ?? [0.46, -0.40]; const [top, low] = m.userData.opening.map(x => x.toFixed(3)), shut = (m.userData.opening[1] - 0.04).toFixed(3); // the middle of each open lid, in eyeball radii from its centre
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, m.userData.lids);
     let f = s.fragmentShader;
@@ -81,7 +82,7 @@ export function eyes(o) {
       diffuseColor *= texture2D( map, irisUv );
       // Where this point is, seen from the head: x outward, y up, z forward, in eyeball radii.
       vec3 place = eyeTurn * ( eyeP - eyeAt );
-      float top = mix( 0.46, -0.30, eyeShut ) - 0.35 * place.x * place.x, low = mix( -0.40, -0.44, eyeShut ) + 0.25 * place.x * place.x;
+      float top = mix( ${top}, -0.30, eyeShut ) - 0.35 * place.x * place.x, low = mix( ${low}, ${shut}, eyeShut ) + 0.25 * place.x * place.x;
       eyeShade = 1.0 - 0.72 * smoothstep( top - 0.34, top + 0.04, place.y ); eyeShade *= 1.0 - 0.42 * smoothstep( low + 0.20, low - 0.02, place.y );
       eyeShade *= 1.0 - 0.60 * smoothstep( 0.42, 0.86, abs( place.x ) );
       eyeWet = smoothstep( low + 0.075, low + 0.02, place.y );
@@ -91,14 +92,14 @@ export function eyes(o) {
       reflectedLight.indirectDiffuse *= eyeShade; reflectedLight.directDiffuse *= mix( 0.55, 1.0, eyeShade ) * mix( 1.0, 1.35, eyeIris ); clearcoatSpecularIndirect *= mix( 0.12, 1.0, eyeShade * eyeShade ) * ( 1.0 - eyeWet );`);
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => 'eyes'; return m;
+  m.customProgramCacheKey = () => `eyes${m.userData.opening}`; return m;
 }
 // Tells the eye material where its lids are, just before each eye is drawn.
 export function watchLids(mesh, face) {
   const side = mesh.geometry.attributes.position; let x = 0; for (let i = 0; i < side.count; i++) x += side.getX(i); const S = x > 0 ? 'Left' : 'Right';
   mesh.geometry.computeBoundingBox(); const size = mesh.geometry.boundingBox.getSize(new THREE.Vector3()).x / 2;
   const own = mesh.material = mesh.material.clone(), lids = own.userData.lids = { eyeTurn: { value: new THREE.Matrix3() }, eyeAt: { value: new THREE.Vector3() }, eyeShut: { value: 0 } };
-  own.onBeforeCompile = eyes({ map: null }).onBeforeCompile; own.customProgramCacheKey = () => 'eyes';
+  const made = eyes({ map: null, opening: own.userData.opening }); own.onBeforeCompile = made.onBeforeCompile; own.customProgramCacheKey = made.customProgramCacheKey;
   const inner = own.onBeforeCompile; own.onBeforeCompile = s => { inner(s); Object.assign(s.uniforms, lids); };
   const eye = mesh.skeleton.bones.find(b => b.name === `${S}Eye`), head = mesh.skeleton.bones.find(b => b.name === 'Head'), a = new THREE.Matrix4(), rest = new THREE.Matrix4();
   // The bones' own axes don't matter: what counts is how far the head has turned from its rest pose.

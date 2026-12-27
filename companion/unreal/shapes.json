@@ -33,7 +33,7 @@
   "mouthRollLower": {"mouthLowerLipRollInL": 1, "mouthLowerLipRollInR": 1},
   "mouthShrugUpper": {"jawChinRaiseUL": 1, "jawChinRaiseUR": 1},
   "mouthShrugLower": {"jawChinRaiseDL": 1, "jawChinRaiseDR": 1},
-  "mouthClose": {"mouthLipsTogetherUL": 1, "mouthLipsTogetherUR": 1, "mouthLipsTogetherDL": 1, "mouthLipsTogetherDR": 1},
+  "mouthClose": {"jawOpen": 1, "mouthLipsTogetherUL": 1, "mouthLipsTogetherUR": 1, "mouthLipsTogetherDL": 1, "mouthLipsTogetherDR": 1},
   "tongueOut": {"tongueOut": 1},
   "viseme_PP": {"mouthPressUL": 0.6, "mouthPressUR": 0.6, "mouthPressDL": 0.6, "mouthPressDR": 0.6},
   "viseme_FF": {"mouthLowerLipBiteL": 0.8, "mouthLowerLipBiteR": 0.8, "mouthUpperLipRaiseL": 0.25, "mouthUpperLipRaiseR": 0.25, "jawOpen": 0.06},
