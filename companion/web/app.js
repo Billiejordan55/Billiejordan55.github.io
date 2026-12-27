@@ -11,7 +11,7 @@ import { ROOMS, buildStore, paintRoom } from './shop.js';
 import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
 
-const CHARACTER_BYTES = 19291172;
+const CHARACTER_BYTES = 20307227;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind();
 let body = null, sending = false, voice = null, talk = null;
