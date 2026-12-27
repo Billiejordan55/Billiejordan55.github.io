@@ -19,7 +19,12 @@ for cx, cy in ((.2575, .387), (.7475, .387)):
 save(f, 'face.png'); src('head_normal').convert('RGB').save(f'{OUT}/face_normal.png')
 
 b = np.asarray(src('body_color').convert('RGB'), np.float32) / 255
-src('body_color', '17').convert('RGB').save(f'{OUT}/hands.png'); src('body_normal', '17').convert('RGB').save(f'{OUT}/hands_normal.png'); src('body_normal').convert('RGB').save(f'{OUT}/body_normal.png')
+for kind, name in (('body_color', 'hands'), ('body_normal', 'hands_normal')):  # the base's left wrist has a bracelet painted on: cover it with the other wrist, mirrored
+    im = src(kind, '17').convert('RGB'); k = im.width / 2048; box = [round(v * k) for v in (1915, 570, 1985, 1050)]; W = im.width
+    patch = np.asarray(im.crop((W - box[2], box[1], W - box[0], box[3])))[:, ::-1].copy()
+    if 'normal' in kind: patch[..., 0] = 255 - patch[..., 0]
+    im.paste(Image.fromarray(patch), box[:2]); im.save(f'{OUT}/{name}.png')
+src('body_normal').convert('RGB').save(f'{OUT}/body_normal.png')
 g = lum(b)[..., None]; save(np.clip(g * .30, 0, 1) * np.array([.95, .95, 1.05]), 'legs.png')
 
 a = src('opacity_color').convert('RGBA'); al = np.asarray(a)[..., 3]; z = np.zeros((*al.shape, 4), np.uint8); z[..., :3] = (18, 12, 9); z[..., 3] = al; Image.fromarray(z).save(f'{OUT}/lashes.png')

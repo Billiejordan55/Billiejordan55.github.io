@@ -1,7 +1,7 @@
 // Everything the page has saved for this user: a backup of it, erasing it in parts or in full, and taking that back.
 // It only ever touches data/users/<their own id>. Nothing is removed until a copy of it is safely in lists/trash, where it stays for a week.
 export const KEEP_DAYS = 7;
-const DAY = 864e5, SLICE = 60000, LISTS = ['chat', 'past', 'memory', 'ahead'], LOCAL = ['companion.settings', 'entered', 'folded', 'blackjack', 'music-volume'];
+const DAY = 864e5, SLICE = 60000, LISTS = ['chat', 'past', 'memory', 'ahead'];
 
 // The one list of what the page stores. Documents beside `person` that nobody named here are found anyway, and belong to `other`.
 // A new list under lists/, or a new key in browser storage, has to be added here.
@@ -10,10 +10,11 @@ export const PARTS = {
   memories: { label: 'Memories', about: 'What she knows about you, and what she meant to ask. If your chats stay, you can still read them, but she no longer uses them. She still knows what you gave her from the store.', lists: ['memory', 'ahead'], quiets: true },
   her: { label: 'Who she is', about: 'Her name, personality and room go back to how they came.', fields: ['name', 'personality', 'before', 'room'] },
   play: { label: 'Play money, purchases and achievements', about: 'Coins, everything bought or won, gifts, achievements and any blackjack hand in progress.', docs: ['wallet', 'achievements'], local: ['blackjack'] },
-  settings: { label: 'Settings', about: 'Everything on the settings screen, your shortcuts, her voice and your character.', docs: ['settings'], local: ['companion.settings', 'entered', 'folded', 'music-volume'], restOfPerson: true },
+  settings: { label: 'Settings', about: 'Everything on the settings screen, your shortcuts, her voice and your character.', docs: ['settings'], local: ['companion.settings', 'entered', 'folded', 'music-volume', 'pace', 'phone-voice'], restOfPerson: true },
   other: { label: 'Anything else', about: 'What other features have saved for you.', rest: true },
 };
 export const EVERYTHING = Object.keys(PARTS);
+const LOCAL = Object.values(PARTS).flatMap(p => p.local ?? []);
 const NAMED = new Set(['person', ...Object.values(PARTS).flatMap(p => p.docs ?? [])]);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 

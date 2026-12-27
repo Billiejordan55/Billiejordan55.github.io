@@ -6,7 +6,7 @@ export const BLOCKS = {}, SEATS = [];
 const HOME = {
   sofa: [-1.18, 1.18, -3.6, -1.9], lamp: [1.18, 1.77, -3.6, -2.45], sideTable: [-1.84, -1.18, -3.6, -2.21],
   cabinet: [-4, -3.44, -2.25, 0.45], shelves: [3.67, 4, 0.04, 2.36], armchair: [2.3, 3.22, -1.22, -0.28], lowTable: [-2.86, -2.24, 0.35, 1.45],
-  leftPlant: [-2.95, -2.55, -3.6, -2.55], rightPlant: [3.15, 4, -3.6, -2.55], kitchen: [-4, 0.23, 4.14, 4.8],
+  leftPlant: [-2.95, -2.55, -3.6, -2.55], rightPlant: [3.15, 4, -3.6, -2.55], kitchen: [-4, 0.23, 4.14, 4.8], easel: [0.82, 1.48, 3.96, 4.8],
 };
 // Places to sit. x, z: where someone stands before sitting back. turn: the way they face, in degrees, 0 being toward +z. high: the top of the seat.
 // by: words for where that is. The middle of the sofa is hers.

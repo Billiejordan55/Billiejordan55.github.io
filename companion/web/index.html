@@ -3,20 +3,24 @@
 <head>
 <meta charset="utf-8">
 <title>Companion</title>
-<meta name="claude:search" content="A 3D companion to talk with by voice or text. A realistic woman with tied-up brown hair and a gold brocade jacket fills the screen in a dim, cinematic room, with chat floating beside her. You walk around the room as your own character, in third or first person. She remembers what you tell her and moves when told to in plain English, and plays music to listen to together. Deals blackjack for play money at a table in her apartment. Has a store where play money buys furniture, lights, accessories, scenes and gifts for her, a memories page and a profile for her personality and voice. Also known as an AI companion or avatar chat.">
+<meta name="claude:search" content="A 3D companion to talk with by voice or text. A realistic woman with tied-up brown hair and a gold brocade jacket fills the screen in a dim, cinematic room, with chat floating beside her. You walk around the room as your own character, in third or first person. She remembers what you tell her and moves when told to in plain English, and plays music to listen to together. Deals blackjack for play money, makes drinks, cooks, reads, draws and watches films with you. Has a store where play money buys furniture, lights, accessories, scenes and gifts for her, a memories page and a profile for her personality and voice. Also known as an AI companion or avatar chat.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c1316">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Marcellus&display=swap">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="music.css">
 <link rel="stylesheet" href="options.css">
 <link rel="stylesheet" href="photo.css">
+<link rel="stylesheet" href="phone.css">
+<link rel="stylesheet" href="activities.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }</script>
 </head>
 <body data-view="welcome">
 <svg hidden><defs>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 11.5C4 7.4 7.6 4.5 12 4.5s8 2.9 8 7-3.6 7-8 7c-1 0-2-.15-2.9-.43L5 19.5l1-3.3A6.6 6.6 0 0 1 4 11.5Z"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><rect x="9.6" y="5" width="9.6" height="13.6" rx="1.6" transform="rotate(9 14.4 11.8)"/><path d="M8.3 6.2 5.6 7a1.6 1.6 0 0 0-1 2l2.9 9.4a1.6 1.6 0 0 0 1.7 1.1M14.2 9.3c1 1.2 1.9 1.8 1.7 2.9-.2 1.2-1.6 1-1.9.3-.5.6-1.9.5-1.7-.7.1-1 1.1-1.4 1.9-2.5Z"/></symbol>
+  <symbol id="i-do" viewBox="0 0 24 24"><path d="M5 9.5h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5v-5ZM16 11h1.5a2.3 2.3 0 0 1 0 4.6H16M8.3 6.8c-1-1.2 1-1.8 0-3.2M12.3 6.8c-1-1.2 1-1.8 0-3.2"/></symbol>
   <symbol id="i-store" viewBox="0 0 24 24"><path d="M12 8.5V7.7c1.3-.4 2-1.2 2-2.3a2 2 0 0 0-4 0M12 8.5l8.3 6.3c1.2.9.6 2.7-.9 2.7H4.6c-1.5 0-2.1-1.8-.9-2.7L12 8.5Z"/></symbol>
   <symbol id="i-memories" viewBox="0 0 24 24"><path d="M6 4.5h10.5A1.5 1.5 0 0 1 18 6v13.5H7.5A1.5 1.5 0 0 1 6 18V4.5Zm0 13.5a1.5 1.5 0 0 1 1.5-1.5H18M9.5 8.5h5"/></symbol>
   <symbol id="i-profile" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.7"/><path d="M4.8 19.5c.8-3.6 3.7-5.5 7.2-5.5s6.4 1.9 7.2 5.5"/></symbol>
@@ -49,6 +53,7 @@
 <nav id="nav" aria-label="Main">
   <button data-go="chat"><svg><use href="#i-chat"/></svg>Chat</button>
   <button id="play" aria-pressed="false"><svg><use href="#i-play"/></svg>Play</button>
+  <button id="do" aria-expanded="false" aria-controls="doing-list"><svg><use href="#i-do"/></svg>Do</button>
   <button data-go="store"><svg><use href="#i-store"/></svg>Store</button>
   <button data-go="memories"><svg><use href="#i-memories"/></svg>Memories</button>
   <button data-go="profile"><svg><use href="#i-profile"/></svg>Profile</button>
@@ -56,7 +61,8 @@
 </nav>
 
 <div id="views"><button id="reset-view">Reset view</button><button id="open-photo">Photo</button><button id="open-music">Music</button><button id="see-dog" hidden>Ruby</button><button id="look-at" hidden></button></div>
-<p id="hint"><span class="mouse"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or click to walk, <kbd>Shift</kbd> to run, <kbd>E</kbd> to sit, scroll in for first person, <kbd>Enter</kbd> to chat</span><span class="touch">Tap the floor to walk there. Pinch in for first person</span></p>
+<div id="stick" aria-hidden="true"><i></i></div>
+<p id="hint"><span class="mouse"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or click to walk, <kbd>Shift</kbd> to run, <kbd>E</kbd> to sit, scroll in for first person, <kbd>Enter</kbd> to chat</span><span class="touch">Push the circle or tap the floor to walk. Pinch in for first person</span></p>
 
 <main id="chat-page">
   <header><h1 id="name">Mira</h1><button id="start-call" hidden><svg><use href="#i-call"/></svg>Call</button><button id="speaks" aria-pressed="true" hidden>Voice on</button><button id="fold" aria-pressed="false">Hide chat</button></header>

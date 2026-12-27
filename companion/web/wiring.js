@@ -5,6 +5,7 @@ import { Options } from './options.js';
 import { Tour } from './tour.js';
 import { calm } from './renderer/calm.js';
 import { keepPace, shadowSize } from './renderer/look.js';
+import { LEVEL } from './renderer/quality.js';
 import { nameOf } from './language.js';
 
 const $ = id => document.getElementById(id), root = document.documentElement;
@@ -88,14 +89,15 @@ export class Wiring {
   // ---- once the 3D is there ----
   picture({ renderer, scene, film, follow, you }) {
     if (!film.on) settings.offer('no film');
-    const own = { max: keepPace.max, adapt: keepPace.adapt, fps: keepPace.fps, quality: { ...film.quality } }; let forced = false; // what the device was given
+    const own = { adapt: keepPace.adapt, fps: keepPace.fps, ease: keepPace.ease, quality: { ...film.quality } }; let forced = false; // what the device was given
+    const fine = g => Math.min(devicePixelRatio, LEVEL.ratio) * g.scale;
     settings.watch('gfx.preset', () => {
       const g = settings.graphics; film.bright = settings.get('gfx.light'); keepPace.fps = +settings.get('gfx.fps') || own.fps;
-      if (!g) { if (forced) { forced = false; Object.assign(keepPace, { max: own.max, adapt: own.adapt }); film.quality = { ...own.quality }; shadowSize(scene, 1); } return; }
-      forced = true; keepPace.max = Math.min(devicePixelRatio, 2) * g.scale; keepPace.adapt = g.adapt;
-      film.quality = { contact: g.contact, glow: g.glow, blur: g.blur, grain: g.grain, samples: +g.smooth }; shadowSize(scene, SHADOWS[g.shadows]);
+      if (!g) { if (forced) { forced = false; Object.assign(keepPace, { fine: null, adapt: own.adapt, ease: own.ease }); film.quality = { ...own.quality }; shadowSize(scene, 1, renderer); } return; }
+      forced = true; keepPace.fine = fine(g); keepPace.adapt = g.adapt; keepPace.ease = null;
+      film.quality = { contact: g.contact, glow: g.glow, blur: +g.blur, grain: g.grain, samples: +g.smooth }; shadowSize(scene, SHADOWS[g.shadows], renderer);
     });
-    addEventListener('resize', () => { if (forced) keepPace.max = Math.min(devicePixelRatio, 2) * settings.graphics.scale; });
+    addEventListener('resize', () => { if (forced) keepPace.fine = fine(settings.graphics); });
     const feel = follow.feel; for (const k of ['turn', 'zoom', 'flipX', 'flipY']) settings.watch(`cam.${k}`, v => { feel[k] = v; });
     settings.watch('cam.ease', v => { feel.ease = { smooth: 1, quick: 2.5, none: 0 }[v]; });
     const WALK = { 'walk.ahead': 'ahead', 'walk.back': 'back', 'walk.left': 'left', 'walk.right': 'right', 'walk.run': 'run', 'walk.sit': 'sit' };
@@ -116,11 +118,13 @@ export class Wiring {
   // ---- her voice and the microphone ----
   speech(tts) { return captioned(tts, t => this.say(t)); }
   say(text) { const on = !!text && settings.get('a11y.captions'); this.caption.textContent = on ? text : ''; this.caption.hidden = !on; }
-  voice(voice, names) {
+  // plain: the phone's own voice is standing in for hers, so there is none to choose.
+  voice(voice, names, plain) {
     settings.offer('voice'); const { mind } = this.app;
     settings.watch('voice.rate', v => { voice.speed = v; });
-    settings.bind('voice.speaks', () => mind.person.speaks !== false, v => { if (v !== (mind.person.speaks !== false)) $('speaks').click(); });
-    settings.bind('voice.voice', () => voice.voice, v => { voice.voice = v; mind.savePerson({ voice: v }); this.app.refresh(); }, names); this.options.draw();
+    settings.bind('voice.speaks', () => this.app.aloud(), v => { if (v !== this.app.aloud()) $('speaks').click(); });
+    if (!plain) settings.bind('voice.voice', () => voice.voice, v => { voice.voice = v; mind.savePerson({ voice: v }); this.app.refresh(); }, names);
+    this.options.draw();
   }
   talk(talk) {
     settings.offer('mic'); settings.watch('mic.quiet', v => { if (talk.call) talk.usualQuiet = +v; else for (const e of talk.engines) e.quiet = +v; }); // a call has its own, shorter pause
@@ -142,6 +146,7 @@ export class Wiring {
     add('speaks', 'Her voice on or off', 'With her', 'KeyM', () => $('speaks').click(), shown('speaks'));
     add('fold', 'Show or hide the chat', 'With her', 'KeyH', () => $('fold').click(), chat);
     add('blackjack', 'Play blackjack', 'With her', 'KeyB', () => $('play').click());
+    add('do', 'Things to do together', 'With her', 'KeyG', () => { if (!chat()) app.go('chat'); $('do').click(); });
     add('view', 'Reset the view', 'Picture', 'KeyR', () => $('reset-view').click());
     add('photo', 'Take a photo', 'Picture', 'KeyP', () => { if (!chat()) app.go('chat'); $('open-photo').click(); });
     if (app.music) add('music', 'Play or pause music', 'Picture', 'KeyN', () => app.music.toggle());

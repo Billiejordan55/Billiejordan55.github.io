@@ -29,7 +29,7 @@ When the user opens the page after four hours or more, she greets them first, to
 
 `web/manner.js` lets her pick up a little of how the user writes: emoji, message length, casual or tidy typing and favourite words. It is worked out on the page from their last 40 messages, with no extra Claude call and nothing extra saved. Her chosen personality always comes first. Emoji are shown but not spoken (`speakable` in `web/voice.js`).
 
-`web/voice.js` is her voice (browser version only). claude.ai speaks and listens (the `tts` and `dictation` page capabilities) and never gives the page any sound, so the mouth shapes are timed from the text and the playback position. `body.mouthShape` carries them to the face. `web/talk.js` keeps the conversation going: one press of Talk turns it on, and she listens again after each answer. That uses the browser's own speech recognition (the `speech` capability, Chrome or Edge). Where that is refused, such as in the Claude desktop app, it falls back to `dictation`, which needs a press for each turn.
+`web/voice.js` is her voice (browser version only). claude.ai speaks and listens (the `tts` and `dictation` page capabilities) and never gives the page any sound, so the mouth is timed from the text and the playback position. `body.mouthShape` carries it to the face (see Her lips). `web/talk.js` keeps the conversation going: one press of Talk turns it on, and she listens again after each answer. That uses the browser's own speech recognition (the `speech` capability, Chrome or Edge). Where that is refused, such as in the Claude desktop app, it falls back to `dictation`, which needs a press for each turn.
 
 Calls are Talk with the microphone left open while she speaks. `web/echo.js` drops her own words when the microphone picks them up, so only the viewer can interrupt her. The page can't filter the sound itself, so headphones work best. `web/delivery.js` sets the speed of each line and the pause before it. Calls need the browser's recognition, so Chrome or Edge.
 
@@ -64,9 +64,19 @@ To rebuild the two characters: `python avatar/you.py <Rocketbox checkout> web/yo
 
 `web/music.js` plays the music she and the user listen to together, holds the panel for choosing it, answers plain requests ("play some jazz") at once, and tells her what is playing. She changes it with a hidden `[[music: …]]` tag. It gets quieter while she speaks or Talk is listening. `src/renderer/groove.js` adds a small sway in time with it, and `body.music` holds the beat for dances. The tracks are ours: `music/make.py` writes `web/music/*.mp3` and `web/tracks.js`, with a line for each section saying what can be heard. That is all she knows of the sound, so keep it true when you change the notes. Tracks are fetched only when played.
 
+## Phones
+
+`src/renderer/quality.js` picks a graphics level from the device: computers get `full`, phones and tablets `phone` or `low` (add `?level=phone` to try one on a computer). Phones download smaller copies of the characters and recordings (`*-phone.json`), made by `avatar/pack-phone.py` and opened by `src/renderer/unpack.js`. Run that script again whenever `character.json`, `motions.json` or a file in `web/you/` changes, and set `CHARACTER_BYTES` in `web/app.js`; `test/phone.test.js` fails if a copy is out of date. `web/phone.css` holds the upright and sideways layouts, `web/touch.js` the walking stick and the room for the on-screen keyboard, and `web/phonevoice.js` the phone's own voice, offered only where hers isn't and off until asked for.
+
 ## Her look
 
 `avatar/` builds the character in Blender from the Microsoft Rocketbox avatars plus hair, eyes and a jacket made here: run `textures.py`, `face.py` (the close-up face pictures), `build.py`, then `pack.py`, then `node glb-to-gltf.mjs`. After that, set `CHARACTER_BYTES` in `web/app.js` to the size of `web/character.json`. `src/renderer/look.js` holds the lighting, `skin.js` how light behaves on her skin, eyes and hair, and `film.js` the camera finish. The face uses ARKit shape names plus `viseme_*`.
+
+## Her lips
+
+`src/lipsync.js` turns words into speech sounds, gives each a length, and says where the mouth is at any moment, in millimetres (`mouthAt`). Neighbouring sounds share the mouth, lips round early for "oo", and always meet on m, b and p. English comes from `web/words.txt` (28,000 common words from the CMU Pronouncing Dictionary, leaving out those the spelling rules get right), other languages from spelling rules. `src/renderer/lips.js` measures how far each of the face's shapes moves the lips when she loads, and works out the weights from that, so a reshaped or new face with ARKit shape names needs no new numbers; for other names pass `names`.
+
+Timing depends on the voice. claude.ai's voice gives no audio, so sound lengths are averages measured from recorded speech, corrected by the pace she turns out to have. A voice that gives its own timing can use `timed()`, and one that gives only its audio can use `fitToSound(track(text), samples, rate)`: set the result as the line's track. Against a speech aligner on 78 recorded lines, fitted sounds were typically 10 to 20 ms off, and estimated ones about 100 ms on short lines and 180 ms on long ones.
 
 ## Her apartment
 
@@ -76,6 +86,12 @@ Everything in it is made here, with no outside models or pictures. `room/city.py
     python room/city.py /tmp/room && python room/build.py /tmp/room web/room
 
 `src/renderer/room.js` draws it. The light on the room is already in its pictures, so only she and the floor use live lights. The rain, the view through the wet glass and the reflections are worked out in shaders. The sides of the room dissolve as the camera passes them, and the city goes all the way round outside. `ROOM` holds the size of the room and `SEAT` the sofa: keep both in step with `build.py`.
+
+### Things to do there
+
+`web/activities.js` holds what she and the user can do together: make a drink, cook, look at the city, read, water the plants, watch a film, draw, stretch, and play rock paper scissors. Each starts from the Do button, a click on its object, or a request in chat (`asked()`), and each is one async function that waits on the 3D clock and can be stopped at any point. While one is going on, `describe()` tells her what is happening, so she can talk about it; she can start one herself with a hidden `[[do: ...]]` tag. Finishing one sends a `companion:did` event, which achievements use.
+
+`web/renderer/hands.js` puts her hands and eyes where the work is, `things.js` makes the objects, and `pictures.js` has the drawings and the three short silent films, all made here. The reading texts are in the public domain. If you move furniture, check the places to stand in `ACTIVITIES`; the tests check them against the floor plan with everything from the store out.
 
 ## Ruby
 

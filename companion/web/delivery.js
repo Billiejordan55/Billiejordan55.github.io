@@ -13,7 +13,7 @@ export const feeling = (text, mood) => SOFT.test(text) ? 'soft' : BRIGHT.test(te
 export function delivery(text, { before = null, mood = null } = {}) {
   const f = feeling(text, mood); let rate = RATES[f], gap = 0;
   if (/^\S{1,8}(?:\s\S{1,8})?…|\.\.\./.test(text)) rate -= 0.04; // trailing off
-  if (before) gap = /(?:…|\.\.\.)["”’)]*$/.test(before) ? 450 : /[?？؟]["”’)]*$/.test(before) ? 280 : 160;
+  if (before) gap = /(?:…|\.\.\.)["”’)]*$/.test(before) ? 450 : /[?？؟]["”’)]*$/.test(before) ? 280 : 60;
   if (f === 'soft') gap *= 1.4;
   return { rate: Math.round(rate * 100) / 100, ...(gap && { gapBeforeMs: Math.round(gap) }) };
 }
