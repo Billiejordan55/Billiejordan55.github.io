@@ -24,7 +24,9 @@ export function setFloor({ blocks, bounds = HOME_BOUNDS, seats = HOME_SEATS } = 
 }
 setFloor();
 // Pieces bought for the apartment, as blocks of the same kind. They only stand there, so elsewhere they are left out.
-export function furnish(blocks) { bought = blocks; if (home) setFloor(); }
+export function furnish(blocks) { if (home) for (const id in bought) delete BLOCKS[id]; bought = blocks; if (home) { Object.assign(BLOCKS, bought); grids.clear(); } }
+// Adds something that stands on the floor for a while, such as the card table, or takes it away again with null.
+export function setBlock(id, box) { if (box) BLOCKS[id] = box; else delete BLOCKS[id]; grids.clear(); }
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export function isFree(x, z, r = 0.25) {

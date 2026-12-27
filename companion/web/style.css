@@ -126,7 +126,7 @@ body:not([data-view=chat]) #table { display: none; }
   /* A touch of transparency on purpose: Chromium can paint a second copy of a solid bar over the canvas. */
   #nav { inset: auto 0 0; width: auto; height: var(--bar); flex-direction: row; justify-content: space-around; padding: 3px 8px var(--sab); background: #0c1316fa; } #nav button { flex: 1; max-width: 110px; padding: 5px 0; }
   #nav button[aria-current] { background: none; color: var(--gold); }
-  #views, .folded #views { left: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; } #views button { padding: 4px 13px; font-size: 15px; }
+  #views, .folded #views { left: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; } #views button { padding: 4px 9px; font-size: 15px; }
   #chat-page, .folded #chat-page { inset: auto 0 var(--bar); width: auto; max-width: none; height: 50%; padding: 0 14px 8px; } .folded #chat-page { height: auto; }
   #chat-page header, .folded #chat-page header { position: fixed; right: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); padding: 0; } #chat-page h1 { display: none; } #chat-page header button { padding: 6px 12px; }
   body:not([data-view=chat]) #views { display: none; }
@@ -150,5 +150,5 @@ body:not([data-view=chat]) #table { display: none; }
 @media (hover: none) { #hint .mouse { display: none; } #hint .touch { display: inline; } }
 #your-moves { flex: none; padding: 2px 12px 0; background: var(--panel); border-radius: 20px 20px 0 0; } #your-moves .label { margin: 10px 2px 6px; } #emotes { max-height: 19vh; overflow-y: auto; gap: 6px; } #emotes button { padding: 6px 14px; font-size: 15px; }
 #chat-page:not(:has(#moves:not([hidden]))) #your-moves { display: none; } #your-moves:not([hidden]) + #moves { max-height: 26vh; overflow-y: auto; padding-top: 0; border-radius: 0 0 20px 20px; }
-@media (max-width: 640px), (max-width: 860px) and (orientation: portrait) { #hint, .folded #hint { max-width: none; left: 16px; top: calc(66px + env(safe-area-inset-top, 0px)); bottom: auto; } }
+@media (max-width: 640px), (max-width: 860px) and (orientation: portrait) { #hint, .folded #hint { max-width: none; left: 16px; top: calc(146px + env(safe-area-inset-top, 0px)); bottom: auto; } }
 .playing[data-view] #hint, .playing[data-view]:not(.folded) #hint, .playing #look-at, .playing #your-moves { display: none; }
