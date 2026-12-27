@@ -677,7 +677,13 @@ export class Body {
       if (w < 0.004 && !to) delete this.expr[n]; else this.expr[n] = w;
     }
     for (const [n, w] of Object.entries(this.expr)) for (const [m, x] of Object.entries((this.natural && NATURAL[n]) || EXPRESSIONS[n])) out[m] = (out[m] ?? 0) + x * w;
-    out.browInnerUp = (out.browInnerUp ?? 0) + (this.browNow = (this.browNow ?? 0) + ((this.brow ? 0.28 : 0) - (this.browNow ?? 0)) * Math.min(1, dt * 9));
+    out.browInnerUp = (out.browInnerUp ?? 0) + (this.browNow = (this.browNow ?? 0) + ((this.brow ? this.natural ? 0.1 : 0.28 : 0) - (this.browNow ?? 0)) * Math.min(1, dt * 9));
+    // Full-strength smiles are too wide for ordinary talk, so they are halved while she speaks and for a moment after. A laugh keeps its own.
+    if (this.natural) {
+      this.chatty = clamp((this.chatty ?? 0) + (this.speaking > 0.5 ? dt * 8 : -dt * 0.6), 0, 1); const less = 1 - 0.5 * this.chatty * (goal === 'laugh' ? 0 : 1);
+      for (const m in out) if (/^(mouthSmile|cheekSquint|eyeSquint|browInnerUp)/.test(m)) out[m] *= less;
+      for (const s of ['Left', 'Right']) out[`eyeWide${s}`] = Math.max(out[`eyeWide${s}`] ?? 0, OPEN);
+    }
     // A laugh shakes her jaw and cheeks, and a face at rest is never quite still.
     this.laughing = (this.laughing ?? 0) + ((scene?.shake && goal === 'laugh' ? scene.shake : 0) - (this.laughing ?? 0)) * Math.min(1, dt * 6);
     if (this.laughing > 0.01) { const ha = Math.max(0, Math.sin(T * 27 + 2 * Math.sin(T * 3.1))) * (0.65 + 0.35 * wander(T * 0.9, 71)) * this.laughing; out.jawOpen = (out.jawOpen ?? 0) + 0.16 * ha; for (const s of ['Left', 'Right']) out[`cheekSquint${s}`] = (out[`cheekSquint${s}`] ?? 0) + 0.2 * ha; }
@@ -688,7 +694,7 @@ export class Body {
     this.blink = Math.max(0, this.blink - dt / 0.2);
     const lid = Math.sin(this.blink * Math.PI);
     this.eyesClosed += ((this.gazeName === 'closed' ? 1 : 0) - this.eyesClosed) * Math.min(1, dt * 10);
-    for (const s of ['Left', 'Right']) out[`eyeBlink${s}`] = clamp(Math.max(out[`eyeBlink${s}`] ?? 0, 0.1 + lid * 0.9, this.eyesClosed), 0, 1);
+    for (const s of ['Left', 'Right']) out[`eyeBlink${s}`] = clamp(Math.max(out[`eyeBlink${s}`] ?? 0, (this.natural ? 0 : 0.1) + lid * (this.natural ? 1 : 0.9), this.eyesClosed), 0, 1);
     if (T > this.saccadeAt) { this.saccade = [(Math.random() - 0.5) * 5, (Math.random() - 0.5) * 3]; this.saccadeAt = T + 0.8 + Math.random() * 2.2; }
 
     // Looking at the viewer: turn the eyes back by however far the head has turned from the camera.
@@ -718,11 +724,14 @@ export class Body {
     // Her lips rest just closed.
     if (!this.natural) out.mouthClose = Math.max(out.mouthClose ?? 0, 0.16 * (1 - clamp(Math.max(out.jawOpen ?? 0, out.mouthPucker ?? 0) * 5, 0, 1)) * (1 - much));
     if (much && this.mouth) this.lips.apply(out, this.mouth, much);
+    if (this.natural) for (const m of ['tongueOut', 'viseme_TH']) if (out[m]) out[m] *= 0.45; // her tongue meets her teeth instead of covering them
     for (const m of this.meshes) for (const [n, i] of Object.entries(m.morphTargetDictionary)) m.morphTargetInfluences[i] = clamp(out[n] ?? 0, /^mouth(Stretch|Dimple)/.test(n) ? -1 : 0, 1) * this.gain(n);
   }
 }
 // A MetaHuman head at rest holds its chin high, which widens the jaw to anyone at eye level. This many degrees down looks straight ahead.
 const CHIN = 10;
+// A little wider than the scan, so her eyes stay open when her head is level.
+const OPEN = 0.2;
 // A natural face already rests in a slight smile, so its everyday looks add little to it.
 const NATURAL = { neutral: {}, warm: { mouthSmileLeft: 0.18, mouthSmileRight: 0.18, browInnerUp: 0.05 } };
 // This face's shapes are gentle, so some are pushed past their usual limit, and her lips rest just closed.
