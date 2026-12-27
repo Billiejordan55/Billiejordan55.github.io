@@ -4,14 +4,14 @@ import * as THREE from 'three';
 
 // Metres, in the room's own axes. Mira sits on the sofa facing +z; the player's seat faces her.
 export const PLACE = {
-  table: { x: 0, z: -1.25, width: 1.56, depth: 0.96, top: 0.7 },
+  table: { x: 0, z: -1.46, width: 1.56, depth: 0.94, top: 0.7 },
   mira: { x: 0, z: -1.75 },
-  seat: { x: 0, z: -0.42, y: 0.46, turn: 180 },
+  seat: { x: 0, z: -0.66, y: 0.46, turn: 180 },
 };
 const TOP = PLACE.table.top, BACK = PLACE.table.z - PLACE.table.depth / 2, FRONT = BACK + PLACE.table.depth, HALF = PLACE.table.width / 2;
 const CARD = { w: 0.078, h: 0.112, r: 0.006 }, CHIP = { r: 0.021, h: 0.0042 };
-export const SHOE = new THREE.Vector3(-0.5, TOP + 0.05, BACK + 0.24); // to her right, where she draws from
-const DISCARD = new THREE.Vector3(0.52, TOP + 0.012, BACK + 0.22), TRAY = new THREE.Vector3(0, TOP, BACK + 0.1);
+export const SHOE = new THREE.Vector3(-0.5, TOP + 0.05, BACK + 0.2); // to her right, where she draws from
+const DISCARD = new THREE.Vector3(0.52, TOP + 0.012, BACK + 0.2), TRAY = new THREE.Vector3(0, TOP, BACK + 0.1);
 
 // ---- drawing the cards ----
 const RED = '#a81f2b', INK = '#16191c', PW = 256, PH = 368, COLS = 9, ROWS = 6;
@@ -72,11 +72,11 @@ function felt() {
   // Written on an arc the player reads from their side.
   const arc = (text, size, r, y0, gap) => { c.font = `400 ${size}px Marcellus, "Palatino Linotype", Palatino, serif`; const ws = [...text].map(x => c.measureText(x).width + gap), all = ws.reduce((a, b) => a + b); let at = -all / 2; [...text].forEach((x, i) => { const t = (at + ws[i] / 2) / r; at += ws[i]; c.save(); c.translate(W / 2 + Math.sin(t) * r, y0 - r + Math.cos(t) * r); c.rotate(-t); c.fillText(x, 0, 0); c.restore(); }); };
   const y = z => (z - BACK) * m;
-  arc('BLACKJACK PAYS 3 TO 2', 40, 1500, y(-1.262), 5); c.globalAlpha = 0.55; arc('DEALER STANDS ON 17', 20, 1500, y(-1.226), 5);
+  arc('BLACKJACK PAYS 3 TO 2', 40, 1500, y(BACK + 0.45), 5); c.globalAlpha = 0.55; arc('DEALER STANDS ON 17', 20, 1500, y(BACK + 0.486), 5);
   c.globalAlpha = 0.8; c.lineWidth = 3; c.beginPath(); c.arc(W / 2, y(BET.z), 0.048 * m, 0, 7); c.stroke(); c.lineWidth = 1.2; c.beginPath(); c.arc(W / 2, y(BET.z), 0.042 * m, 0, 7); c.stroke();
   return cv;
 }
-const BET = { z: -0.87 };
+const BET = { z: BACK + 0.79 };
 const picture = (cv, sharp) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = sharp; return t; };
 const COLOURS = [[100, '#1d2226'], [50, '#4b3a78'], [10, '#a81f2b']]; // chip values and colours, biggest first
 
@@ -92,11 +92,11 @@ export class CardTable {
     const add = (g, m, x = 0, y = 0, z = 0, cast = true) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; this.group.add(o); return o; };
     const std = o => new THREE.MeshStandardMaterial({ envMapIntensity: 1, ...o }), lit = (map, k, rough) => std({ map, emissiveMap: map, emissive: new THREE.Color(k, k, k), roughness: rough });
     const wood = this.wood = std({ color: '#2a1610', roughness: 0.32 }), brass = this.brass = std({ color: '#b08a45', metalness: 1, roughness: 0.3 }), leather = std({ color: '#3a1216', roughness: 0.55 });
-    this.sheet = lit(picture(atlas(), this.sharp), 0.34, 0.45);
+    this.sheet = lit(picture(atlas(), this.sharp), 0.42, 0.5);
     // Top: felt inside a padded rail, on a dark wooden body.
     const lay = s => new THREE.ShapeGeometry(s, 40), slab = (s, h, bevel = 0) => new THREE.ExtrudeGeometry(s, { depth: h, curveSegments: 40, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4 }), down = g => g.rotateX(Math.PI / 2); // shape y becomes +z, depth goes down
     const cloth = lay(half(0.05)), p = cloth.attributes.position, uv = cloth.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / PLACE.table.width + 0.5, 1 - (p.getY(i) + 0.05) / PLACE.table.depth);
-    const face = down(cloth); const n = face.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); const felted = lit(picture(felt(), this.sharp), 0.3, 0.95); felted.side = THREE.DoubleSide; felted.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'); };
+    const face = down(cloth); const n = face.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); const felted = lit(picture(felt(), this.sharp), 0.75, 0.95); felted.side = THREE.DoubleSide; felted.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'); };
     add(face, felted, 0, TOP, BACK + 0.05, false);
     add(down(slab(half(0.03), 0.05)), wood, 0, TOP - 0.004, BACK + 0.03);
     const rail = half(0); rail.holes.push(new THREE.Path(half(0.055).getPoints(40).map(q => new THREE.Vector2(q.x, q.y + 0.055)).reverse())); add(down(slab(rail, 0.018, 0.008)), leather, 0, TOP + 0.012, BACK);
@@ -116,9 +116,9 @@ export class CardTable {
   }
 
   // ---- where things lie ----
-  dealerSpot(i, n) { return new THREE.Vector3((i - (Math.max(n, 2) - 1) / 2) * (n > 4 ? 0.06 : 0.088), TOP + 0.0015 + i * 0.0007, BACK + 0.262); }
+  dealerSpot(i, n) { return new THREE.Vector3((i - (Math.max(n, 2) - 1) / 2) * (n > 4 ? 0.06 : 0.088), TOP + 0.0015 + i * 0.0007, BACK + 0.25); }
   handX(h, many) { return (many - 1) * -0.17 + h * 0.34; }
-  playerSpot(h, many, i) { return new THREE.Vector3(this.handX(h, many) + (i - 0.5) * 0.034, TOP + 0.0015 + i * 0.0007, -1.075 + (i - 0.5) * -0.012); }
+  playerSpot(h, many, i) { return new THREE.Vector3(this.handX(h, many) + (i - 0.5) * 0.034, TOP + 0.0015 + i * 0.0007, BACK + 0.62 + (i - 0.5) * -0.012); }
   betSpot(h, many) { return new THREE.Vector3(this.handX(h, many) + (many > 1 ? 0.02 : 0), TOP, BET.z); }
 
   // ---- cards ----
@@ -133,7 +133,7 @@ export class CardTable {
     const o = this.make(card); this.lie(o, true); o.position.copy(SHOE); o.userData.down = down;
     const list = to === 'dealer' ? this.dealer : (this.hands[hand] ??= []); list.push(o); o.userData.hold = hold; return o;
   }
-  send(o, seconds = 0.34) { o.userData.hold = null; this.fly(o, seconds, 0.035); this.arrange(o); }
+  send(o, seconds = 0.34) { o.userData.hold = null; this.fly(o, seconds, o.userData.down ? 0.035 : 0.075); this.arrange(o); }
   fly(o, seconds, arc = 0, to, then) {
     const u = o.userData; this.flights = this.flights.filter(f => f.o !== o); this.flights.push({ o, t: 0, seconds, arc, from: o.position.clone(), turn: o.quaternion.clone(), to, then, end: new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, u.down ? Math.PI : 0, u.spin ??= (Math.random() - 0.5) * 0.07)) });
   }

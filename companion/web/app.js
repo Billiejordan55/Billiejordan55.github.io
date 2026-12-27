@@ -11,6 +11,7 @@ import { ROOMS, buildStore, paintRoom } from './shop.js';
 import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
 import { Table } from './table.js';
+import { Wallet } from './wallet.js';
 
 const CHARACTER_BYTES = 19291172;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
@@ -114,6 +115,7 @@ function perform(action, opts) {
   if (action === 'STOP') body.stop(); else if (action === 'REST') body.relax(); else body.play(action, opts);
 }
 
+const wallet = new Wallet(); wallet.open(null);
 // ---- blackjack ----
 table = new Table({
   wallet, move: name => { if (body && !body.busy) perform(name); }, kept, name: () => mind.person.name,

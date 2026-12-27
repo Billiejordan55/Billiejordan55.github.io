@@ -124,5 +124,6 @@ body:not([data-view=chat]) #table { display: none; }
   #welcome { align-items: flex-end; padding: 20px 20px calc(24px + var(--sab)); } #welcome > div { width: min(440px, 100%); margin-inline: auto; } #welcome h1 { margin-bottom: 10px; } #welcome p { font-size: 16px; } #welcome > div > .primary { margin: 20px 0 12px; } #welcome .sample { margin-top: 14px; }
   [data-view=welcome] #shade { background: linear-gradient(to top, #0c1316 30%, #0c1316d9 46%, transparent 68%); }
   #table, .playing.folded #table { left: 0; right: 0; bottom: calc(var(--bar) + 112px); width: auto; transform: none; margin: 0 10px; padding: 12px 12px 10px; } #bj-line { font-size: 19px; } .score { gap: 2px 14px; } #table .row button:not(.round) { min-width: 74px; padding-inline: 12px; } #table .hint { display: none; }
+  .playing.folded #log { max-height: 88px; }
   .playing:not(.folded) #table { bottom: calc(var(--bar) + 50vh); }
 }

@@ -27,12 +27,12 @@ export function heard(text, open) {
 }
 
 export class Table {
-  // wallet: {balance, spend(n), earn(n), symbol}. speak(text): says a line aloud if her voice is on. remark(what): a line of her own, or null.
+  // wallet: the one Wallet the whole app shares. speak(text): says a line aloud if her voice is on. remark(what): a line of her own, or null.
   // move(name): plays one of her gestures. kept: small storage in this browser. changed(): the table opened or closed.
   constructor({ wallet, speak, remark, move, kept, changed, name }) {
     Object.assign(this, { wallet, speak, remark, move, kept, changed, name }); this.open = false; this.busy = false; this.onOpen = this.onClose = null;
     this.body = this.cards = this.follow = null; this.clock = 0; this.waits = []; this.run = 0; this.since = 0; this.streak = 0; this.hush = 0;
-    this.arms = { left: this.arm('left'), right: this.arm('right') }; this.lean = 0; this.leanTo = 0; this.nod = 0; this.nodTo = 0; this.dealing = false;
+    this.arms = { left: this.arm('left'), right: this.arm('right') }; this.lean = 0; this.leanTo = 0; this.eyes = 0; this.eyesTo = 0; this.eyesAt = new Vector3(0, TOP, PLACE.table.z); this.dealing = false;
     let saved = null; try { saved = JSON.parse(kept.get('blackjack')); } catch { /* start fresh */ }
     this.game = new Blackjack(saved?.game); this.stake = BETS.includes(saved?.stake) ? saved.stake : 20;
     for (const what of ['hit', 'stand', 'double', 'split', 'deal']) $(`bj-${what}`).onclick = () => this.press(what);
@@ -49,19 +49,19 @@ export class Table {
   // ---- opening and leaving ----
   async start() {
     if (this.open) return; this.open = true; this.changed(true); this.onOpen?.(); this.hint = null;
-    const going = this.game.phase === 'play'; this.busy = true; this.line(going ? 'Welcome back. We were in the middle of a hand.' : 'Have a seat. I’ll deal.', true); this.draw();
+    const going = this.game.phase === 'play'; this.busy = true; this.line(going ? 'Welcome back. We were in the middle of a hand.' : 'Let me sit down, then I’ll deal.', true); this.draw();
     if (this.body) await this.resume(); else { this.busy = false; this.draw(); }
-    if (this.open && !going) this.top();
+    if (this.open && !going) { this.line('Place your bet.'); this.top(); }
   }
   async resume() {
-    this.busy = true; const run = ++this.run; await this.cards.build(); if (!this.view) this.look(); await this.sit(); if (run !== this.run || !this.open) return;
+    this.busy = true; const run = ++this.run; await this.cards.build(); await this.sit(); if (run !== this.run || !this.open) return; if (!this.view) this.look();
     if (this.game.phase !== 'bet') { this.cards.restore(this.game); if (this.game.phase === 'over') this.cards.stacks.forEach(s => s && this.cards.drop(s)); }
     this.busy = false; this.draw();
   }
   async sit() {
     const b = this.body; if (!b) return; const seated = () => b.acting ? b.acting.posture === 'sit' : b.base['leftLeg.knee'] > 60;
     if (!seated()) { this.cards.show(false); b.play('sit'); await this.until(() => seated() && !b.busy, 14); }
-    if (this.open) this.cards.show(true); await this.until(() => this.cards.shown === 1 || !this.open, 2); this.seated = seated;
+    this.seated = seated; if (this.open) this.cards.show(true);
   }
   leave() {
     if (!this.open) return; this.open = false; this.run++; this.busy = false; this.dealing = false; this.hush++; this.keep(); this.cards?.show(false); this.line('');
@@ -71,15 +71,15 @@ export class Table {
   // Sits the camera in the player's seat. From there it is as free as ever.
   look() {
     const f = this.follow; if (!f) return; this.view = { goal: { ...f.goal }, slide: f.slide.clone(), held: f.held };
-    f.goal = { yaw: Math.round(f.goal.yaw / (2 * Math.PI)) * 2 * Math.PI, pitch: 0.31, zoom: 2.05 }; f.slide.set(0, -0.2, 0.42); f.held = 0.8;
+    f.goal = { yaw: Math.round(f.goal.yaw / (2 * Math.PI)) * 2 * Math.PI, pitch: 0.42, zoom: 2.35 }; f.slide.set(0, 0.25, 0.6); f.held = 4.4; // held at her middle, which stays put while she deals
   }
 
   // ---- money ----
-  get balance() { return this.wallet.balance; }
+  get balance() { return this.wallet.coins; }
   raise(by) { const i = BETS.indexOf(this.stake) + by; if (BETS[i] && (by < 0 || BETS[i] <= this.balance)) this.stake = BETS[i]; this.keep(); this.draw(); }
   fit() { while (this.stake > this.balance && BETS.indexOf(this.stake) > 0) this.stake = BETS[BETS.indexOf(this.stake) - 1]; }
-  // Nobody is ever stuck: out of chips, she stakes them.
-  async top() { this.fit(); if (this.balance >= BETS[0]) { this.draw(); return; } await this.wallet.earn(STAKE); this.fit(); this.line(`You’re out of chips, so here’s ${STAKE}. On the house.`, true); this.draw(); }
+  // Nobody is ever stuck: out of coins, she stakes them.
+  async top() { this.fit(); if (this.balance >= BETS[0]) { this.draw(); return; } await this.wallet.earn(STAKE, 'from Mira'); this.fit(); this.line(`You’re out of coins, so here’s ${STAKE}. On the house.`, true); this.draw(); }
 
   // ---- playing ----
   can(what) {
@@ -97,12 +97,12 @@ export class Table {
     return true;
   }
   async press(what) {
-    if (!this.can(what)) return; this.busy = true; const run = this.run, on = () => run === this.run && this.open; this.hush++; this.draw();
+    if (!this.can(what)) return; this.busy = true; if (what === 'deal') this.line('Good luck.'); const run = this.run, on = () => run === this.run && this.open; this.hush++; this.draw();
     const cost = what === 'deal' ? this.stake : ['double', 'split'].includes(what) ? this.game.hand.bet : 0;
-    if (cost && !await this.wallet.spend(cost)) { this.busy = false; this.line('Your chips didn’t go through. Try that again.'); this.draw(); return; }
+    if (cost && !await this.wallet.spend(cost, 'blackjack')) { this.busy = false; this.line('Your coins didn’t go through. Try that again.'); this.draw(); return; }
     const hand = this.game.at, out = what === 'deal' ? this.game.deal(this.stake) : this.game.act(what), end = out.at(-1).type === 'settle' ? out.at(-1) : null;
     this.keep(); // saved, and paid, before it is acted out, so closing the page changes nothing
-    const paid = end?.back ? this.wallet.earn(end.back) : null; this.due = end?.back ?? 0;
+    const paid = end?.back ? this.wallet.earn(end.back, 'blackjack') : null; this.due = end?.back ?? 0;
     if (this.cards && this.body) {
       if (!this.seated?.()) { this.line('Coming back to the table.'); await this.sit(); if (!on()) return; }
       if (what === 'deal') { if (this.cards.dealer.length) { this.sweep(); await this.wait(0.55); } this.cards.bet(0, this.stake); }
@@ -150,7 +150,8 @@ export class Table {
     C.send(o); C.arrange(o); C.flights.find(f => f.o === o).to ??= spot; await this.wait(0.12); this.draw(); if (e.to === 'player') this.glance(false);
   }
   async sweep() { this.cards.collect(); this.reach('left', new Vector3(0.1, TOP + 0.06, SHOE.z + 0.12), 0.25).then(() => this.reach('left', new Vector3(0.42, TOP + 0.06, SHOE.z + 0.04), 0.35)).then(() => this.home('left')); await this.wait(0.2); this.cards.clear(); }
-  glance(down) { this.nodTo = down ? 13 : 0; if (this.body) this.body.gazeName = down ? 'down' : 'viewer'; }
+  // She watches the cards as she deals them, and you the rest of the time.
+  glance(down) { this.eyesTo = down ? 1 : 0; }
   // Where a hand rests between moves: on the edge of the table.
   at(side) { return new Vector3(SIDE[side] * 0.19, TOP + 0.05, PLACE.table.z - PLACE.table.depth / 2 + 0.07); }
   arm(side) { const p = this.at(side); return { side, w: 0, now: p.clone(), from: p.clone(), to: p.clone(), t: 1, seconds: 1 }; }
@@ -174,9 +175,10 @@ export class Table {
       const holds = a.side === 'right' && this.dealing, to = { [`${R}out`]: p.x * s - 0.02, [`${R}up`]: p.y - 1.38, [`${R}front`]: p.z - 0.02 };
       const look = { [`${a.side}Arm.palm`]: 82, [`${a.side}Arm.wrist`]: -14, [`${a.side}Hand.thumb`]: holds ? 0.45 : 0.2, [`${a.side}Hand.index`]: holds ? 0.3 : 0.16, [`${a.side}Hand.middle`]: holds ? 0.34 : 0.2, [`${a.side}Hand.ring`]: holds ? 0.5 : 0.24, [`${a.side}Hand.pinky`]: holds ? 0.55 : 0.28 };
       b.touch[a.side] = { reach: a.w }; for (const j in to) { b.base[j] = to[j]; b.speed[j] = 0; } for (const j in look) b.base[j] = rest(j) + (look[j] - rest(j)) * a.w;
+      if (a.w > 0.99) for (const k of ['forward', 'out', 'twist', 'elbow', 'wave']) b.base[`${a.side}Arm.${k}`] = rest(`${a.side}Arm.${k}`); // clears what a move cut short left behind
     }
-    const moved = Math.abs(this.leanTo) + Math.abs(this.lean) + Math.abs(this.nod) + Math.abs(this.nodTo) > 0.05;
-    this.lean += (this.leanTo - this.lean) * near(4); this.nod += (this.nodTo - this.nod) * near(7); if (moved && (hers || !b.busy)) { b.base['torso.bend'] = Math.abs(this.lean) < 0.05 ? 0 : this.lean; b.base['head.nod'] = Math.abs(this.nod) < 0.05 ? 0 : this.nod; }
+    if (hers || Math.abs(this.lean) > 0.05) { this.lean += (this.leanTo - this.lean) * near(4); if (hers || !b.busy) b.base['torso.bend'] = Math.abs(this.lean) < 0.05 ? 0 : this.lean; }
+    this.eyes += ((sat ? this.eyesTo : 0) - this.eyes) * near(9); if (this.eyes > 0.02 && b.viewer) { this.eyesAt.lerp(this.arms.right.now, near(8)); b.viewer = b.viewer.clone().lerp(this.eyesAt, this.eyes); }
   }
   let(side) { const b = this.body; b.touch[side] = {}; for (const j of ['Arm.palm', 'Arm.wrist', 'Hand.thumb', 'Hand.index', 'Hand.middle', 'Hand.ring', 'Hand.pinky']) b.base[side + j] = rest(side + j); }
   // Just after her body has moved: cards follow her fingers.
