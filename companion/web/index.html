@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Marcellus&display=swap">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="music.css">
+<link rel="stylesheet" href="options.css">
 <link rel="stylesheet" href="photo.css">
 <link rel="stylesheet" href="phone.css">
 <link rel="stylesheet" href="activities.css">
@@ -28,6 +29,7 @@
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19.5v-15M5.5 11 12 4.5l6.5 6.5"/></symbol>
   <symbol id="i-move" viewBox="0 0 24 24"><circle cx="12" cy="4.7" r="1.9"/><path d="M4.5 6.5 9 10.2h6l4.5-3.7M9.5 10.2v5L7.5 21M14.5 10.2v5l2 5.8M9.5 15.2h5"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 8h14M5 16h14"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17.500 7H20M4 12h2.500M11 12h9M4 17h8M16.500 17H20"/><circle cx="15.200" cy="7" r="2.200"/><circle cx="8.700" cy="12" r="2.200"/><circle cx="14.200" cy="17" r="2.200"/></symbol>
   <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.6 14.6 12 12 16.4 9.4 12Z"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
 </defs></svg>
@@ -56,11 +58,12 @@
   <button data-go="store"><svg><use href="#i-store"/></svg>Store</button>
   <button data-go="memories"><svg><use href="#i-memories"/></svg>Memories</button>
   <button data-go="profile"><svg><use href="#i-profile"/></svg>Profile</button>
+  <button data-go="options" id="nav-settings"><svg><use href="#i-settings"/></svg>Settings</button>
 </nav>
 
 <!-- Everything extra goes in #more, one button a line, so the picture stays clear. -->
 <div id="views"><button type="button" id="open-more" class="round" aria-label="More" title="More" aria-expanded="false" aria-controls="more"><svg><use href="#i-more"/></svg></button>
-  <div id="more" role="group" aria-label="More" hidden><button id="open-photo">Take a photo</button><button id="open-music">Music</button><button id="look-at" hidden></button><button id="see-dog" hidden>See Ruby</button><button id="reset-view">Reset view</button><button id="speaks" aria-pressed="true" hidden>Voice on</button></div>
+  <div id="more" role="group" aria-label="More" hidden><button id="open-photo">Take a photo</button><button id="open-music">Music</button><button id="look-at" hidden></button><button id="see-dog" hidden>See Ruby</button><button id="reset-view">Reset view</button><button id="speaks" aria-pressed="true" hidden>Voice on</button><button id="more-settings" data-go="options">Settings</button></div>
 </div>
 <div id="stick" aria-hidden="true"><i></i></div>
 <p id="hint"><span class="mouse"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or click to walk, <kbd>Shift</kbd> to run, <kbd>E</kbd> to sit, scroll in for first person, <kbd>Enter</kbd> to chat</span><span class="touch">Push the circle or tap the floor to walk. Pinch in for first person</span></p>
@@ -126,7 +129,7 @@
 </section>
 
 <section id="profile-page" class="sheet" aria-labelledby="profile-title" hidden>
-  <h1 id="profile-title">Profile</h1>
+  <div class="title-row"><h1 id="profile-title">Profile</h1><button type="button" id="open-settings-here"><svg><use href="#i-settings"/></svg>Settings</button></div>
   <form id="settings-form">
     <h2>Who she is</h2>
     <label for="set-name">Name</label><input id="set-name" maxlength="40">
@@ -146,11 +149,9 @@
   <h2>Your account</h2>
   <p>You’re using <span class="her">Mira</span> through Claude. An account of your own is still to come.</p>
   <div class="row"><claude-share></claude-share><button id="leave">Back to the welcome page</button></div>
-  <h2>Start over</h2>
-  <p>Erases every chat and memory. Her name, personality, voice and what you bought stay.</p>
-  <button type="button" class="danger" id="clear">Erase chat and memories</button>
-  <p id="clear-status" role="status"></p>
 </section>
+
+<section id="options-page" class="sheet" aria-labelledby="options-title" hidden></section>
 
 <script type="module" src="app.js"></script>
 </body>
