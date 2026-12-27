@@ -162,6 +162,8 @@ def reshape(o, fn, lids=False):
 head.data.calc_loop_triangles(); ROUND = np.mean([np.linalg.norm(old[old[:, 0] * k > 0] - e, axis=1).mean() for k, e in zip((1, -1), EYES)]) * EYE_SCALE
 new_face = Face(co(head.data.vertices), np.array([t.vertices[:] for t in head.data.loop_triangles]), EYES, ROUND, f'{MAKEHUMAN}/makehuman/data')
 for o in (head, lashes): reshape(o, new_face)
+inward = np.array([v.normal * -.0045 * min(1, max(0, (1.462 - v.co.z) / .030)) for v in head.data.vertices])  # the foot of her neck stays under any collar
+for d in [head.data.vertices] + [k.data for k in head.data.shape_keys.key_blocks]: d.foreach_set('co', (co(d) + inward).ravel())
 reshape(legs, lambda P: slim_shape(P, JOINTS))
 for v, n in [(v, v.normal.copy()) for v in legs.data.vertices]: v.co -= n * .007 * min(1, max(0, (v.co.z - .900) / .025))  # tucked in where the jacket covers them
 

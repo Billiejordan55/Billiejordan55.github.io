@@ -27,11 +27,11 @@ flat = (1 - lips) * (1 - hairy) * (1 - np.clip(eyes * 1.5, 0, 1)); mid, low = g(
 c = c - ((mid - low) * .80 * flat[..., None]); c = c + (c - g(c, 3.2)) * .45
 
 # Rested skin: lift the brown shade painted round the eyes and beside the nose and mouth, and add a little colour high on the cheeks.
-tired = np.clip(spot(450, 330, 190, 75) + spot(1028, 330, 190, 75) + .8 * spot(470, 470, 170, 50) + .8 * spot(1008, 470, 170, 50) + .5 * spot(560, 760, 60, 130) + .5 * spot(918, 760, 60, 130) + .5 * spot(738, 1010, 180, 40), 0, 1) * (1 - hairy) * (1 - lips)
-clear = np.median(low[int(560 * K):int(700 * K), int(250 * K):int(420 * K)].reshape(-1, 3), 0); c = c + (clear - low) * (.62 * tired)[..., None]
+tired = np.clip(spot(450, 330, 190, 75) + spot(1028, 330, 190, 75) + .8 * spot(470, 470, 170, 50) + .8 * spot(1008, 470, 170, 50) + .5 * spot(560, 760, 60, 130) + .5 * spot(918, 760, 60, 130) + .9 * spot(738, 785, 210, 60) + .8 * spot(540, 900, 60, 70) + .8 * spot(936, 900, 60, 70) + .6 * spot(738, 1010, 200, 45), 0, 1) * (1 - hairy) * (1 - lips)
+clear = np.median(low[int(560 * K):int(700 * K), int(250 * K):int(420 * K)].reshape(-1, 3), 0); c = c + (clear - low) * (.85 * tired)[..., None]
 # The corners of the mouth: the photograph holds a dark crease there, which would show as a line when her lips narrow.
 corner = np.clip(spot(533, 885, 34, 15) + spot(939, 885, 34, 15), 0, 1) * .85; c = c + np.maximum(0, g(c, 26) - c) * corner[..., None]
-blush = (spot(330, 590, 150, 110) + spot(1148, 590, 150, 110))[..., None]; c = c * (1 + blush * np.array([.015, -.05, -.035]))
+blush = (spot(330, 590, 150, 110) + spot(1148, 590, 150, 110))[..., None]; c = c * (1 + blush * np.array([.030, -.075, -.050]))
 
 # Pores: small pits, denser and larger on the nose and inner cheeks.
 h = np.zeros((N, N), np.float32); n = 30000; px, py = rng.integers(0, N, n), rng.integers(0, N, n); size = rng.uniform(.6, 1.0, n)
@@ -65,12 +65,12 @@ for mirror in (False, True):
         a = np.interp(t, [0, .10, .25, .6, 1], [84, 62, 34, 14, -16]) + v * np.interp(t, [0, .2, .5, 1], [4, 16, 24, 10]) + rng.normal(0, 7); a = np.radians(a)
         l = np.interp(t, [0, .3, .8, 1], [30, 38, 34, 22]) * rng.uniform(.65, 1.1); bend = rng.normal(-.18, .12); pts = []
         for q in np.linspace(0, 1, 9): b = a + bend * q; pts.append(((fx(p[0] - np.cos(b) * l * q)) * K * ss, (p[1] - np.sin(b) * l * q) * K * ss))
-        edge = .35 + .65 * min(1, t / .16, (1 - abs(v)) * 3 + .4); f = int(rng.uniform(150, 235) * edge); w = rng.uniform(2.4, 4.2); sh = int(rng.uniform(40, 220))
+        edge = .35 + .65 * min(1, t / .16, (1 - abs(v)) * 3 + .4); f = int(rng.uniform(175, 250) * edge); w = rng.uniform(2.4, 4.2); sh = int(rng.uniform(40, 220))
         for j in range(8): H.line(pts[j:j + 2], fill=max(20, int(f * (1 - .5 * (j / 8) ** 2))), width=max(1, round(w * (1 - j / 10)))); TD.line(pts[j:j + 2], fill=sh, width=4)
 band = np.asarray(band.filter(ImageFilter.GaussianBlur(11)), np.float32) / 255
 strands = np.asarray(hair.resize((N, N), Image.LANCZOS), np.float32) / 255; tone = np.asarray(tone.resize((N, N), Image.BILINEAR), np.float32) / 255
 clean = g(c, 26); clean = clean * (1 + .25 * (1 - smooth(.3, .55, clean.mean(2)))[..., None]) + (c - g(c, 3)) * .4
-c = c * (1 - .80 * band[..., None]) + clean * .80 * band[..., None]; c = c * (1 - .24 * g(band, 5)[..., None] * np.array([.8, 1, 1.1]))
+c = c * (1 - .80 * band[..., None]) + clean * .80 * band[..., None]; c = c * (1 - .32 * g(band, 5)[..., None] * np.array([.8, 1, 1.1]))
 tint = np.array([.085, .052, .036]) + (np.array([.17, .105, .07]) - np.array([.085, .052, .036])) * tone[..., None]
 c = c * (1 - (.96 * strands)[..., None]) + tint * (.96 * strands)[..., None]; height += strands * .5
 

@@ -9,10 +9,10 @@ from scipy.spatial import cKDTree
 
 # How far each MakeHuman shape is applied. '@' stands for left and right.
 DESIGN = {'caucasian-female-young': 1, 'universal-female-young-averagemuscle-averageweight': 1, 'female-young-averagemuscle-averageweight-idealproportions': .6,
-    'head-oval': .85, 'head-invertedtriangular': .45, 'head-fat-decr': .45, '@-cheek-bones-incr': .45, '@-cheek-inner-decr': .25, 'chin-width-decr': .70, 'chin-jaw-drop-decr': .45, 'chin-triangle': .35, 'chin-prominent-incr': .15,
+    'head-oval': .85, 'head-invertedtriangular': .45, 'head-fat-decr': .42, '@-cheek-bones-incr': .22, '@-cheek-volume-incr': .15, 'chin-width-decr': .70, 'chin-jaw-drop-decr': .45, 'chin-triangle': .35, 'chin-prominent-incr': .15,
     'nose-scale-horiz-decr': .55, 'nose-scale-vert-decr': .15, 'nose-point-up': .20, 'nose-hump-decr': .5, 'nose-point-width-decr': .2, 'nose-nostrils-width-decr': .4, 'nose-width3-decr': .3, 'nose-volume-decr': .3, 'nose-scale-depth-decr': .2,
-    'mouth-lowerlip-volume-incr': .55, 'mouth-upperlip-volume-incr': .55, 'mouth-lowerlip-height-incr': .30, 'mouth-upperlip-height-incr': .40, 'mouth-angles-up': .75, 'mouth-cupidsbow-incr': .3, 'mouth-scale-horiz-incr': .15,
-    '@-eye-trans-in': .45, '@-eye-scale-incr': .80, '@-eye-height2-incr': .65, '@-eye-corner2-up': .55, 'eyebrows-trans-up': .4, 'eyebrows-angle-up': .3}
+    'mouth-lowerlip-volume-incr': .55, 'mouth-upperlip-volume-incr': .55, 'mouth-lowerlip-height-incr': .30, 'mouth-upperlip-height-incr': .12, 'mouth-trans-down': .25, 'mouth-angles-up': .75, 'mouth-cupidsbow-incr': .3, 'mouth-scale-horiz-incr': 0,
+    '@-eye-trans-in': .45, '@-eye-scale-incr': .60, '@-eye-height2-incr': .55, '@-eye-corner2-up': .55, 'eyebrows-trans-up': .4, 'eyebrows-angle-up': .3}
 
 # The same places on the front of both faces (x, z): first on the Rocketbox head, then on MakeHuman's plain young woman scaled to the same eyes.
 PAIRS = [((.0152, 1.6095), (.0150, 1.6103)), ((.0330, 1.6168), (.0320, 1.6170)), ((.0240, 1.6152), (.0235, 1.6153)), ((.0412, 1.6150), (.0388, 1.6166)), ((.0474, 1.6100), (.0440, 1.6110)),
@@ -40,8 +40,8 @@ def makehuman(data, weights):
                 if p and p[0].isdigit(): V[int(p[0])] += np.array([float(x) for x in p[1:4]]) * k
     return np.c_[V[:, 0], -V[:, 2], V[:, 1]], F, G
 
-def small_jaw(P, narrow=.095, short=.0050):  # tapers the face from the cheekbones down and lifts the chin; the mouth keeps its width
-    x, y, z = P.T; back = (1 - smooth(.060, .105, y)); low = 1 - smooth(1.530, 1.545, z); w = (1 - smooth(1.540, 1.618, z)) * smooth(1.478, 1.506, z) * back * np.maximum(low, smooth(.016, .040, np.abs(x)))
+def small_jaw(P, narrow=.080, short=.0025):  # tapers the face from the cheekbones down and lifts the chin; the mouth keeps its width
+    x, y, z = P.T; back = (1 - smooth(.060, .105, y)); low = 1 - smooth(1.530, 1.545, z); w = (1 - smooth(1.532, 1.600, z)) * smooth(1.478, 1.506, z) * back * np.maximum(low, smooth(.016, .040, np.abs(x)))
     return np.c_[x * (1 - narrow * w), y, z + short * (1 - smooth(1.524, 1.548, z)) * smooth(1.482, 1.510, z) * back]
 
 class Face:
@@ -76,6 +76,8 @@ class Face:
         E = np.r_[t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]; E = np.r_[E, E[:, ::-1]]; deg = np.bincount(E[:, 0], minlength=len(R))[:, None]; m = off * ok[:, None]
         for _ in range(6): a = np.zeros_like(m); np.add.at(a, E[:, 0], m[E[:, 1]]); m = m * .4 + a / np.maximum(deg, 1) * .6
         self.near, self.settle = cKDTree(rest), m; self.eyes = eyes
+        nose, top, seam, low, corner, brow = self(np.array([front(here, *a)[0] for a in ((0, 1.5700), (.0060, 1.5574), (0, 1.5497), (0, 1.5410), (.0230, 1.5490), (.0300, 1.6310))])) * 1000
+        print('millimetres: nose to lip %.1f, upper lip %.1f, lower lip %.1f, mouth %.1f, brow over pupil %.1f' % (nose[2] - top[2], top[2] - seam[2], seam[2] - low[2], corner[0] * 2, brow[2] - eyes[0][2] * 1000))
     def warp(self, P): return P + np.linalg.norm(P[:, None] - self.S[None], axis=2) @ self.W[:-4] + np.c_[np.ones(len(P)), P] @ self.W[-4:]
     def __call__(self, P):
         P = np.array(P, float); d, i = self.near.query(P, k=4); w = 1 / (d + 1e-6) ** 2; out = self.warp(P) + (self.settle[i] * (w / w.sum(1)[:, None])[..., None]).sum(1)
