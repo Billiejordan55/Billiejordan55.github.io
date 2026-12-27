@@ -24,7 +24,16 @@ Epic's own examples for each call are in `Engine/Plugins/MetaHuman/MetaHumanChar
 - High-collared gold, black and red brocade jacket. The wardrobe is unlikely to have one, so this test uses the closest dark, high-necked top.
 - Dim, cool light with a warm rim (`Scripts/build_scene.py`).
 
+## On a PC with 16 GB of memory
+
+Epic recommends 32 GB for making MetaHumans, so work in the lightest way first.
+
+- Close browsers and everything else, and let Windows manage the page file. Keep at least 30 GB free on its drive.
+- Run each stage of `make_mira.py` in a freshly started editor, and close MetaHuman Creator before `build`.
+- Request 2K skin textures rather than 4K or 8K. Build at `MEDIUM` first, and try `HIGH` only after that works.
+- If `build` still runs out of memory, build and package her on a rented PC, then run the packaged app here.
+
 ## If it's too slow
 
-Change one thing at a time and measure again: hair cards instead of strands, `build_quality` to `MEDIUM`, fewer shadow-casting lamps,
+Change one thing at a time and measure again: hair cards instead of strands, `build_quality` to `LOW`, fewer shadow-casting lamps,
 then `r.ScreenPercentage` 75. If graphics memory is the limit, lower `r.Streaming.PoolSize`.
