@@ -196,11 +196,15 @@ export function buildRoom(scene, renderer, base = 'room/') {
   const loader = new THREE.TextureLoader(), sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy()), load = async (name, colour = true) => { const t = await loader.loadAsync(base + name); if (colour) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = sharp; return t; };
   const glass = (shader, z, more) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(8, 2.6).translate(0, 1.5, z), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }', fragmentShader: shader, ...more })); m.name = 'window'; return m; };
   // Her bones and the clock are read just before drawing, so the app has nothing to call each frame.
-  let bones = null; const at = new THREE.Vector3(), still = matchMedia('(prefers-reduced-motion: reduce)');
+  let bones = null, lights = null; const at = new THREE.Vector3(), still = matchMedia('(prefers-reduced-motion: reduce)');
   const prepare = () => {
     shared.time.value = still.matches ? 40 : performance.now() / 1000 % 3600;
     if (!bones) { const f = BONES.map(([n]) => scene.getObjectByName(n)); if (f.every(Boolean)) bones = f; }
     bones?.forEach((b, i) => { at.setFromMatrixPosition(b.matrixWorld); shared.body.value[i].set(at.x, at.y, at.z, BONES[i][1]); });
+    // Her lights go where she goes, so she looks as good on the sofa as in the middle of the room.
+    if (!bones) return; const hips = shared.body.value[4];
+    if (!lights) { lights = []; scene.traverse(o => { if (o.isSpotLight) { o.userData.home = o.position.clone(); lights.push([o, o.position.clone(), o.target.position.clone()]); } }); }
+    for (const [l, from, to] of lights) { l.position.set(from.x + hips.x, from.y, from.z + hips.z); l.target.position.set(to.x + hips.x, to.y, to.z + hips.z); }
   };
   const ready = (async () => {
     const [data, map, floor, gloss, far, near] = await Promise.all([fetch(`${base}room.json`).then(r => { if (!r.ok) throw new Error(`room.json: ${r.status}`); return r.json(); }), load('room.webp'), load('floor.webp'), load('floor-gloss.webp', false), load('city-far.webp'), load('city-near.webp')]);
@@ -216,5 +220,5 @@ export function buildRoom(scene, renderer, base = 'room/') {
 // Changes the apartment's mood. `scene` may still be loading.
 export function setRoom(scene, id) {
   const m = MOODS[id] ?? MOODS.dawn; shared.inside.value.setRGB(...m.inside); shared.outside.value.setRGB(...m.city);
-  scene.traverse(o => { if (o.isSpotLight && o.position.z < 0) { o.userData.first ??= o.color.clone(); if (m.rim) o.color.set(m.rim); else o.color.copy(o.userData.first); } });
+  scene.traverse(o => { if (o.isSpotLight && (o.userData.home ?? o.position).z < 0) { o.userData.first ??= o.color.clone(); if (m.rim) o.color.set(m.rim); else o.color.copy(o.userData.first); } });
 }

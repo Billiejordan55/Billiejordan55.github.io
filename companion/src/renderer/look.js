@@ -1,73 +1,32 @@
 import * as THREE from 'three';
-import { buildRoom } from './room.js';
-
-// Light passes a little way into skin, so shadows soften and turn red at their edge instead of going straight to black.
-const WRAP = 'void RE_Direct_Physical(';
-function skin(m, wrap, pores) {
-  const lit = THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;',
-    `float rawNL = dot( geometryNormal, directLight.direction ); vec3 wrapBy = vec3( ${wrap} );
-     vec3 softNL = saturate( ( rawNL + wrapBy ) / ( ( 1.0 + wrapBy ) * ( 1.0 + wrapBy ) ) );
-     vec3 irradiance = dotNL * directLight.color; vec3 skinIrradiance = softNL * directLight.color;`)
-    .replace(/reflectedLight\.directDiffuse \+= irradiance \* BRDF_Lambert/g, 'reflectedLight.directDiffuse += skinIrradiance * BRDF_Lambert');
-  if (!lit.includes(WRAP) || !lit.includes('skinIrradiance * BRDF_Lambert')) return m; // a different three.js: plain skin still works
-  m.onBeforeCompile = s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', lit);
-    if (!pores) return;
-    // Fine pores, and skin that is shinier on the nose, lips and forehead than on the cheeks.
-    s.uniforms.poreMap = { value: poreTexture() };
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D poreMap;')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        vec3 pore = texture2D( poreMap, vMapUv * 26.0 ).xyz * 2.0 - 1.0;
-        normal = normalize( normal + ( tbn[0] * pore.x + tbn[1] * pore.y ) * 0.16 );`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        float redness = saturate( ( diffuseColor.r - diffuseColor.g * 1.45 ) * 3.2 );
-        roughnessFactor -= redness * 0.10 + ( texture2D( poreMap, vMapUv * 9.0 ).z - 0.9 ) * 0.5;`);
-  };
-  return m;
-}
-let pores;
-function poreTexture() {
-  if (pores) return pores;
-  const n = 256, h = new Float32Array(n * n), at = (x, y) => h[((y + n) % n) * n + (x + n) % n];
-  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 1500; i++) {
-    const cx = rnd() * n, cy = rnd() * n, r = 1.6 + rnd() * 2.4, d = 0.4 + rnd() * 0.6;
-    for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) { const X = Math.floor(cx) + x, Y = Math.floor(cy) + y; h[((Y + n) % n) * n + (X + n) % n] -= d * Math.exp(-((X - cx) ** 2 + (Y - cy) ** 2) / (r * r)); }
-  }
-  const px = new Uint8Array(n * n * 4);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const v = new THREE.Vector3((at(x - 1, y) - at(x + 1, y)) * 0.9, (at(x, y - 1) - at(x, y + 1)) * 0.9, 1).normalize();
-    px.set([v.x * 127 + 128, v.y * 127 + 128, v.z * 127 + 128, 255], (y * n + x) * 4);
-  }
-  pores = new THREE.DataTexture(px, n, n); pores.wrapS = pores.wrapT = THREE.RepeatWrapping; pores.magFilter = THREE.LinearFilter; pores.minFilter = THREE.LinearMipmapLinearFilter;
-  pores.generateMipmaps = true; pores.anisotropy = 8; pores.needsUpdate = true; return pores;
-}
+import { skin, eyes, hair, watchLids, combStrands } from './skin.js';
+import { buildRoom, neonGlow } from './room.js';
 
 const MADE = {
-  skin: o => skin(new THREE.MeshPhysicalMaterial({ ...o, roughness: 0.5, specularIntensity: 0.7, color: '#f3e4dd', normalScale: new THREE.Vector2(0.7, 0.7) }), '0.26, 0.09, 0.05', true),
-  hands: o => skin(new THREE.MeshPhysicalMaterial({ ...o, roughness: 0.55, specularIntensity: 0.6, color: '#f3e4dd' }), '0.26, 0.09, 0.05', false),
-  eyes: o => new THREE.MeshPhysicalMaterial({ map: o.map, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.03, color: '#d9d4d0', envMapIntensity: 1.4 }),
-  hair: o => new THREE.MeshPhysicalMaterial({ map: o.map, vertexColors: true, envMapIntensity: 0.6, roughness: 0.5, anisotropy: 0.8, anisotropyRotation: Math.PI / 2, specularIntensity: 0.4, specularColor: new THREE.Color('#ffdcc0'), side: THREE.DoubleSide, alphaTest: 0.8 }),
+  skin, hands: skin, eyes, hair,
   lashes: o => new THREE.MeshStandardMaterial({ map: o.map, color: '#0c0807', roughness: 0.9, side: THREE.DoubleSide, transparent: true, depthWrite: false, alphaTest: 0.02 }),
-  brocade: o => new THREE.MeshPhysicalMaterial({ ...o, metalness: 1, roughness: 1, sheen: 0.25, sheenRoughness: 0.4, sheenColor: new THREE.Color('#5a3a22'), side: THREE.DoubleSide, envMapIntensity: 1.5 }),
-  trousers: o => new THREE.MeshStandardMaterial({ ...o, roughness: 0.62 }),
+  brocade: o => new THREE.MeshPhysicalMaterial({ ...o, normalScale: new THREE.Vector2(1, -1), metalness: 1, roughness: 1, sheen: 0.25, sheenRoughness: 0.4, sheenColor: new THREE.Color('#5a3a22'), side: THREE.DoubleSide, envMapIntensity: 1.5 }),
+  trousers: o => new THREE.MeshStandardMaterial({ ...o, normalScale: new THREE.Vector2(1, -1), roughness: 0.62 }),
   buttons: () => new THREE.MeshStandardMaterial({ color: '#b08a45', metalness: 1, roughness: 0.28 }),
 };
 export function dress(model, renderer) {
-  const made = {}, soft = [], sharp = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+  const made = {}, soft = [], eye = []; let face = null; const sharp = Math.min(16, renderer.capabilities.getMaxAnisotropy());
   model.traverse(o => {
     if (!o.isMesh) return;
     const n = o.material.name, m = o.material; o.frustumCulled = false; o.receiveShadow = !/hair|lashes/.test(n); o.castShadow = !/eyes|lashes/.test(n);
     if (!made[n] && MADE[n]) {
       const maps = {}; for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (m[k]) { maps[k] = m[k]; m[k].anisotropy = sharp; }
+      if (n === 'skin' && m.emissiveMap && m.aoMap) { maps.close = m.emissiveMap; maps.fine = m.aoMap; maps.close.anisotropy = maps.fine.anisotropy = sharp; } // the close-up pictures, see avatar/pack.py
       made[n] = Object.assign(MADE[n](maps), { name: n });
     }
     if (made[n]) o.material = made[n];
-    if (n === 'hair') soft.push(o);
+    if (n === 'hair') { combStrands(o.geometry); soft.push(o); }
+    if (n === 'eyes') eye.push(o); if (n === 'skin') face = o;
   });
+  for (const o of eye) watchLids(o, face);
   // A second, see-through pass gives the hair fine soft edges round the solid strands.
   for (const o of soft) {
-    const s = o.clone(), m = o.material.clone(); Object.assign(m, { transparent: true, depthWrite: false, alphaTest: 0.02, name: 'hair-edges' });
+    const s = o.clone(), m = hair(o.material); Object.assign(m, { transparent: true, depthWrite: false, alphaToCoverage: false, alphaTest: 0.02, name: 'hair-edges' });
     s.material = m; s.castShadow = false; s.renderOrder = 2; s.frustumCulled = false; o.parent.add(s); if (s.isSkinnedMesh) s.bind(o.skeleton, o.bindMatrix);
   }
 }
@@ -90,7 +49,7 @@ export function setTheScene(scene, renderer) {
   spot('#e6eef0', 27, [-1.7, 2.3, 2.6], [0, 1.2, 0], 0.5, true); spot('#a3bcc6', 8, [2.4, 1.5, 2.4], [0, 1.2, 0], 0.6);
   spot('#ffbd85', 26, [1.5, 2.3, -2.0], [0, 1.4, 0], 0.55, true, 2); spot('#ffcfa3', 16, [-1.7, 2.1, -1.9], [0, 1.4, 0], 0.55, true, 2);
 
-  buildRoom(scene, renderer);
+  buildRoom(scene, renderer); neonGlow.value = 0.3; // film.js adds the rest of the glow
 }
 
 // Lowers the sharpness a step when the graphics card can't keep up, and raises it again when there is room. Smooth motion matters more than extra pixels.

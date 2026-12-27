@@ -5,7 +5,7 @@
   "main": "src/main.js",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "build": "esbuild src/renderer/app.js --bundle --format=iife --minify --outfile=build/web/app.js && cp src/renderer/index.html src/renderer/style.css assets/character.glb build/web/ && cp -r web/room web/motions.json build/web/",
+    "build": "esbuild src/renderer/app.js --bundle --format=iife --minify --outfile=build/web/app.js && cp src/renderer/index.html src/renderer/style.css build/web/ && cp assets/character-web.glb build/web/character.glb && cp -r web/room web/motions.json build/web/",
     "start": "npm run build && electron .",
     "dist": "npm run build && electron-builder --win zip --x64"
   },
