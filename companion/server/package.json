@@ -1,0 +1,20 @@
+{
+  "name": "companion-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Accounts, storage and chat access for the standalone version of Mira",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "npm run build && wrangler d1 migrations apply DB --local && wrangler dev",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "schema": "node schema.mjs"
+  },
+  "dependencies": {
+    "better-auth": "^1.7.32"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "wrangler": "^4.177.0"
+  }
+}
