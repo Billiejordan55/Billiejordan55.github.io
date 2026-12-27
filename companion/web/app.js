@@ -13,6 +13,7 @@ import { Mind, explain, opening, dayPart } from './mind.js';
 import { DEFAULTS } from './prompts.js';
 import { ROOMS, buildStore, paintRoom } from './shop.js';
 import { code, hearing } from './language.js';
+import { learnWords } from './lipsync.js';
 import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
 import { Table } from './table.js';
@@ -24,6 +25,8 @@ import { Music, musicCommand, musicPanel } from './music.js';
 import { Groove } from './renderer/groove.js';
 import { Record } from './renderer/record.js';
 
+// How English words are said, for her lips. Until it arrives, or without it, they follow spelling rules.
+fetch('words.txt').then(r => r.ok ? r.text() : Promise.reject(new Error(`words.txt: ${r.status}`))).then(learnWords).catch(e => console.warn('Pronunciations not loaded.', e));
 const CHARACTER_BYTES = 19291172;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind();
@@ -315,7 +318,8 @@ async function startVoice() {
   use('tts')?.then(tts => {
     if (!tts) return;
     voice = new Voice(tts); if (mind.person.voice in VOICES) voice.voice = mind.person.voice;
-    voice.onState = s => { $('hush').hidden = s === 'idle'; showTalk(); if (s === 'idle' || talk?.call) talk?.resume(); };
+    voice.pace = Math.min(1.8, Math.max(0.55, +kept.get('pace') || 1)); // how fast this voice turned out to talk last time
+    voice.onState = s => { if (s === 'idle') kept.set('pace', voice.pace.toFixed(3)); $('hush').hidden = s === 'idle'; showTalk(); if (s === 'idle' || talk?.call) talk?.resume(); };
     $('set-voice').replaceChildren(...Object.entries(VOICES).map(([value, name]) => Object.assign(document.createElement('option'), { value, textContent: name })));
     $('set-voice').value = shownVoice = voice.voice; if (restoreVoice) $('set-voice').value = restoreVoice;
     showSpeaks(); showEdits(); $('speaks').hidden = $('voice').hidden = $('voice-settings').hidden = false;

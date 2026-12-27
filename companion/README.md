@@ -27,7 +27,7 @@ When the user opens the page after four hours or more, she greets them first, to
 
 `web/manner.js` lets her pick up a little of how the user writes: emoji, message length, casual or tidy typing and favourite words. It is worked out on the page from their last 40 messages, with no extra Claude call and nothing extra saved. Her chosen personality always comes first. Emoji are shown but not spoken (`speakable` in `web/voice.js`).
 
-`web/voice.js` is her voice (browser version only). claude.ai speaks and listens (the `tts` and `dictation` page capabilities) and never gives the page any sound, so the mouth shapes are timed from the text and the playback position. `body.mouthShape` carries them to the face. `web/talk.js` keeps the conversation going: one press of Talk turns it on, and she listens again after each answer. That uses the browser's own speech recognition (the `speech` capability, Chrome or Edge). Where that is refused, such as in the Claude desktop app, it falls back to `dictation`, which needs a press for each turn.
+`web/voice.js` is her voice (browser version only). claude.ai speaks and listens (the `tts` and `dictation` page capabilities) and never gives the page any sound, so the mouth is timed from the text and the playback position. `body.mouthShape` carries it to the face (see Her lips). `web/talk.js` keeps the conversation going: one press of Talk turns it on, and she listens again after each answer. That uses the browser's own speech recognition (the `speech` capability, Chrome or Edge). Where that is refused, such as in the Claude desktop app, it falls back to `dictation`, which needs a press for each turn.
 
 Calls are Talk with the microphone left open while she speaks. `web/echo.js` drops her own words when the microphone picks them up, so only the viewer can interrupt her. The page can't filter the sound itself, so headphones work best. `web/delivery.js` sets the speed of each line and the pause before it. Calls need the browser's recognition, so Chrome or Edge.
 
@@ -50,6 +50,12 @@ To rebuild the two characters: `python avatar/you.py <Rocketbox checkout> web/yo
 ## Her look
 
 `avatar/` builds the character in Blender from the Microsoft Rocketbox avatars plus hair, eyes and a jacket made here: run `textures.py`, `face.py` (the close-up face pictures), `build.py`, then `pack.py`, then `node glb-to-gltf.mjs`. After that, set `CHARACTER_BYTES` in `web/app.js` to the size of `web/character.json`. `src/renderer/look.js` holds the lighting, `skin.js` how light behaves on her skin, eyes and hair, and `film.js` the camera finish. The face uses ARKit shape names plus `viseme_*`.
+
+## Her lips
+
+`src/lipsync.js` turns words into speech sounds, gives each a length, and says where the mouth is at any moment, in millimetres (`mouthAt`). Neighbouring sounds share the mouth, lips round early for "oo", and always meet on m, b and p. English comes from `web/words.txt` (28,000 common words from the CMU Pronouncing Dictionary, leaving out those the spelling rules get right), other languages from spelling rules. `src/renderer/lips.js` measures how far each of the face's shapes moves the lips when she loads, and works out the weights from that, so a reshaped or new face with ARKit shape names needs no new numbers; for other names pass `names`.
+
+Timing depends on the voice. claude.ai's voice gives no audio, so sound lengths are averages measured from recorded speech, corrected by the pace she turns out to have. A voice that gives its own timing can use `timed()`, and one that gives only its audio can use `fitToSound(track(text), samples, rate)`: set the result as the line's track. Against a speech aligner on 78 recorded lines, fitted sounds were typically 10 to 20 ms off, and estimated ones about 100 ms on short lines and 180 ms on long ones.
 
 ## Her apartment
 

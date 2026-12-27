@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { track, shapesAt, lines, firstSentence, Voice, Reply, Ears, browserDictation } from '../web/voice.js';
+import { lines, firstSentence, Voice, Reply, Ears, browserDictation } from '../web/voice.js';
 import { delivery, moodOf } from '../web/delivery.js';
 import { withoutEcho } from '../web/echo.js';
 import { Talk } from '../web/talk.js';
@@ -18,14 +18,6 @@ function fakeEars() {
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-test('words become mouth shapes in order', () => {
-  assert.deepEqual(track('Map').map(s => s.shape), ['PP', 'aa', 'PP']);
-  assert.deepEqual(track('the ship, 2').map(s => s.shape), ['TH', 'E', 'CH', 'I', 'PP', null, 'DD', 'U', 'O']);
-  assert.equal(track('Hello there.').at(-1).shape !== null, true);
-});
-test('lips close on the m in "map" and are still once the words end', () => {
-  const t = track('map'); assert.ok(shapesAt(t, 35).PP > 0.7); assert.ok(shapesAt(t, 122).aa > 0.7); assert.deepEqual(shapesAt(t, t.total + 500), {});
-});
 test('lines keep every word, and drop emoji', () => {
   const text = 'Hi! I was thinking about you today. 😊 It rained for 3.5 hours, and I counted. ' + 'word '.repeat(700) + 'end.';
   const out = lines(text); assert.ok(out.every(l => l.length <= 1500));
@@ -41,7 +33,7 @@ test('a streamed reply is spoken in two parts, with nothing lost or repeated', a
 test('the mouth follows playback, learns the pace, and stops with the sound', async () => {
   let now = 0; const t = fakeTts(), v = new Voice(t, () => now); let id; const speak = t.speak; t.speak = l => { id = l[0].id; return speak(l); };
   assert.equal(v.lips(), null); const p = v.say('Maybe we could go for a long walk along the river tomorrow.');
-  t.state({ state: 'speaking' }); t.pos({ ms: 0, id }); assert.ok(v.lips().PP > 0.3);
+  t.state({ state: 'speaking' }); t.pos({ ms: 0, id }); assert.ok(v.lips().press > 0.3);
   const total = v.tracks.get(id).total; t.pos({ ms: total * 1.4, id }); t.state({ state: 'idle', reason: 'completed' }); t.done(); assert.equal(await p, true);
   assert.equal(v.lips(), null); assert.ok(Math.abs(v.pace - (1 + (1.4 * 0.98 - 1) / 2)) < 0.01);
 });
