@@ -6,7 +6,7 @@ import { LEVEL } from './quality.js';
 const MADE = {
   skin, hands: skin, eyes, hair,
   lashes: o => new THREE.MeshStandardMaterial({ map: o.map, color: '#0c0807', roughness: 0.9, side: THREE.DoubleSide, transparent: true, depthWrite: false, alphaTest: 0.02 }),
-  teeth: o => new THREE.MeshPhysicalMaterial({ map: o.map ?? null, normalMap: o.normalMap ?? null, color: o.map ? '#d2c9bf' : '#8f8377', roughness: 0.4, specularIntensity: 0.15, envMapIntensity: 0.12 }), // a separate part on a MetaHuman; dim, because the lips keep most light out
+  teeth: o => new THREE.MeshPhysicalMaterial({ map: o.map ?? null, normalMap: o.normalMap ?? null, color: o.map ? '#f8e9d5' : '#8f8377', roughness: 0.4, specularIntensity: 0.15, envMapIntensity: 0.12 }), // a separate part on a MetaHuman; no shadow falls on them, because the lips' own turned them grey
   brocade: o => new THREE.MeshPhysicalMaterial({ ...o, normalScale: new THREE.Vector2(1, -1), metalness: 1, roughness: 1, sheen: 0.25, sheenRoughness: 0.4, sheenColor: new THREE.Color('#5a3a22'), side: THREE.DoubleSide, envMapIntensity: 1.5 }),
   trousers: o => new THREE.MeshStandardMaterial({ ...o, normalScale: new THREE.Vector2(1, -1), roughness: 0.62 }),
   buttons: () => new THREE.MeshStandardMaterial({ color: '#b08a45', metalness: 1, roughness: 0.28 }),
@@ -15,7 +15,7 @@ export function dress(model, renderer) {
   const made = {}, soft = [], eye = []; let face = null; const sharp = Math.min(16, renderer.capabilities.getMaxAnisotropy());
   model.traverse(o => {
     if (!o.isMesh) return;
-    const n = o.material.name, m = o.material; o.frustumCulled = false; o.receiveShadow = !/hair|lashes/.test(n); o.castShadow = !/eyes|lashes/.test(n);
+    const n = o.material.name, m = o.material; o.frustumCulled = false; o.receiveShadow = !/hair|lashes|teeth/.test(n); o.castShadow = !/eyes|lashes/.test(n);
     if (!made[n] && MADE[n]) {
       const maps = {}; for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (m[k]) { maps[k] = m[k]; m[k].anisotropy = sharp; }
       if (n === 'skin' && m.emissiveMap && m.aoMap) { maps.close = m.emissiveMap; maps.fine = m.aoMap; maps.close.anisotropy = maps.fine.anisotropy = sharp; } // the close-up pictures, see avatar/pack.py
