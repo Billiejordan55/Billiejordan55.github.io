@@ -132,3 +132,13 @@ body:not([data-view=chat]) #table { display: none; }
   .playing.folded #log { max-height: 88px; }
   .playing:not(.folded) #table { bottom: calc(var(--bar) + 50vh); }
 }
+
+/* The user's own character. */
+#hint { display: none; position: fixed; left: calc(var(--rail) + 24px); bottom: 78px; max-width: min(360px, 40vw); font-size: 14px; line-height: 1.9; color: var(--quiet); pointer-events: none; transition: opacity 1.5s 4s; } #hint.done { opacity: 0; }
+.embodied[data-view=chat] #hint { display: block; } #hint .touch { display: none; } kbd { display: inline-block; min-width: 22px; margin-right: 3px; padding: 1px 6px; border-radius: 6px; background: var(--raised); color: var(--silk); font: inherit; font-size: 13px; text-align: center; }
+.folded #hint { bottom: auto; top: 76px; }
+@media (hover: none) { #hint .mouse { display: none; } #hint .touch { display: inline; } }
+#your-moves { flex: none; padding: 2px 12px 0; background: var(--panel); border-radius: 20px 20px 0 0; } #your-moves .label { margin: 10px 2px 6px; } #emotes { max-height: 19vh; overflow-y: auto; gap: 6px; } #emotes button { padding: 6px 14px; font-size: 15px; }
+#chat-page:not(:has(#moves:not([hidden]))) #your-moves { display: none; } #your-moves:not([hidden]) + #moves { max-height: 26vh; overflow-y: auto; padding-top: 0; border-radius: 0 0 20px 20px; }
+@media (max-width: 640px), (max-width: 860px) and (orientation: portrait) { #hint, .folded #hint { max-width: none; left: 16px; top: calc(66px + env(safe-area-inset-top, 0px)); bottom: auto; } }
+.playing[data-view] #hint, .playing[data-view]:not(.folded) #hint, .playing #look-at, .playing #your-moves { display: none; }
