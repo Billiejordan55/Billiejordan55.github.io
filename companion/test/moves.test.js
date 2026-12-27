@@ -30,6 +30,13 @@ test('every recording she can be asked for exists, and so does its face', () => 
   for (const c of [...REST_POOL, ...CALM, ...FIDGETS, ...LISTEN, ...SEATED, ...SEATED_FIDGETS, ...STILL_HANDS, ...Object.values(TALK).flat()]) assert.ok(have[c], c);
   for (const e of Object.keys(TONE)) assert.ok(EXPRESSIONS[e] && TALK[TONE[e]], e);
 });
+test('gymnastics are known by their usual names, stay inside her limits and end on her feet', () => {
+  for (const [t, n] of [['do a handstand', 'handstand'], ['Can you do a hand stand?', 'handstand'], ['do a cartwheel', 'cartwheel'], ['backflip', 'backflip'], ['do the splits', 'splits'], ['do some push ups', 'push_ups'], ['do a somersault', 'forward_roll'], ['do yoga', null]]) assert.equal(quickMatch(t), n, t);
+  for (const [n, m] of Object.entries(LIBRARY)) {
+    for (const s of m.steps) for (const j of s.joints) assert.ok(JOINTS[j.joint] && j.value >= JOINTS[j.joint][0] && j.value <= JOINTS[j.joint][1], `${n} ${j.joint} ${j.value}`);
+    if (m.after === 'rest') for (const k of ['pitch', 'roll']) { const last = m.steps.flatMap(s => s.joints).findLast(j => j.joint === `body.${k}`); assert.ok(!last || last.value % 360 === 0 || ['push_ups', 'sit_ups'].includes(n), n); }
+  }
+});
 test('nonsense in a step is dropped and long moves are capped', () => {
   assert.equal(cleanMove({ steps: [{ use: 'constructor' }, null, { use: 'fly' }] }), null);
   const m = cleanMove({ steps: Array(24).fill({ use: 'dance' }), repeat: 12 }); assert.ok(m.steps.length <= 80); assert.ok(m.steps.length * m.repeat <= 400);
