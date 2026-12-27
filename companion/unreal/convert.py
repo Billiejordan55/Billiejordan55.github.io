@@ -265,7 +265,7 @@ def whole(out, a, names, rigs, spec, kinds, joints, report):
         top = np.argsort(-W, 1)[:, :4]; tw = np.take_along_axis(W, top, 1); tw = tw / tw.sum(1, keepdims=True); spin = lambda v: np.einsum('vk,vkij,vj->vi', tw, turn[top], v)
         Y = np.einsum('vk,vkij,vkj->vi', tw, turn[top], (P * .01)[:, None] - have[top]) + np.einsum('vk,vki->vi', tw, at[top]); f = lambda x, k: out.acc(np.ascontiguousarray(x).astype('f4'), k, 34962)
         prim = {'attributes': {'POSITION': f(Y, 'VEC3'), 'NORMAL': f(spin(N), 'VEC3'), 'TEXCOORD_0': f(np.c_[UV[:, 0], 1 - UV[:, 1]], 'VEC2'), 'JOINTS_0': out.acc(np.where(tw > 0, top, 0).astype('u1'), 'VEC4', 34962), 'WEIGHTS_0': f(tw, 'VEC4')}, 'indices': out.acc(tri.ravel().astype('u2' if len(P) < 65535 else 'u4'), 'SCALAR', 34963)}
-        if color is not None: prim['attributes']['COLOR_0' if kind == 'backing' else '_MOUTH'] = f(color, 'VEC3')
+        if color is not None: prim['attributes']['COLOR_0' if kind in ('backing', 'nape') else '_MOUTH'] = f(color, 'VEC3')
         if moves: prim['targets'] = [{'POSITION': out.sparse(spin(d * .01), 2e-5), 'NORMAL': out.sparse(spin(n), .03)} for d, n in moves.values()]
         if kind not in kinds:
             kinds.append(kind); mat = {'name': kind, 'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': 1 if kind == 'skin' else .5}, 'extras': {'whole': guide}, **({'alphaMode': 'BLEND'} if kind in ('skin', 'lashes') else {})}; s = spec.get(kind, {})
@@ -310,13 +310,14 @@ def whole(out, a, names, rigs, spec, kinds, joints, report):
         if kind == 'shell':
             keep_ = np.unique(tri); new = np.full(len(P), -1); new[keep_] = np.arange(len(keep_)); P, N, UV, W, tri = P[keep_], N[keep_], UV[keep_], W[keep_], new[tri]; moves = {k: (d[keep_], n[keep_]) for k, (d, n) in moves.items()}
         add(name, kind, P, N, UV, tri, W, moves, color=color)
-    if os.path.exists(path('backing.npz')):  # a smooth surface under new hair, skin-coloured where the neck shows
-        z = np.load(path('backing.npz')); P, N, C, tri = z['position'].astype(float), z['normal'].astype(float), z['color'], z['index']; light = (C[:, 0] > .11) & (C[:, 0] > 3 * C[:, 2]) & (P[:, 1] < 151); tri = tri[(C[tri].min(2) < .15).all(1) & ~((C[tri][:, :, 0] > .11) & ~light[tri] & (P[tri][:, :, 1] < 145)).any(1) & ~(below(P[tri]) & light[tri]).any(1)]  # without what is left of the shirt
+    for part in ('backing', 'nape'):  # a smooth surface under new hair, and the skin at the back of the neck below it
+        if not os.path.exists(path(part + '.npz')): continue
+        z = np.load(path(part + '.npz')); P, N, C, tri = z['position'].astype(float), z['normal'].astype(float), z['color'], z['index']; light = (part == 'nape') & (C[:, 0] > 1.5 * C[:, 2]) | (C[:, 0] > .11) & (C[:, 0] > 3 * C[:, 2]) & (P[:, 1] < 151); tri = tri[((C[tri].min(2) < .15) | light[tri]).all(1) & ~((C[tri][:, :, 0] > .11) & ~light[tri] & (P[tri][:, :, 1] < 145)).any(1) & ~(below(P[tri]) & light[tri]).any(1)]  # without what is left of the shirt
         far, i = tree.query(P); W = how[i].copy(); W[:, [k for k, n in enumerate(names) if n.endswith('Eye')]] = 0; W[W.sum(1) == 0, H] = 1; W /= W.sum(1, keepdims=True); W[~light] = 0; W[~light, H] = 1
-        P, N = settle(P, N, np.flatnonzero(light)); add('backing', 'backing', P, N, np.zeros((len(P), 2)), tri, W, {}, color=C)
+        P, N = settle(P, N, np.flatnonzero(light)); add(part, part, P, N, np.zeros((len(P), 2)), tri, W, {}, color=C)
     # Under the scan's neck, a little inside it: Epic's own neck in the same colour, for where the scan stops
     fold = folded(rigs['head'], names); m, n, _ = next(x for x in rigs['head'].meshes(1) if x[2] == 'skin'); P, UV, lp, lt, tri, J, w = rigs['head'].mesh(m); W = np.zeros((len(P), len(names))); np.add.at(W, (np.repeat(np.arange(len(P)), J.shape[1]), fold[J].ravel()), w.ravel())
-    N = normals(P, lp[tri]); tri = tri[((P[lp[tri]][:, :, 1] < cut.get('under', 144)) & (np.hypot(P[lp[tri]][:, :, 0], P[lp[tri]][:, :, 2] + 1) < cut.get('round', 7)) & ~below(P[lp[tri]])).all(1)]; use = np.unique(tri); new = np.full(len(lp), -1); new[use] = np.arange(len(use)); i = lp[use]
+    N = normals(P, lp[tri]); tri = tri[((P[lp[tri]][:, :, 1] < np.where(P[lp[tri]][:, :, 2] < 0, cut.get('nape', 150), cut.get('under', 144))) & (np.hypot(P[lp[tri]][:, :, 0], P[lp[tri]][:, :, 2] + 1) < cut.get('round', 7)) & ~below(P[lp[tri]])).all(1)]; use = np.unique(tri); new = np.full(len(lp), -1); new[use] = np.arange(len(use)); i = lp[use]
     add('neck', 'neck', (P - N * cut.get('in', .35))[i], N[i], UV[lt[use]], new[tri], W[i], {}); g['materials'][kinds.index('neck')]['pbrMetallicRoughness'] |= {'baseColorFactor': [*(np.median(neck, 0) ** 2.2).tolist(), 1], 'roughnessFactor': .55}
 
 def main():
