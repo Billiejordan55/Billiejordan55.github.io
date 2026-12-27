@@ -71,7 +71,7 @@ const ALOUD_RULES = `Your replies are being spoken aloud to the user, and they m
 const CALL_RULES = `You are on a voice call with them right now. Answer as people do on the phone: usually one or two short sentences, more only when they ask for a story or an explanation. Open with something very short, such as “Yeah.” or “Oh, really?”, when it comes naturally, and vary it. Don't end every turn with a question. They can talk over you, and if they do, go with what they said and don't pick up your old sentence. Leave emoji out.`;
 
 export class Mind {
-  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.aloud = this.calling = false; this.opening = null; this.saving = 0; this.table = null; this.onChange = () => {}; this.chunk = null; }
+  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.aloud = this.calling = false; this.opening = null; this.saving = 0; this.table = null; this.music = null; this.onChange = () => {}; this.scene = () => ''; this.chunk = null; }
 
   async start() {
     const claude = window.claude;
@@ -154,7 +154,7 @@ export class Mind {
   async reply(text, onText, { spoken = false } = {}) {
     if (!this.sample) throw { code: 'sampling_disabled' };
     this.turns++; const recent = this.recent();
-    const rules = `${system(this.person)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.calling ? `\n\n${CALL_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${this.table ? TABLE_RULES(this.table()) : PLAY_RULES}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
+    const rules = `${system(this.person)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.calling ? `\n\n${CALL_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${this.table ? TABLE_RULES(this.table()) : PLAY_RULES}${this.music ? `\n\n${this.music()}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
     const turn = { role: 'user', content: text.slice(0, 8000), t: Date.now(), ...(spoken && { spoken }) };
     const { text: full } = await this.sample([{ role: 'user', content: rules }, ...recent.map(({ m }) => ({ role: m.role, content: m.lang ? `[[in: ${m.lang}]] ${m.content}` : m.content })), { role: 'user', content: turn.content }],
       { cache: false, effort: 'low', onText: ({ delta }) => onText(delta) });
@@ -191,6 +191,7 @@ export class Mind {
   // Everything she knows going into a reply. Old chats are looked up here on the page, and only what fits is sent.
   remembered(text, recent) {
     const now = Date.now(), parts = [`It is ${new Date(now).toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' })}.`];
+    const scene = this.scene(); if (scene) parts.push(scene);
     let facts = this.memory;
     if (facts.length > FACTS) { const keep = new Set([...facts.slice(-40), ...facts.filter(m => m.typed), ...related(text, facts, 10)]); facts = facts.filter(m => keep.has(m)); }
     parts.push(`What you remember about the user:\n${facts.map(m => `[${m.id}] ${m.typed ? `In their own words: “${m.text}”` : m.text} (${m.when})`).join('\n') || 'No facts yet.'}`);
@@ -357,7 +358,7 @@ export class Mind {
     const { name, personality } = this.person;
     for (const k of ['name', 'personality']) if (p[k]?.trim()) this.person[k] = p[k].trim();
     if (this.person.name !== name || this.person.personality !== personality) this.person.before = { name, personality };
-    for (const k of ['voice', 'speaks', 'room', 'opens', 'language']) if (p[k] !== undefined) this.person[k] = p[k];
+    for (const k of ['voice', 'speaks', 'room', 'opens', 'you', 'language']) if (p[k] !== undefined) this.person[k] = p[k];
     if (!this.db) return false;
     this.saving++;
     const write = (this.personWrite ?? Promise.resolve()).then(() => this.db.person.set({ ...this.person }));
