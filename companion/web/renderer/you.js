@@ -214,13 +214,14 @@ export class You {
 
   // ---- keys, clicks and taps ----
   listen() {
-    const KEYS = { KeyW: 'ahead', KeyS: 'back', KeyA: 'left', KeyD: 'right', ShiftLeft: 'run', ShiftRight: 'run' }, typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || !!document.querySelector('dialog[open]');
+    this.keyFor = code => KEYS[code]; // the user can put these on other keys, see web/wiring.js
+    const KEYS = { KeyW: 'ahead', KeyS: 'back', KeyA: 'left', KeyD: 'right', ShiftLeft: 'run', ShiftRight: 'run', KeyE: 'sit' }, typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || !!document.querySelector('dialog[open]');
     addEventListener('keydown', e => {
       if (!this.body || typing() || e.ctrlKey || e.metaKey || e.altKey || !this.playing()) return;
-      if (KEYS[e.code]) { this.keys.add(KEYS[e.code]); if (e.code.startsWith('Key')) e.preventDefault(); }
-      else if (e.code === 'KeyE' && !e.repeat) { e.preventDefault(); this.sit(); }
+      const does = this.keyFor(e.code); if (!does) return;
+      if (does !== 'run') e.preventDefault(); if (does !== 'sit') this.keys.add(does); else if (!e.repeat) this.sit();
     });
-    addEventListener('keyup', e => this.keys.delete(KEYS[e.code]));
+    addEventListener('keyup', e => this.keys.delete(this.keyFor(e.code)));
     addEventListener('blur', () => this.keys.clear()); document.addEventListener('focusin', () => { if (typing()) this.keys.clear(); });
     // A click that isn't a drag walks there. A double click runs.
     let from = null; const c = this.canvas;

@@ -55,10 +55,24 @@ export function setTheScene(scene, renderer) {
 // Lowers the sharpness a step when the graphics card can't keep up, and raises it again when there is room. Smooth motion matters more than extra pixels.
 let slow = 0, quick = 0, wait = 2, cap = 9;
 export function keepPace(renderer, dt) {
+  const top = keepPace.max ?? Math.min(devicePixelRatio, 2), now = renderer.getPixelRatio(), beat = keepPace.fps ? 1 / keepPace.fps : 0;
+  if (!keepPace.adapt) { cap = 9; if (Math.abs(now - top) > 0.001) renderer.setPixelRatio(top); return; }
   if ((wait -= dt) > 0 || dt <= 0 || dt > 0.09) return; // still starting up, or the tab was hidden
-  slow = dt > 1 / 45 ? slow + dt : Math.max(0, slow - dt * 2); quick = dt < 1 / 55 ? quick + dt : 0;
-  const now = renderer.getPixelRatio(), most = Math.min(devicePixelRatio, 2, cap);
-  if (slow > 1 && now > 0.75) { cap = Math.max(0.75, now * 0.85); renderer.setPixelRatio(cap); slow = quick = 0; wait = 1; }
-  else if (quick > 60 && cap < 2) { cap = Math.min(2, cap * 1.1); quick = 0; wait = 1; renderer.setPixelRatio(Math.min(devicePixelRatio, cap)); }
-  else if (now > most) renderer.setPixelRatio(most);
+  slow = dt > Math.max(1 / 45, beat * 1.35) ? slow + dt : Math.max(0, slow - dt * 2); quick = dt < Math.max(1 / 55, beat * 1.15) ? quick + dt : 0;
+  const least = Math.min(0.75, top), most = Math.min(top, cap);
+  if (slow > 1 && now > least) { cap = Math.max(least, now * 0.85); renderer.setPixelRatio(cap); slow = quick = 0; wait = 1; }
+  else if (quick > 60 && cap < top) { cap = Math.min(top, cap * 1.1); quick = 0; wait = 1; renderer.setPixelRatio(cap); }
+  else if (now > most || (cap > top && now < top)) renderer.setPixelRatio(most);
+}
+// max: the most pixels per point, or null for the screen's own up to 2. adapt: whether to give way when slow. fps: a frame-rate limit, 0 for none.
+Object.assign(keepPace, { max: null, adapt: true, fps: 0 });
+
+// Changes how finely shadows are drawn while running: a multiple of what each light was made with, 0 for none.
+export function shadowSize(scene, by) {
+  scene.traverse(o => {
+    if (!o.isLight || !(o.userData.casts ??= o.castShadow)) return;
+    o.castShadow = by > 0; if (!by) return;
+    const made = o.userData.fine ??= o.shadow.mapSize.x, n = Math.min(4096, made * by);
+    if (o.shadow.mapSize.x !== n) { o.shadow.mapSize.set(n, n); o.shadow.map?.dispose(); o.shadow.map = null; }
+  });
 }

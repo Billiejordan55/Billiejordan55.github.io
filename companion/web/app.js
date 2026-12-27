@@ -17,6 +17,7 @@ import { Table } from './table.js';
 import { Wallet } from './wallet.js';
 import { slotOf } from './goods.js';
 import { Photo } from './photo.js';
+import { Wiring } from './wiring.js';
 import { Music, musicCommand, musicPanel } from './music.js';
 import { Groove } from './renderer/groove.js';
 import { Record } from './renderer/record.js';
@@ -24,11 +25,11 @@ import { Record } from './renderer/record.js';
 const CHARACTER_BYTES = 19291172;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind();
-let body = null, you = null, sending = false, voice = null, talk = null, table = null, music = null;
+let body = null, you = null, sending = false, voice = null, talk = null, table = null, music = null, wiring = null;
 
 // ---- screens ----
 // Screen names double as address hashes, so no element may have one as its id, or the browser scrolls the page to it.
-const SCREENS = { chat: 'chat-page', store: 'store-page', memories: 'memories-page', profile: 'profile-page' };
+const SCREENS = { chat: 'chat-page', store: 'store-page', memories: 'memories-page', profile: 'profile-page', options: 'options-page' }; // `settings` is a name claude.ai keeps for itself
 const upright = matchMedia('(max-width: 640px), (max-width: 860px) and (orientation: portrait)');
 const kept = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* it just won't be remembered */ } } };
 let screen = 'welcome', entered; const inside = new Promise(r => { entered = r; });
@@ -37,10 +38,11 @@ function go(to) {
   screen = document.body.dataset.view = to;
   if (to === 'welcome') music?.pause();
   if (to !== 'chat' && talk?.on) talk.press(); // the conversation ends when they leave it
-  for (const id of ['store-page', 'memories-page', 'profile-page']) $(id).hidden = SCREENS[to] !== id;
+  for (const id of Object.values(SCREENS).slice(1)) $(id).hidden = SCREENS[to] !== id;
   document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.go === to) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if (to === 'chat') { document.querySelector('[data-go=chat]').classList.remove('new'); $('log').scrollTop = $('log').scrollHeight; }
   if (to !== 'welcome') { kept.set('entered', '1'); entered(); if (location.hash.slice(1) !== to && (location.hash || to !== 'chat')) location.hash = to; }
+  if (to === 'options') wiring?.shown();
   aim();
 }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
@@ -102,14 +104,14 @@ async function start3D() {
   you = new You({ scene, renderer, camera, canvas, follow, her: body, playing: what => screen !== 'welcome' && (what === 'seen' || !sheet() && !table.open), onWalk: () => $('hint').classList.add('done'),
     load: async kind => { const r = await fetch(`you/${kind}.json`); if (!r.ok) throw new Error(`you/${kind}.json: ${r.status}`); return (await loader.parseAsync(toGLB(await r.json()), '')).scene; },
     recordings: async kind => { const r = await fetch(`you/${kind}-motions.json`); if (!r.ok) throw new Error(`you/${kind}-motions.json: ${r.status}`); return r.json(); } });
-  you.stepAside(table.open);
+  you.stepAside(table.open); wiring.picture({ renderer, scene, film, follow, you });
   // Her recorded movement arrives after she does. Until then she moves with computed motion.
   fetch('motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
   $('loading').hidden = true;
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); aim(); follow.resize(w, h); };
   new ResizeObserver(size).observe(canvas); size();
   const timer = new THREE.Timer();
-  renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
+  renderer.setAnimationLoop(t => { if (window.__manual || wiring.skips(t)) return; timer.update(t); const dt = timer.getDelta(); frame(dt); wiring.drew(dt); });
 }
 function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; you.update(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.music = music.now(dt); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); follow.update(dt); draw(); }
 const faceAt = new THREE.Vector3();
@@ -168,15 +170,10 @@ document.querySelectorAll('[data-you]').forEach(b => b.onclick = () => { embody(
 $('emotes').append(...Object.entries(EMOTES).map(([m, name]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => you.emote(m) })), Object.assign(document.createElement('button'), { type: 'button', textContent: 'Sit or stand', onclick: () => you.sit() }));
 // Enter goes to the message box. Sending, or Escape, comes back from it, so talking and walking need no mouse.
 let toWalking = false; $('input').addEventListener('blur', () => { toWalking = false; });
-addEventListener('keydown', e => {
-  if (!you?.body || screen !== 'chat' || e.defaultPrevented) return;
-  if (e.key === 'Enter' && (document.activeElement === canvas || document.activeElement === document.body)) { e.preventDefault(); toWalking = true; $('input').focus({ preventScroll: true }); }
-  else if (e.key === 'Escape' && document.activeElement === $('input')) canvas.focus({ preventScroll: true });
-});
 
 // ---- chat ----
 const log = $('log');
-function add(cls, text) { const p = document.createElement('p'); p.className = cls; p.dir = 'auto'; p.textContent = text; log.append(p); log.scrollTop = log.scrollHeight; return p; }
+function add(cls, text, at = Date.now()) { const p = document.createElement('p'); p.className = cls; if (at && /me|them/.test(cls)) p.dataset.time = new Date(at).toLocaleString(undefined, { ...(new Date(at).toDateString() !== new Date().toDateString() && { day: 'numeric', month: 'short' }), hour: 'numeric', minute: '2-digit' }); p.dir = 'auto'; p.textContent = text; log.append(p); log.scrollTop = log.scrollHeight; return p; }
 
 // Splits streamed text into words to show and [[tags]] to act on, even when a tag arrives in pieces.
 const LONG_TAG = /^\[\[(be|name|remember|forget|done|in|language):/;
@@ -209,7 +206,7 @@ async function comeBack() {
   if (!line) { bubble.remove(); return; }
   old?.remove(); if (body && !body.busy) perform(/night|late/.test(dayPart()) ? 'face_smile' : 'wave');
   bubble.className = 'them'; bubble.textContent = line; log.scrollTop = log.scrollHeight;
-  if (screen !== 'chat') document.querySelector('[data-go=chat]').classList.add('new');
+  if (screen !== 'chat' && wiring.marks) document.querySelector('[data-go=chat]').classList.add('new'); wiring.wrote();
   // A browser stays silent until the page has been clicked, so before that the line is only shown.
   if (!voice || voice.state !== 'idle' || mind.person.speaks === false || !navigator.userActivation?.hasBeenActive) { body?.say(line); return; }
   const answered = talk?.sent() ?? (() => {}), speech = new Reply(voice, mind.language); speech.feed(line);
@@ -217,7 +214,7 @@ async function comeBack() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && screen !== 'welcome') comeBack(); });
 function drawLog() {
-  const earlier = mind.history.map(m => [m.role === 'user' ? 'me' : 'them', strip(m.content)]).filter(m => m[1]);
+  const earlier = mind.history.map(m => [m.role === 'user' ? 'me' : 'them', strip(m.content), m.t ?? 0]).filter(m => m[1]);
   log.replaceChildren(); for (const m of earlier) add(...m); return earlier;
 }
 
@@ -243,6 +240,7 @@ async function send(spoken = false) {
   const speech = voice && mind.person.speaks !== false ? new Reply(voice) : null;
   if (voice && voice.state !== 'idle') voice.stop();
   const answered = talk?.sent() ?? (() => {}); let speaking = null;
+  if (wiring.hears(text, t => add('note', t))) { answered(); return; } // “open settings”, “reset everything”: opens the screen, nothing more
   if (table.hear(text)) { answered(); return; } // “hit me”, “stand”, “let’s play blackjack”
   const tune = musicCommand(text, music.on), quick = tune ? null : (you?.body && askedToWalk(text)) || quickMatch(text);
   if (tune) { music.act(tune); if (tune.do === 'dance') { dance(); mind.lastMove = 'the ready-made move dance'; } }
@@ -265,11 +263,12 @@ async function send(spoken = false) {
     if (/^in:/.test(tag)) { const l = code(tag.slice(3)); if (l) { bubble.lang = l; if (speech) speech.language = l; } return; }
     if (/^(be|name):/.test(tag)) { changes.push(tag); return; } // applied once the whole reply has arrived
     if (tag === 'play') { table.start(); return; }
+    if (/^open:/.test(tag)) { wiring.open(tag.slice(5).trim()); return; }
     if (/^music:/.test(tag)) { if (!tune) music.tag(tag); return; } // what they asked for outright is already done
     if (LIBRARY[tag] && body && !commanded && !body.busy) perform(tag); // never cuts across something the user asked for
   });
   try {
-    await mind.reply(text, d => read(d, false), { spoken }); read('', true); if (started && screen !== 'chat') document.querySelector('[data-go=chat]').classList.add('new');
+    await mind.reply(text, d => read(d, false), { spoken }); read('', true); if (started && screen !== 'chat' && wiring.marks) document.querySelector('[data-go=chat]').classList.add('new'); if (started) wiring.wrote();
     if (started) { bubble.textContent = bubble.textContent.trimEnd(); if (speech) speaking = speech.end().then(r => spoke(r, bubble)); } else bubble.remove();
     const to = mind.changeFrom(changes); if (to) change(to);
   } catch (e) {
@@ -280,7 +279,7 @@ async function send(spoken = false) {
 }
 function grow() { const i = $('input'); i.style.height = 'auto'; i.style.height = `${i.scrollHeight + 2}px`; }
 $('input').oninput = () => { grow(); talk?.typed(); };
-$('input').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+$('input').onkeydown = e => { if (wiring.sends(e)) { e.preventDefault(); send(); } };
 $('form').onsubmit = e => { e.preventDefault(); send(); };
 
 // ---- voice ----
@@ -298,11 +297,11 @@ async function startVoice() {
   const use = n => window.claude?.use?.(n).catch(() => null) ?? null;
   use('tts')?.then(tts => {
     if (!tts) return;
-    voice = new Voice(tts); if (mind.person.voice in VOICES) voice.voice = mind.person.voice;
+    voice = new Voice(wiring.speech(tts)); if (mind.person.voice in VOICES) voice.voice = mind.person.voice;
     voice.onState = s => { $('hush').hidden = s === 'idle'; showTalk(); if (s === 'idle') talk?.resume(); };
     $('set-voice').replaceChildren(...Object.entries(VOICES).map(([value, name]) => Object.assign(document.createElement('option'), { value, textContent: name })));
     $('set-voice').value = shownVoice = voice.voice; if (restoreVoice) $('set-voice').value = restoreVoice;
-    showSpeaks(); showEdits(); $('speaks').hidden = $('voice').hidden = $('voice-settings').hidden = false;
+    showSpeaks(); showEdits(); $('speaks').hidden = $('voice').hidden = $('voice-settings').hidden = false; wiring.voice(voice, VOICES);
   });
   // The browser's recognition can stay on for a whole conversation. Dictation needs a press for each turn, so it comes second.
   const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition, engines = [];
@@ -313,10 +312,10 @@ async function startVoice() {
   if (!engines.length) return;
   talk = new Talk(engines, {
     voice: () => voice, blocked: () => sending || document.hidden || screen !== 'chat' || !!$('input').value.trim(),
-    draft: w => { $('input').value = w; grow(); }, send: w => { $('input').value = w; send(true); }, show: showTalk,
+    draft: w => { $('input').value = w; grow(); }, send: w => { $('input').value = w; if (wiring.sendsSpeech) send(true); else { grow(); talk.off('Check it, then send.'); $('input').focus({ preventScroll: true }); } }, show: showTalk,
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) talk.pause(); else talk.resume(); });
-  $('voice').hidden = false; showTalk();
+  $('voice').hidden = false; showTalk(); wiring.talk(talk);
 }
 function showTalk() {
   if (!talk) return;
@@ -387,19 +386,15 @@ $('settings-form').onsubmit = async e => {
   showPerson(); showEdits();
   $('settings-error').textContent = await saving ? 'Saved.' : 'This is in use now, but it could not be saved for your next visit.';
 };
-$('clear').onclick = async () => {
-  const b = $('clear'); $('clear-status').textContent = '';
-  if (b.textContent !== 'Click again to erase everything') { b.textContent = 'Click again to erase everything'; setTimeout(() => { b.textContent = 'Erase chat and memories'; }, 6000); return; }
-  if (await mind.clear()) { log.replaceChildren(); showMemories(); greet(); $('clear-status').textContent = 'Erased.'; } else $('clear-status').textContent = 'Not everything could be erased. Try again.';
-  b.textContent = 'Erase chat and memories';
-};
+wiring = new Wiring({ mind, music, go, aim, inside, screen: () => screen, you: () => you, sample: () => $('try-voice').onclick(), refresh: () => { syncSettings(); showMemories(); }, toWalking: () => { toWalking = !!you?.body; }, stop: () => { voice?.stop(); talk?.off(); music?.pause(); } });
+window.__test.wiring = wiring;
 
 // ---- start ----
 let scene3D = null;
 async function start(saved) {
   if (saved?.draft) { $('input').value = saved.draft; grow(); }
   mind.onChange = () => { showPerson(); syncSettings(); showMemories(); };
-  hot?.snapshot?.(() => ({ draft: $('input').value, memory: $('new-memory').value, screen, settings: $('save-bar').hidden ? null : { name: $('set-name').value, personality: $('set-personality').value, voice: $('set-voice').value } }));
+  hot?.snapshot?.(() => wiring.leaving ? {} : ({ draft: $('input').value, memory: $('new-memory').value, screen, settings: $('save-bar').hidden ? null : { name: $('set-name').value, personality: $('set-personality').value, voice: $('set-voice').value } }));
   if (saved?.memory) $('new-memory').value = saved.memory;
   fold(!!kept.get('folded')); go(saved?.screen ?? (kept.get('entered') ? location.hash.slice(1) : 'welcome'));
   scene3D = start3D().catch(e => { console.error(e); $('loading').textContent = 'The 3D view could not start in this browser. Text chat still works.'; });
@@ -407,7 +402,7 @@ async function start(saved) {
   showPerson(); syncSettings(); showMemories();
   if (saved?.settings) { $('set-name').value = saved.settings.name; $('set-personality').value = saved.settings.personality; restoreVoice = saved.settings.voice; showEdits(); }
   wallet.open(mind.db && mind.wallet, (doc, live) => mind.first(doc, live)).then(() => table.fit()); wallet.watch(() => table.draw());
-  startVoice(); const earlier = drawLog();
+  await wiring.stored(!mind.history.length && !mind.memory.length); startVoice(); const earlier = drawLog();
   if (!ready.canChat) add('note', 'Chat needs a signed-in Claude account. Simple commands such as “wave” or “sit down” still work.');
   else if (!ready.canSave) add('note', 'Saved chats can’t be reached, so she won’t remember this visit.');
   greet();

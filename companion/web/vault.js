@@ -1,7 +1,7 @@
 // Everything the page has saved for this user: a backup of it, erasing it in parts or in full, and taking that back.
 // It only ever touches data/users/<their own id>. Nothing is removed until a copy of it is safely in lists/trash, where it stays for a week.
 export const KEEP_DAYS = 7;
-const DAY = 864e5, SLICE = 60000, LISTS = ['chat', 'past', 'memory', 'ahead'], LOCAL = ['companion.settings', 'entered', 'folded', 'blackjack'];
+const DAY = 864e5, SLICE = 60000, LISTS = ['chat', 'past', 'memory', 'ahead'], LOCAL = ['companion.settings', 'entered', 'folded', 'blackjack', 'music-volume'];
 
 // The one list of what the page stores. Documents beside `person` that nobody named here are found anyway, and belong to `other`.
 // A new list under lists/, or a new key in browser storage, has to be added here.
@@ -10,7 +10,7 @@ export const PARTS = {
   memories: { label: 'Memories', about: 'What she knows about you, and what she meant to ask. If your chats stay, you can still read them, but she no longer uses them.', lists: ['memory', 'ahead'], quiets: true },
   her: { label: 'Who she is', about: 'Her name, personality and room go back to how they came.', fields: ['name', 'personality', 'before', 'room'] },
   play: { label: 'Play money, purchases and achievements', about: 'Coins, everything bought or won, gifts, achievements and any blackjack hand in progress.', docs: ['wallet', 'achievements'], local: ['blackjack'] },
-  settings: { label: 'Settings', about: 'Everything on the settings screen, your shortcuts, her voice and your character.', docs: ['settings'], local: ['companion.settings', 'entered', 'folded'], restOfPerson: true },
+  settings: { label: 'Settings', about: 'Everything on the settings screen, your shortcuts, her voice and your character.', docs: ['settings'], local: ['companion.settings', 'entered', 'folded', 'music-volume'], restOfPerson: true },
   other: { label: 'Anything else', about: 'What other features have saved for you.', rest: true },
 };
 export const EVERYTHING = Object.keys(PARTS);
@@ -155,6 +155,7 @@ export class Vault {
     try {
       await Promise.race([Promise.allSettled([...gate.busy]), this.wait(8000)]);
       const kept = this.pieces(await this.all(this.trash), head.batch); if (kept.size !== head.n) throw { code: 'copy_incomplete' };
+      const { batch } = head; await this.try(() => this.trash.doc(`head-${batch}`).set({ ...head, undoing: this.now() })); // so other windows stop saving
       const docs = await this.collect(), taken = new Set([...Object.keys(docs), ...[...kept.values()].map(x => x.path)]), jobs = [];
       for (const { path, was } of kept.values()) {
         const [list, id] = path.split('/'), now = docs[path];
@@ -164,7 +165,7 @@ export class Vault {
       await this.each(jobs, ([path, v]) => v ? this.at(path).set(v) : this.at(path).delete());
       this.setLocal(Object.fromEntries((head.keys ?? []).filter(k => LOCAL.includes(k)).map(k => [k, head.local?.[k] ?? null])));
       await this.discard(head.batch).catch(() => {}); return { ok: true };
-    } catch (e) { console.warn('undo', e?.code, e?.message); return { ok: false, code: e?.code }; } // the copy stays, so it can be tried again
+    } catch (e) { console.warn('undo', e?.code, e?.message); gate.closed = false; return { ok: false, code: e?.code }; } // the copy stays, so it can be tried again
   }
   // Deletes the copy for good.
   async discard(batch) { const all = await this.all(this.trash); await this.each([...all].filter(([, d]) => d.batch === batch).sort((a, b) => !!b[1].head - !!a[1].head).map(([id]) => id), id => this.trash.doc(id).delete()); }

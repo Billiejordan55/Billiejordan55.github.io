@@ -1,4 +1,5 @@
 import { Vector3 as V3, MathUtils } from 'three';
+import { calm } from './calm.js';
 
 // One continuous, free camera: drag to orbit, scroll or pinch to zoom, right-drag to slide the view off her.
 // It goes anywhere: through walls, under the floor, far away. Reset view is the way back.
@@ -24,14 +25,15 @@ export class FollowCamera {
     this.slid = new V3(); this.slide = new V3(); this.held = null; // how far the view has been slid off her, now and wanted, and the zoom it was slid at
     this.w = this.h = 1; this.key = '';
     this.tmp = [new V3(), new V3(), new V3(), new V3()];
+    this.feel = { turn: 1, zoom: 1, flipX: false, flipY: false, ease: 1 }; // the user's own settings; ease 0 moves at once
     this.listen();
   }
   resize(w, h) { this.w = Math.max(1, w); this.h = Math.max(1, h); this.shown = null; }
 
   // ---- what the user does ----
   orbit(dx, dy) {
-    const g = this.goal; g.yaw -= dx * 0.0055;
-    g.pitch = clamp(g.pitch + dy * 0.0045, -STEEP, STEEP);
+    const g = this.goal, f = this.feel; g.yaw -= dx * 0.0055 * f.turn * (f.flipX ? -1 : 1);
+    g.pitch = clamp(g.pitch + dy * 0.0045 * f.turn * (f.flipY ? -1 : 1), -STEEP, STEEP);
   }
   zoom(by) {
     if (this.back > 0.01 && !this.mine) { this.mine = true; this.goal.zoom = this.now.zoom += Math.max(0, WIDE - this.now.zoom) * this.back; this.back = 0; }
@@ -83,7 +85,7 @@ export class FollowCamera {
     c.addEventListener('wheel', e => {
       e.preventDefault();
       const px = e.deltaY * [1, 33, 400][e.deltaMode]; // lines and pages, as some browsers send them
-      this.zoom(Math.exp(clamp(px, -200, 200) * (e.ctrlKey ? 0.01 : 0.0018))); // a trackpad pinch arrives as small ctrl+wheel steps
+      this.zoom(Math.exp(clamp(px, -200, 200) * (e.ctrlKey ? 0.01 : 0.0018) * this.feel.zoom)); // a trackpad pinch arrives as small ctrl+wheel steps
     }, { passive: false });
     c.addEventListener('dblclick', () => { if (!this.chase) this.view('half'); });
     c.addEventListener('keydown', e => {
@@ -98,8 +100,8 @@ export class FollowCamera {
   // ---- every frame, after the body has moved ----
   update(dt) {
     const { goal, now, camera } = this, first = !this.focus;
-    const still = first || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const near = rate => still ? 1 : 1 - Math.exp(-dt * rate);
+    const still = first || calm.matches || !this.feel.ease;
+    const near = rate => still ? 1 : 1 - Math.exp(-dt * rate * this.feel.ease);
     this.walk();
     for (const k in now) now[k] += (goal[k] - now[k]) * near(k === 'zoom' ? 9 : 14);
 
