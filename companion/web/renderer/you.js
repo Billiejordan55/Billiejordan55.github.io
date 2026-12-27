@@ -268,7 +268,7 @@ export class You {
       const yaw = this.camera3.now.yaw / RAD + 180; w.steer = { turn: yaw - Math.atan2(side, ahead) / RAD, speed: k.has('run') || push > 0.95 ? RUN : push > 0.12 ? WALK * Math.max(0.45, push) : WALK };
       if (w.going) w.halt(); w.face = null;
       if (this.seated) this.standUp(); else if (w.up && b.busy && !this.settling) { b.interrupt(); this.settle(); this.settling = true; }
-      if (this.watching && !document.body.classList.contains('shooting')) this.follow(); this.camera3.recentre(); this.onWalk();
+      if ((this.watching || this.camera3.other) && !document.body.classList.contains('shooting')) this.follow(); this.camera3.recentre(); this.onWalk();
     } else {
       w.steer = null; const yaw = this.camera3.now.yaw / RAD + 180;
       if (this.camera3.within > 0.5 && !b.busy && !this.seated && w.up && !w.going && Math.abs(turnBy(yaw - w.turn)) > 25) w.face = yaw; // in first person they face what the user looks at
