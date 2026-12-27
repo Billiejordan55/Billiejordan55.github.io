@@ -30,6 +30,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+The beach and the rooftop café were made for this project. They use no outside models, pictures or textures.
+
 How English words are said (web/words.txt) comes from the CMU Pronouncing Dictionary.
 Copyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.
 

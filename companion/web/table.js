@@ -29,8 +29,8 @@ export function heard(text, open) {
 export class Table {
   // wallet: the one Wallet the whole app shares. speak(text): says a line aloud if her voice is on. remark(what): a line of her own, or null.
   // move(name): plays one of her gestures. sit(): takes her to the sofa and sits her down. kept: small storage in this browser. changed(): the table opened or closed.
-  constructor({ wallet, speak, remark, move, sit, kept, changed, name }) {
-    Object.assign(this, { wallet, speak, remark, move, take: sit, kept, changed, name }); this.open = false; this.busy = false; this.onOpen = this.onClose = null;
+  constructor({ goHome, wallet, speak, remark, move, sit, kept, changed, name }) {
+    Object.assign(this, { goHome, wallet, speak, remark, move, take: sit, kept, changed, name }); this.open = false; this.busy = false; this.onOpen = this.onClose = null;
     this.body = this.cards = this.follow = null; this.clock = 0; this.waits = []; this.run = 0; this.since = 0; this.streak = 0; this.hush = 0;
     this.arms = { left: this.arm('left'), right: this.arm('right') }; this.lean = 0; this.leanTo = 0; this.eyes = 0; this.eyesTo = 0; this.eyesAt = new Vector3(0, TOP, PLACE.table.z); this.dealing = false;
     let saved = null; try { saved = JSON.parse(kept.get('blackjack')); } catch { /* start fresh */ }
@@ -48,7 +48,7 @@ export class Table {
 
   // ---- opening and leaving ----
   async start() {
-    if (this.open) return; this.open = true; this.changed(true); this.onOpen?.(); this.hint = null;
+    if (this.open || this.coming) return; this.coming = true; const home = await this.goHome?.(); this.coming = false; if (home === false && this.body) return; this.open = true; this.changed(true); this.onOpen?.(); this.hint = null;
     const going = this.game.phase === 'play'; this.busy = true; this.line(going ? 'Welcome back. We were in the middle of a hand.' : 'Let me sit down, then I’ll deal.', true); this.draw();
     if (this.body) await this.resume(); else { this.busy = false; this.draw(); }
     if (this.open && !going) { this.line('Place your bet.'); this.top(); }
