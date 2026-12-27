@@ -220,7 +220,7 @@ def shaded(path, skin, image):  # hair colour under the hair, so that the skin d
 def picture(out, spec, key):
     from PIL import Image
     p = spec[key] if isinstance(spec[key], Image.Image) else Image.open(spec[key]); size = spec.get('size', 2048); p = p.convert('RGBA' if p.mode in ('RGBA', 'LA') and key == 'map' and p.getchannel('A').getextrema()[0] < 255 else 'RGB')
-    if spec.get('shrink'): small = p.resize((p.width // 2, p.height // 2), Image.LANCZOS); p.paste(p.getpixel((2, 2)), (0, 0, p.width, p.height)); p.paste(small, (p.width // 4, p.height // 4))
+    if spec.get('shrink'): small = p.resize((round(p.width * spec['shrink']), round(p.height * spec['shrink'])), Image.LANCZOS); p.paste(p.getpixel((2, 2)), (0, 0, p.width, p.height)); p.paste(small, ((p.width - small.width) // 2, (p.height - small.height) // 2))
     p = p.resize((size, round(size * p.height / p.width)), Image.LANCZOS) if p.width > size else p
     o = io.BytesIO(); p.save(o, 'WEBP', quality={'map': 90, 'normal': 88, 'rough': 80}[key], method=6); g = out.g; g.setdefault('images', []).append({'bufferView': out.view(o.getvalue()), 'mimeType': 'image/webp'}); g.setdefault('samplers', [{}])
     g.setdefault('textures', []).append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g['images']) - 1}}}); g['extensionsUsed'] = g['extensionsRequired'] = ['EXT_texture_webp']; return {'index': len(g['textures']) - 1}
@@ -261,7 +261,7 @@ def main():
             W = np.zeros((len(P), len(names))); np.add.at(W, (np.repeat(np.arange(len(P)), J.shape[1]), fold[J].ravel()), w.ravel()); top = np.argsort(-W, 1)[:, :4]; tw = np.take_along_axis(W, top, 1); tw /= tw.sum(1, keepdims=True)
             if a.under_clothes and kind in ('skin', 'hands'):
                 show = [i for i, n in enumerate(names) if any(k in n for k in (('Hand', 'ForeArm') if kind == 'hands' else ('Head', 'Neck', 'Eye')))]; tri = tri[(W[:, show].sum(1) > .5)[lp[tri]].all(1)]
-            if kind == 'eyes': UV = .5 + (UV - .5) / 2  # Epic's iris fills twice as much of its picture as the page's eye expects, see `picture`
+            if kind == 'eyes': tight = .0775 / spec.get(kind, {}).get('iris', .155); UV = .5 + (UV - .5) * tight  # Epic's iris fills twice as much of its picture as the page's eye expects, see `picture`; "iris" is its radius, as a share of the picture
             X = P * rig.scale; move = lambda v, rel: np.einsum('vk,vkij,vkj->vi', tw, turn[top], v[:, None] - have[top]) + np.einsum('vk,vki->vi', tw, at[top]) if rel else np.einsum('vk,vkij,vj->vi', tw, turn[top], v)
             Y = move(X, True); pt = lp[tri]; N = normals(Y, pt)
             nx = {n: (move(d * rig.scale, False)) for n, d in target.items()}; dn = {n: normals(Y + d, pt) - N for n, d in nx.items()}
@@ -270,7 +270,7 @@ def main():
             if target: prim['targets'] = [{'POSITION': out.sparse(d[lp], 2e-5), 'NORMAL': out.sparse(dn[n][lp], 0.02)} for n, d in nx.items()]
             if kind not in kinds:
                 kinds.append(kind); mat = {'name': kind, 'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': 0.5}}
-                if kind == 'eyes' and kind in spec: spec[kind]['shrink'] = True
+                if kind == 'eyes' and kind in spec: spec[kind]['shrink'] = tight
                 if kind == 'skin' and (a.brows or a.curves) and 'map' in spec.get(kind, {}):
                     from PIL import Image
                     spec[kind]['map'] = Image.open(spec[kind]['map']).convert('RGB'); here = X, UV, lp, lt, tri
