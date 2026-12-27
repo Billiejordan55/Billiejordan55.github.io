@@ -5,8 +5,8 @@ export const plain = name => name.replace('~', '');
 export class Clips {
   constructor(file) {
     this.bones = file.bones; this.list = file.clips; this.wide = 3 + 3 * file.bones.length;
-    const raw = atob(file.data), bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    this.data = new Int16Array(bytes.buffer); this.beats = file.beats ?? {};
+    if (typeof file.data === 'string') { const raw = atob(file.data), bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i); this.data = new Int16Array(bytes.buffer); } else this.data = file.data; // unpack.js hands over the numbers themselves
+    this.beats = file.beats ?? {};
     this.twin = this.bones.map(b => this.bones.indexOf(b.startsWith('Left') ? b.replace('Left', 'Right') : b.replace('Right', 'Left')));
     this.pose = { hips: [0, 0.923, 0], turns: Object.fromEntries(this.bones.map(b => [b, [0, 0, 0, 1]])) };
     this.playing = []; this.q = new Float64Array(4 * this.bones.length); this.sum = new Float64Array(4 * this.bones.length);

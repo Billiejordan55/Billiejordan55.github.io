@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { skin, eyes, hair, watchLids, combStrands } from './skin.js';
 import { buildRoom, neonGlow } from './room.js';
+import { LEVEL } from './quality.js';
 
 const MADE = {
   skin, hands: skin, eyes, hair,
@@ -25,26 +26,31 @@ export function dress(model, renderer) {
   });
   for (const o of eye) watchLids(o, face);
   // Two more passes over the hair: soft see-through strands, then their depth alone, so that the camera's blur knows they are there.
-  for (const o of soft) for (const [name, order, look] of [['hair-edges', 2, { transparent: true, depthWrite: false, alphaTest: 0.02 }], ['hair-depth', 3, { transparent: true, colorWrite: false, alphaTest: 0.45 }]]) {
+  for (const o of soft) for (const [name, order, look] of [['hair-edges', 2, { transparent: true, depthWrite: false, alphaTest: 0.02 }], ['hair-depth', 3, { transparent: true, colorWrite: false, alphaTest: 0.45 }]].slice(0, LEVEL.name === 'low' ? 1 : 2)) {
     const s = o.clone(), m = hair(o.material, false); Object.assign(m, { alphaToCoverage: false, name }, look);
     s.material = m; s.castShadow = false; s.renderOrder = order; s.frustumCulled = false; o.parent.add(s); if (s.isSkinnedMesh) s.bind(o.skeleton, o.bindMatrix);
   }
 }
 
-// Her apartment, lit for her: dim and cool with soft light from one side, and warm light behind her that catches the hair.
-export function setTheScene(scene, renderer) {
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+// What her jacket, eyes and buttons reflect. Drawn once, and again if a phone has thrown it away in the background.
+export function reflect(scene, renderer) {
   const room = new THREE.Scene(), panel = (color, power, w, h, x, y, z) => {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power), side: THREE.DoubleSide })); p.position.set(x, y, z); p.lookAt(0, 0, 0); room.add(p); };
   room.background = new THREE.Color('#0b0f12');
   panel('#cfe3ea', 7, 1.6, 2.6, -3, 1.6, 3); panel('#9fb8c4', 2.2, 2, 3, 4, 0.8, 2); panel('#ffb070', 9, 1.2, 3, 3.2, 1.5, -3); panel('#ffb070', 5, 1, 3, -3.4, 1.2, -2.6); panel('#54666e', 1.2, 8, 8, 0, 6, 0); panel('#ff2f7a', 5, 0.7, 2.4, 4, 0.6, -1.2); panel('#3f8fa3', 1.6, 6, 2.6, 0, 0.4, -4);
   const gen = new THREE.PMREMGenerator(renderer); scene.environment = gen.fromScene(room, 0.02).texture; scene.environmentIntensity = 0.55; gen.dispose();
+}
+
+// Her apartment, lit for her: dim and cool with soft light from one side, and warm light behind her that catches the hair.
+export function setTheScene(scene, renderer) {
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; if (LEVEL.every > 1) renderer.shadowMap.autoUpdate = false;
+  reflect(scene, renderer);
   scene.background = new THREE.Color('#0a0e11'); scene.fog = new THREE.Fog('#0f1519', 5, 14);
 
   const spot = (color, power, from, to, angle, shadow, soft = 3.5) => {
     const l = new THREE.SpotLight(color, power, 0, angle, 0.8); l.position.set(...from); l.target.position.set(...to); scene.add(l, l.target);
-    if (shadow) { l.castShadow = true; l.shadow.mapSize.set(soft > 3 ? 2048 : 1024, soft > 3 ? 2048 : 1024); l.shadow.bias = -0.0006; l.shadow.normalBias = 0.016; l.shadow.camera.near = 1; l.shadow.camera.far = 8; l.shadow.radius = soft; }
+    if (shadow) { l.castShadow = true; l.shadow.mapSize.setScalar((soft > 3 ? 2048 : 1024) * LEVEL.shadow); l.userData.full = soft > 3 ? 2048 : 1024; l.shadow.bias = -0.0006; l.shadow.normalBias = 0.016; l.shadow.camera.near = 1; l.shadow.camera.far = 8; l.shadow.radius = soft; }
   };
   // The main light is close to eye level and near the front: from high up or far to the side it digs hard shadows under the brow, nose and jaw.
   spot('#f1ece8', 24, [-1.0, 1.95, 3.0], [0, 1.2, 0], 0.5, true); spot('#b9c6cc', 15, [2.0, 1.45, 2.6], [0, 1.2, 0], 0.6);
@@ -54,12 +60,20 @@ export function setTheScene(scene, renderer) {
 }
 
 // Lowers the sharpness a step when the graphics card can't keep up, and raises it again when there is room. Smooth motion matters more than extra pixels.
-let slow = 0, quick = 0, wait = 2, cap = 9;
+// Phones redraw the shadows only every few frames, see quality.js.
+let slow = 0, quick = 0, wait = 2, cap = 9, count = 0;
 export function keepPace(renderer, dt) {
-  if ((wait -= dt) > 0 || dt <= 0 || dt > 0.09) return; // still starting up, or the tab was hidden
-  slow = dt > 1 / 45 ? slow + dt : Math.max(0, slow - dt * 2); quick = dt < 1 / 55 ? quick + dt : 0;
-  const now = renderer.getPixelRatio(), most = Math.min(devicePixelRatio, 2, cap);
-  if (slow > 1 && now > 0.75) { cap = Math.max(0.75, now * 0.85); renderer.setPixelRatio(cap); slow = quick = 0; wait = 1; }
-  else if (quick > 60 && cap < 2) { cap = Math.min(2, cap * 1.1); quick = 0; wait = 1; renderer.setPixelRatio(Math.min(devicePixelRatio, cap)); }
+  if (LEVEL.every > 1 && count++ % LEVEL.every === 0) renderer.shadowMap.needsUpdate = true;
+  if (!keepPace.adapt) { if (renderer.getPixelRatio() !== Math.min(devicePixelRatio, keepPace.max)) renderer.setPixelRatio(Math.min(devicePixelRatio, keepPace.max)); return; }
+  if ((wait -= dt) > 0 || dt <= 0 || dt > (LEVEL.small ? 0.25 : 0.09)) return; // still starting up, or the tab was hidden
+  slow = dt > LEVEL.slow ? slow + dt : Math.max(0, slow - dt * 2); quick = dt < 1 / 55 ? quick + dt : 0;
+  const now = renderer.getPixelRatio(), most = Math.min(devicePixelRatio, keepPace.max, cap), least = Math.min(LEVEL.least, keepPace.max);
+  if (slow > 1 && now > least) { cap = Math.max(least, now * 0.85); renderer.setPixelRatio(cap); slow = quick = 0; wait = 1; }
+  else if (quick > 60 && cap < keepPace.max) { cap = Math.min(keepPace.max, cap * 1.1); quick = 0; wait = 1; renderer.setPixelRatio(Math.min(devicePixelRatio, cap)); }
   else if (now > most) renderer.setPixelRatio(most);
+  else if (slow > 3 && now <= least) { keepPace.ease?.(); slow = 0; wait = 2; } // as soft as it goes and still behind
 }
+// The sharpest picture allowed, whether to adapt, and a frame-rate limit (0 for none). The settings screen may change them.
+Object.assign(keepPace, { max: LEVEL.ratio, adapt: true, fps: LEVEL.fps, ease: null });
+// Changes the size of the shadow pictures while running: 1 is full size.
+export function shadowSize(scene, scale) { scene.traverse(o => { if (o.isLight && o.shadow && o.userData.full) { o.shadow.mapSize.setScalar(o.userData.full * scale); o.shadow.map?.dispose(); o.shadow.map = null; } }); }
