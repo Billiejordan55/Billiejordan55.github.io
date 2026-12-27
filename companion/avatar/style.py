@@ -98,7 +98,7 @@ def style(V, F, bvh, L, lists, count, points, seed=5):
     for side, a, out, fwd, end, many, wide in ((1, 1.04, .007, -.006, -.158, 220, .0040), (1, 1.26, .012, .006, -.120, 170, .0034), (-1, 1.06, .008, -.008, -.140, 220, .0040), (-1, 1.27, .013, .006, -.172, 200, .0038), (-1, 1.95, .010, .006, -.165, 120, .0030)):
         front = a < 1.3; at_ = lambda e, off: (lambda d: mid + d * (radius(d[None])[0] + off))(unit(np.array([side * math.sin(a), -math.cos(a), e]))); r, r1 = at_(.20 if front else .42, 0), at_(.06 if front else .24, .009); x1 = .069 + .005 * (a > 1.2) if front else .088; y = r1[1]; z = b0 + end - r1[2]; o = side
         p = through(r, r1, [o * (x1 + out), y + fwd * .6, r1[2] + z * .28], [o * (x1 + out * 1.15), y + fwd * 1.4, r1[2] + z * .55], [o * (x1 + out * .1), y + fwd * 1.5, r1[2] + z * .82], [o * (x1 + out * .9), y + fwd * .4, r1[2] + z])
-        bundle(p, many, [(0, wide * 1.3), (.4, wide), (1, wide * .4)], 3, (.70, 1), 5, bend=.0016)
+        bundle(p, int(many * 1.6), [(0, wide * 1.3), (.4, wide), (1, wide * .4)], 3, (.70, 1), 5, bend=.0016)
     # Short loose hairs that rise a little and follow the flow.
     k = 330; R = on_scalp(k); k = len(R); D = lay(R, np.ones(k), wave(k, .001)); f = rng.uniform(.10, .55, k); fl = rng.uniform(.10, .24, k); t = np.linspace(0, 1, 40)
     for i in range(k):
