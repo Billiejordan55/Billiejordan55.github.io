@@ -3,7 +3,7 @@ import { Body } from './body.js';
 import { Clips } from './clips.js';
 import { Acting } from './acting.js';
 import { turnBy } from './motion.js';
-import { keepOut, route, routeRound, SEATS, roomOf, seatIn, inReach } from './floor.js';
+import { keepOut, route, routeRound, SEATS, roomOf, seatIn, seatFor, inReach } from './floor.js';
 import { LIBRARY, isRecorded, recorded, rest } from '../moves.js';
 
 // The user's own character: a person who walks round the apartment, seen from behind like in an MMO. Mira is someone else in the same room.
@@ -31,7 +31,7 @@ export class Walker {
   get going() { return this.path.length > 0; }
   get up() { return (this.body.acting?.posture ?? 'stand') === 'stand'; }
   // Walks round the furniture to a place, then turns to `face` and calls `then`.
-  goTo(x, z, { face = null, then = null, pace = null } = {}) { if (this.body.queue?.some(s => s.clip === 'sit_down')) this.body.interrupt(); this.getUp(); this.path = route([this.x, this.z], [x, z], ROUND); this.face = face; this.then = then; this.hurry = pace; this.round = false; this.past = 0; if (!this.path.length) this.arrived(); }
+  goTo(x, z, { face = null, then = null, pace = null } = {}) { if (this.body.queue?.some(s => s.clip === 'sit_down')) this.body.interrupt(); this.getUp(); if (this.body.low) { this.body.interrupt(); this.body.queue.push(this.body.rise()); } this.path = route([this.x, this.z], [x, z], ROUND); this.face = face; this.then = then; this.hurry = pace; this.round = false; this.past = 0; if (!this.path.length) this.arrived(); }
   halt() { this.path = []; this.face = this.then = null; }
   arrived() { const { then } = this; this.path = []; this.then = null; then?.(); }
   // Leaves a seat before walking anywhere.
@@ -40,7 +40,7 @@ export class Walker {
 
   update(dt, others) {
     const b = this.body.base; let want = this.steer, wish = 0;
-    if (this.body.busy && (!this.up || this.body.acting?.scene?.name === 'sit_down')) { this.speed = 0; return; }
+    if (this.body.busy && (!this.up || this.body.low || this.body.acting?.scene?.name === 'sit_down')) { this.speed = 0; return; }
     if (this.path.length && !this.up) this.getUp(); // asked to go while still sitting down
     if (want) wish = want.speed;
     else if (this.path.length) {
@@ -192,12 +192,18 @@ export class You {
 
   // ---- what she does about it ----
   // Her moves are written for someone standing in the middle of the room facing the camera. Here they start from where she is.
-  perform(action) {
+  perform(action, ask = null) { // ask: where she was told to sit, from askedToSit() in web/rooms.js. Returns false when that is taken
     const b = this.her, w = this.them, y = this.spot; b.others = y ? [y, ...this.others] : this.others;
     if (action === 'STOP') { this.follows = false; w.halt(); b.stop(); return; }
     // She sits in the room the user is in, or her own when they have no body. The sofa is for the living room and for what is done on it.
-    const plan = typeof action !== 'string' ? action : isRecorded(action) ? recorded(action) : LIBRARY[action];
+    const sofa = this.sofa, plan = typeof action !== 'string' ? action : isRecorded(action) ? recorded(action) : LIBRARY[action];
     if (plan?.steps[0]?.clip === 'sit' && w.up) { const room = roomOf(y ?? w); b.seat = !this.sofa && room && room !== 'living' ? seatIn(room, w, s => !this.free(s) || y && this.byThem(s)) : null; } this.sofa = false;
+    if (plan?.steps.some(s => s.clip === 'sit') && !this.aside && !sofa && (ask || y && this.seated)) {
+      const got = seatFor(ask ?? {}, { from: w, room: roomOf(y ?? w), theirs: y && (this.seated ?? this.toward), taken: s => !this.free(s) || !!y && s.id !== 'sofa' && this.byThem(s) }); this.follows = false;
+      if (got.full) { const s = got.full, a = (s.turn ?? 0) * RAD; w.goTo(...keepOut(s.x + Math.sin(a) * 0.35 + Math.cos(a) * 0.6, s.z + Math.cos(a) * 0.35 - Math.sin(a) * 0.6, ROUND, y ? [y] : [])); return false; }
+      const s = got.seat ?? { x: 0, z: -1.75 }; if (!w.up && (b.seat ?? null) === got.seat) { b.play(plan); return; }
+      w.goTo(s.x, s.z, { then: () => { b.seat = got.seat; b.play(plan); } }); return;
+    }
     const far = !y && !this.aside && (b.seat || (roomOf(w) ?? 'living') !== 'living'); // alone in another room, where moves must not take her back to the middle of the living room
     if (!y && !(this.aside && action === 'sit') && (!far || /^(come_closer|follow|stay|step_back)$/.test(action))) { this.follows = false; w.halt(); if (action === 'REST') b.relax(); else b.play(far && plan ? from(b, plan) : action); return; }
     if (action === 'REST') { w.halt(); b.relax(); stay(b); return; }
@@ -221,6 +227,7 @@ export class You {
   attend(dt) {
     const w = this.them, b = this.her, y = this.spot; if (!y) { if (w.going || w.face !== null && !b.busy) w.update(dt, this.others); return; }
     const dx = y.x - w.x, dz = y.z - w.z, d = Math.hypot(dx, dz), to = Math.atan2(dx, dz) / RAD;
+    if (b.low && !w.going) { w.face = null; w.speed = 0; return; } // on the floor she stays as she lies
     if (this.follows && !b.busy && !w.going && d > 1.9) this.come(1.1);
     // She turns to face them once they have moved well round her, and her eyes and head follow all the while.
     if (!b.busy && !b.frozen && w.up && !w.going && w.face === null && d > 0.3) { this.away = Math.abs(turnBy(to - w.turn)) > 32 ? this.away + dt : 0; if (this.away > 0.45) { this.away = 0; w.face = to; } }

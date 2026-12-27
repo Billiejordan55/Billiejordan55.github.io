@@ -25,7 +25,7 @@ import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
 import { Places, place, onPlace } from './renderer/places.js';
 import { OUT, whereTo } from './outings.js';
-import { SPOTS, roomName, roomRules, whichRoom } from './rooms.js';
+import { SPOTS, roomName, roomRules, whichRoom, askedToSit } from './rooms.js';
 import { Table } from './table.js';
 import { Activities } from './activities.js';
 import { React } from './react.js';
@@ -395,8 +395,11 @@ async function send(spoken = false, gift = null) {
   const asked = gift || toDog ? null : outfitNamed(text), changed = asked && changeInto(asked); // “wear the dress”
   if (asked && !changed) add('note', GOODS[asked].reward ? `The ${GOODS[asked].name.toLowerCase()} is unlocked by an achievement.` : `The ${GOODS[asked].name.toLowerCase()} is in the store, for ${GOODS[asked].price} play coins.`);
   if (changed) mind.lastMove = `changing into ${GOODS[asked].tell}`;
-  const out = gift || toDog || asked ? null : whereTo(text) ?? whichRoom(text); if (OUT[out]) goOut(out); else if (out) visit(out);
-  const tune = gift || toDog || out || asked ? null : musicCommand(text, music.on), show = gift || toDog || tune || out || asked ? null : sceneNamed(text, id => wallet.owns(id)), began = gift || toDog || tune || show || out || asked ? null : doing.hear(text), quick = toDog || tune || began || out || asked ? null : gift?.move ?? show?.id ?? ((you?.body && askedToWalk(text)) || quickMatch(text));
+  const chair = gift || toDog || asked || table.open || doing.on ? null : askedToSit(text);
+  if (chair && you?.perform('sit', chair) === false) { remarkOn(chair.beside || you.seated ? 'There’s no room left next to you, so I’ll stand right here.' : 'That one’s taken, so I’ll stand right here.'); answered(); return; }
+  if (chair) { did('move'); mind.lastMove = 'the ready-made move sit'; scenePlaying = null; petting?.stop(); }
+  const out = gift || toDog || asked || chair ? null : whereTo(text) ?? whichRoom(text); if (OUT[out]) goOut(out); else if (out) visit(out);
+  const tune = gift || toDog || out || asked || chair ? null : musicCommand(text, music.on), show = gift || toDog || tune || out || asked || chair ? null : sceneNamed(text, id => wallet.owns(id)), began = gift || toDog || tune || show || out || asked || chair ? null : doing.hear(text), quick = toDog || tune || began || out || asked || chair ? null : gift?.move ?? show?.id ?? ((you?.body && askedToWalk(text)) || quickMatch(text));
   if (began === 'done') { answered(); return; } // “next page”, “let’s stop”
   if (toDog) tellDog(toDog); else if (dog && /\bruby\b/i.test(text)) dog.do('look');
   if (tune) { const ready = tune.do === 'dance' && (music.playing || music.play('second-floor')); // she starts once the beat is there to follow, and stops with it
@@ -405,7 +408,7 @@ async function send(spoken = false, gift = null) {
   else if (quick === 'dance' && music.on) { dance(); mind.lastMove = 'the ready-made move dance'; }
   else if (quick) { perform(quick); if (!gift && !['STOP', 'REST'].includes(quick)) did('move'); mind.lastMove = `the ready-made move ${quick}`; }
   sending = true; $('send').disabled = true; mind.aloud = !!speech; mind.calling = !!talk?.call;
-  const bubble = add('them waiting', '…'); let started = false, commanded = !!(quick || tune || toDog || began || out || asked);
+  const bubble = add('them waiting', '…'); let started = false, commanded = !!(quick || tune || toDog || began || out || asked || chair);
   if (!commanded) mind.readCommand(text, body && (you.body ? body.describe().replace(/(, )?body\.(x|z|turn) -?[\d.]+/g, '').replace(/^, /, '') || 'standing normally, facing the user' : body.describe())).then(c => {
     if (!c) return;
     commanded = true; perform(c.action === 'stop' ? 'STOP' : c.action === 'rest' ? 'REST' : c.move); if (c.action === 'move') did('move');
