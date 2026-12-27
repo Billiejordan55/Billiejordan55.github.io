@@ -182,7 +182,8 @@ export const LIBRARY = {
   facepalm: mv([st(0.45, { 'head.nod': 18 }, { rightTouch: 'forehead', rightHand: 'open', gaze: 'closed' }, 1.3)]),
   turn_around: mv([st(1.2, { 'body.turn': 180 })], 'hold'),
   come_closer: mv([st(1.4, { 'body.z': 0.7 })], 'hold'), step_back: mv([st(1.4, { 'body.z': -0.8 })], 'hold'),
-  sit: mv([st(1.5, { 'leftLeg.forward': 118, 'rightLeg.forward': 118, 'leftLeg.knee': 41, 'rightLeg.knee': 41, 'leftLeg.out': 6, 'rightLeg.out': 6, 'torso.bend': 24, 'head.nod': -14 }, { leftTouch: 'knee', rightTouch: 'knee' })], 'hold'),
+  sit: mv([st(1.6, { 'body.x': 0, 'body.z': -1.75, 'body.turn': 0 }), st(1.3, { 'leftLeg.forward': 88, 'rightLeg.forward': 88, 'leftLeg.knee': 86, 'rightLeg.knee': 86, 'leftLeg.out': 4, 'rightLeg.out': 4, 'torso.bend': 6 }, { leftTouch: 'knee', rightTouch: 'knee' })], 'hold'), // on the sofa: see SEAT in renderer/room.js
+  sit_floor: mv([st(1.5, { 'leftLeg.forward': 118, 'rightLeg.forward': 118, 'leftLeg.knee': 41, 'rightLeg.knee': 41, 'leftLeg.out': 6, 'rightLeg.out': 6, 'torso.bend': 24, 'head.nod': -14 }, { leftTouch: 'knee', rightTouch: 'knee' })], 'hold'),
 };
 for (const e of Object.keys(EXPRESSIONS)) LIBRARY[`face_${e}`] = mv([st(e === 'wink' ? 0.15 : 0.35, {}, { expression: e }, e === 'wink' ? 0.35 : 5)]);
 for (const g of Object.keys(GAZE)) LIBRARY[`look_${g}`] = mv([st(0.4, g === 'closed' || g === 'viewer' ? {} : { 'head.turn': GAZE[g][0] * 0.8, 'head.nod': -GAZE[g][1] * 0.7 }, { gaze: g }, 2.5)]);
@@ -196,7 +197,7 @@ const QUICK = [
   [/^nod( your head)?$/, 'nod'], [/^shake your head$/, 'shake_head'], [/^tilt your head$/, 'tilt_head'], [/^shrug( your shoulders)?$/, 'shrug'],
   [/^(give me a )?thumbs? up$/, 'thumbs_up'], [/^(make a |do a |give me a )?peace sign$/, 'peace'], [/^(clap|applaud)( your hands)?$/, 'clap'],
   [/^(take a )?bow$/, 'bow'], [/^jump( up)?$/, 'jump'], [/^(crouch|squat)( down)?$/, 'crouch'], [/^spin( around)?$/, 'spin'], [/^dance( for me)?$/, 'dance'],
-  [/^sit( down)?( on the floor)?$/, 'sit'], [/^(raise|lift) your left (hand|arm)$/, 'raise_left_hand'], [/^(raise|lift) your( right)? (hand|arm)$/, 'raise_right_hand'],
+  [/^sit( down)?( on the (sofa|couch))?$/, 'sit'], [/^sit( down)? on the (floor|ground|rug)$/, 'sit_floor'], [/^(raise|lift) your left (hand|arm)$/, 'raise_left_hand'], [/^(raise|lift) your( right)? (hand|arm)$/, 'raise_right_hand'],
   [/^(raise|lift|put) (both )?(your )?(hands|arms)( up)?( in the air)?$|^hands up$/, 'arms_up'], [/^(put your )?hands on (your )?hips$/, 'hands_on_hips'],
   [/^(cross|fold) your arms$/, 'cross_arms'], [/^point (at|to) me$/, 'point_at_viewer'], [/^turn around$/, 'turn_around'],
   [/^(come|step|move|walk) (a bit |a little )?(closer|here|forward|towards? me)$/, 'come_closer'], [/^(step|move|walk) (a bit |a little )?(back|backwards?|away)$/, 'step_back'],
