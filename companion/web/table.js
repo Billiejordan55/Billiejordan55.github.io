@@ -164,7 +164,7 @@ export class Table {
   before(dt) {
     const b = this.body; if (!b) return;
     this.clock += dt; for (const w of [...this.waits]) if (this.clock >= w[0]) { this.waits.splice(this.waits.indexOf(w), 1); w[1](); }
-    const sat = this.open && !!this.seated?.(); if (this.cards.built && this.open && this.seated && !this.dealing && !this.busy) this.cards.show(sat);
+    const sat = this.open && !!this.seated?.() && b.acting?.scene?.end !== 'stand'; if (this.cards.built && this.open && this.seated && !this.dealing && !this.busy) this.cards.show(sat);
     const hers = sat && this.cards.shown > 0.6 && (this.dealing || !b.busy), near = r => 1 - Math.exp(-dt * r);
     this.leanTo = hers ? (this.dealing ? 9 : 4) : 0;
     for (const a of Object.values(this.arms)) {
