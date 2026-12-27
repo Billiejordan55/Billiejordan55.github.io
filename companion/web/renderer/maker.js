@@ -33,6 +33,7 @@ const style = (base, name) => { if (!styles.has(name)) styles.set(name, open(`${
 // These shapes come from people pulling the strongest face they could, and body.js asks for more than a face like that needs (its GAIN).
 // How much of each is used, so that an ordinary smile looks like one.
 const EASE = { mouthSmile: .45, cheekSquint: .35, eyeSquint: .15, browInnerUp: .6, browDown: .5, browOuterUp: .55, mouthFrown: .45, mouthDimple: .5, noseSneer: .5, mouthPucker: .6, mouthStretch: .75, eyeWide: .6, mouthShrugLower: .75 };
+const AWAKE = .32; // the scanned faces rest with heavy lids, so these start a little more open
 // ---- one character ----
 const V3 = THREE.Vector3, linear = c => new THREE.Color(c), clamp = THREE.MathUtils.clamp;
 const NEXT = Object.fromEntries(['Left', 'Right'].flatMap(s => [['UpLeg', 'Leg'], ['Leg', 'Foot'], ['Arm', 'ForeArm'], ['ForeArm', 'Hand']].map(([a, b]) => [s + a, s + b])));
@@ -44,7 +45,7 @@ export class Made {
     const eyes = []; let hands = null; model.traverse(o => { if (!o.isSkinnedMesh) return; if (o.material.name === 'eyes') eyes.push(o); if (o.material.name === 'hands') hands = o; });
     this.eyes = eyes; this.skeleton = hands.skeleton; this.bind = hands.bindMatrix; this.root = hands.parent; const bones = this.skeleton.bones;
     this.bone = n => bones.find(b => b.name === n); this.rest = Object.fromEntries(bones.map((b, i) => [b.name, new V3().setFromMatrixPosition(this.skeleton.boneInverses[i].clone().invert())]));
-    this.colours = { tone: { value: linear('#d9a686') }, lipTone: { value: linear('#a05a50') }, browTone: { value: linear('#2c1c13') }, lidTone: { value: new THREE.Color(1, 1, 1) }, cheekTone: { value: new THREE.Color(1, 1, 1) }, browShape: { value: new THREE.Vector4(0, 0, 1, .9) }, freckles: { value: 0 }, gloss: { value: 0 }, liner: { value: 0 }, contrast: { value: 1 } };
+    this.colours = { tone: { value: linear('#d9a686') }, lipTone: { value: linear('#a05a50') }, browTone: { value: linear('#2c1c13') }, lidTone: { value: new THREE.Color(1, 1, 1) }, cheekTone: { value: new THREE.Color(1, 1, 1) }, browShape: { value: new THREE.Vector4(0, 0, 1, .9) }, freckles: { value: 0 }, gloss: { value: 0 }, liner: { value: 0 }, contrast: { value: 1 }, tied: { value: 0 } };
     const at = kit.face.bones.map(n => bones.findIndex(b => b.name === n)), mine = (m, name) => { m.name = name; m.userData.made = true; return m; };
     const skin = mine(madeSkin({ map: kit.skin, marks: kit.marks, fine: kit.fine }, this.colours), 'skin'), head = bones.findIndex(b => b.name === 'Head');
     const MATERIAL = { face: skin, neck: skin, mouth: mine(new THREE.MeshStandardMaterial({ color: '#4a1715', roughness: 0.45, side: THREE.DoubleSide }), 'inside'), sockets: mine(new THREE.MeshPhysicalMaterial({ color: '#b5675c', side: THREE.DoubleSide, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.2 }), 'inside'), gums: mine(new THREE.MeshPhysicalMaterial({ color: '#8f3d3b', roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.25, envMapIntensity: 0.25 }), 'inside'),
@@ -64,6 +65,7 @@ export class Made {
     this.face = this.parts.face.mesh; this.face.userData.shut = 0; // these lips already meet, see body.js
     this.eyeRest = eyes.map(o => { const p = o.geometry.attributes.position; o.geometry.computeBoundingBox(); const c = o.geometry.boundingBox.getCenter(new V3()), size = o.geometry.boundingBox.getSize(new V3()).x / 2; return { mesh: o, side: c.x > 0 ? 0 : 1, base: p.array.slice(), c, size }; });
     this.eyeRest.forEach(e => { e.mesh.geometry = e.mesh.geometry.clone(); });
+    this.bone('Head').scale.setScalar(1.05); // the clothes make a small head look smaller
     this.shape({ ...START });
   }
   // The expressions, and speech as mixes of them.
@@ -73,6 +75,7 @@ export class Made {
       const have = p.moves && Object.keys(p.moves); if (!have?.length) continue;
       const flat = {}; for (const n of have) { const { on, by } = p.moves[n], a = flat[n] = new Float32Array(p.n * 3); for (let i = 0; i < on.length; i++) a.set(by.subarray(i * 3, i * 3 + 3), on[i] * 3); }
       const all = { ...flat }; for (const [n, m] of Object.entries(mix)) { let a = null; for (const [k, w] of Object.entries(m)) if (flat[k] && w) { a ??= new Float32Array(p.n * 3); const f = flat[k]; for (let i = 0; i < a.length; i++) a[i] += f[i] * w; } if (a) all[n] = a; }
+      for (const s of ['Left', 'Right']) { const shut = all[`eyeBlink${s}`], wide = flat[`eyeWide${s}`]; if (shut && wide) for (let i = 0; i < shut.length; i++) shut[i] -= wide[i] * AWAKE; } // and still close all the way
       for (const n of have) { const ease = EASE[n.replace(/(Left|Right)$/, '')]; if (ease) for (let i = 0, a = all[n]; i < a.length; i++) a[i] *= ease; }
       const g = p.mesh.geometry, order = Object.keys(all); g.morphTargetsRelative = true; g.morphAttributes.position = order.map(n => Object.assign(new THREE.BufferAttribute(all[n], 3), { name: n }));
       p.mesh.updateMorphTargets(); p.mesh.morphTargetDictionary = Object.fromEntries(order.map((n, i) => [n, i])); p.mesh.morphTargetInfluences = order.map(() => 0); p.order = order;
@@ -95,7 +98,7 @@ export class Made {
     for (const [n, w] of mix) gap += (at(F.shape[n], up) - at(F.shape[n], low)) * w; const shut = F.moves.mouthClose, close = clamp((gap - .0001) / (at(shut, low) - at(shut, up)), -.1, .5);
     for (const p of Object.values(this.parts)) {
       if (!p.shape) continue; const a = p.mesh.geometry.attributes.position, P = a.array; P.set(p.base);
-      for (const [n, w] of [...mix, ['mouthClose', close]]) { const f = p.shape[n] ?? p.moves?.[n]; if (!f) continue; const { on, by } = f; for (let i = 0; i < on.length; i++) { const q = on[i] * 3; P[q] += by[i * 3] * w; P[q + 1] += by[i * 3 + 1] * w; P[q + 2] += by[i * 3 + 2] * w; } }
+      for (const [n, w] of [...mix, ['mouthClose', close], ['eyeWideLeft', AWAKE], ['eyeWideRight', AWAKE]]) { const f = p.shape[n] ?? p.moves?.[n]; if (!f) continue; const { on, by } = f; for (let i = 0; i < on.length; i++) { const q = on[i] * 3; P[q] += by[i * 3] * w; P[q + 1] += by[i * 3 + 1] * w; P[q + 2] += by[i * 3 + 2] * w; } }
       a.needsUpdate = true; const N = this.normals(p, P); const at = p.mesh.geometry.attributes; if (at.normal) { at.normal.array.set(N); at.normal.needsUpdate = true; } else p.mesh.geometry.setAttribute('normal', new THREE.BufferAttribute(N, 3));
       if (settle && p.order && p.mesh === this.parts.face.mesh) {
         const g = p.mesh.geometry, Q = new Float32Array(P.length), M = new Float32Array(P.length);
@@ -106,19 +109,19 @@ export class Made {
     // The eyeballs are balls of their own: they keep their size, and turn about their new middles.
     for (const e of this.eyeRest) {
       const c = centre[e.side], k = eyes.size / e.size * 0.985, p = e.mesh.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, (e.base[i * 3] - e.c.x) * k + c.x, (e.base[i * 3 + 1] - e.c.y) * k + c.y, (e.base[i * 3 + 2] - e.c.z) * k + c.z - .0003); p.needsUpdate = true;
-      const lid = this.kit.face.lids[e.side].map(i => (this.face.geometry.attributes.position.array[i * 3 + 1] - c.y) / (e.size * k)); e.mesh.material.userData.lids?.eyeLids.value.set((lid[0] + lid[1]) / 2 + .10, (lid[2] + lid[3]) / 2 - .12); // where the shade of the lids falls
+      const lid = this.kit.face.lids[e.side].map(i => (this.face.geometry.attributes.position.array[i * 3 + 1] - c.y) / (e.size * k)); e.mesh.material.userData.lids?.eyeLids.value.set((lid[0] + lid[1]) / 2 + .24, (lid[2] + lid[3]) / 2 - .12); // where the shade of the lids falls
       const b = this.bone(e.side ? 'RightEye' : 'LeftEye'), i = this.skeleton.bones.indexOf(b), j = this.skeleton.bones.indexOf(b.parent), rest = this.skeleton.boneInverses[i].clone().invert().setPosition(c); this.skeleton.boneInverses[i].copy(rest).invert(); b.position.setFromMatrixPosition(rest.premultiply(this.skeleton.boneInverses[j]));
     }
   }
   colour(look) {
     const C = this.colours, tone = linear(SKINS[look.skin]), light = tone.r * .3 + tone.g * .6 + tone.b * .1; C.tone.value.copy(tone);
     C.lipTone.value.copy(look.lips !== 'natural' ? linear(LIPS[look.lips]) : new THREE.Color(tone.r * .72, tone.g * .39, tone.b * .46)); if (look.lips !== 'natural') C.lipTone.value.lerp(tone, .12);
-    const hair = linear(HAIRS[look.hair]), brow = linear(HAIRS[look.brows ?? (['rose', 'violet', 'blue', 'white', 'silver'].includes(look.hair) ? 'espresso' : look.hair)]); C.browTone.value.copy(brow).multiplyScalar(.6);
-    const n = k => look[k] ?? 0; C.browShape.value.set(n('browHeight') * .010, n('browArch') * .008, 1 + n('browThick') * (n('browThick') > 0 ? .55 : .4), 1.15 + n('browDense') * .5);
-    C.freckles.value = n('freckles') * (light < .12 ? .7 : 1); C.gloss.value = n('gloss'); C.liner.value = n('liner'); C.contrast.value = light < .12 ? 1.25 : 1;
+    const hair = linear(HAIRS[look.hair]), brow = linear(HAIRS[look.brows ?? (['rose', 'violet', 'blue', 'white', 'silver'].includes(look.hair) ? 'espresso' : look.hair)]); C.browTone.value.copy(brow).multiplyScalar(.85);
+    const n = k => look[k] ?? 0; C.browShape.value.set(n('browHeight') * .010, n('browArch') * .008, 1 + n('browThick') * (n('browThick') > 0 ? .55 : .4), 1.0 + n('browDense') * .45);
+    C.tied.value = look.style === 'knot' ? 1 : 0; C.freckles.value = n('freckles') * (light < .12 ? .7 : 1); C.gloss.value = n('gloss'); C.liner.value = n('liner'); C.contrast.value = light < .12 ? 1.25 : 1;
     C.cheekTone.value.setRGB(1 + .02 * n('blush'), 1 - .30 * n('blush'), 1 - .24 * n('blush')); C.lidTone.value.setRGB(1 - .42 * n('shadow'), 1 - .56 * n('shadow'), 1 - .54 * n('shadow'));
     const plain = linear('#d3a083'); this.tint = new THREE.Color(tone.r / plain.r, tone.g / plain.g, tone.b / plain.b); // hands and the skin that comes with some clothes are photographs of this colour
-    this.model.traverse(o => { if (o.isMesh && o.material.name === 'hands') this.tan(o.material); });
+    this.model.traverse(o => { if (o.isMesh && (o.material.name === 'hands' || /^worn-(skin|neck)$/.test(o.name))) this.tan(o.material); });
     if (this.locks) { const c = this.locks.mesh.material.color.copy(hair), g = c.r * .3 + c.g * .6 + c.b * .1; c.lerp(new THREE.Color(g, g, g), .3).multiplyScalar(3.8); } // strands deepen a colour, so it is laid on a little greyer
     for (const { mesh } of this.eyeRest) if (mesh.material.map !== this.iris) { mesh.material.map = this.iris ??= new THREE.CanvasTexture(document.createElement('canvas')); }
     this.paintEye(EYES[look.eyes]);
@@ -126,7 +129,7 @@ export class Made {
   tan(m) { m.userData.own ??= m.color.clone(); m.color.copy(m.userData.own).multiply(this.tint); }
   paintEye(colour) { // the one picture of an eye, its iris tinted
     const pic = this.kit.eye.image, c = this.iris.image, n = Math.min(1024, pic.width); if (this.eyeColour === colour && c.width === n) return; this.eyeColour = colour; c.width = c.height = n; const x = c.getContext('2d'); x.drawImage(pic, 0, 0, n, n);
-    if (colour) { x.save(); x.beginPath(); x.arc(n / 2, n / 2, n * .080, 0, 7); x.arc(n / 2, n / 2, n * .030, 0, 7, true); x.clip(); x.globalCompositeOperation = 'color'; x.globalAlpha = .85; x.fillStyle = colour; x.fillRect(0, 0, n, n); x.restore(); }
+    if (colour) { x.save(); x.beginPath(); x.arc(n / 2, n / 2, n * .080, 0, 7); x.arc(n / 2, n / 2, n * .030, 0, 7, true); x.clip(); x.globalCompositeOperation = 'color'; x.globalAlpha = .6; x.fillStyle = colour; x.fillRect(0, 0, n, n); x.restore(); }
     Object.assign(this.iris, { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: 8, needsUpdate: true });
   }
   async hair(name) {
@@ -159,7 +162,17 @@ export class Made {
   }
   body() { this.model.traverse(o => { if (o.isSkinnedMesh && /^(brocade|buttons|trousers|hands)$/.test(o.material.name) || o.name?.startsWith('worn-')) this.fit(o); }); }
   // Clothes from the store pass through here just before they are put on (see wardrobe.js).
-  worn(meshes) { for (const m of meshes) { this.fit(m); if (m.material.vertexColors && m.material.clearcoat) this.tan(m.material); } }
+  worn(meshes) {
+    for (const m of meshes) {
+      if (/^worn-(skin|neck)$/.test(m.name)) this.sink(m.geometry);
+      this.fit(m); if (/^worn-(skin|neck)$/.test(m.name)) this.tan(m.material);
+    }
+  }
+  // Their own neck lies over the one that comes with the clothes.
+  sink(g) {
+    if (g.userData.sunk) return; g.userData.sunk = true; const p = g.attributes.position, n = g.attributes.normal;
+    for (let i = 0; i < p.count; i++) { const k = .005 * THREE.MathUtils.smoothstep(p.getY(i), 1.44, 1.462) * (Math.abs(p.getX(i)) < .075 ? 1 : 0); if (k) p.setXYZ(i, p.getX(i) - n.getX(i) * k, p.getY(i), p.getZ(i) - n.getZ(i) * k); }
+  }
   // Makes her as tall as chosen, bones and all. Once, after wear() and before anything measures her, such as Body.
   stand() {
     const s = this.scale; if (s === 1) return; const S = new THREE.Matrix4().makeScale(s, s, s), rest = new THREE.Matrix4();

@@ -21,7 +21,7 @@ base, F = z['base'], z['F'][:11144]; F = F[(base[F.clip(0)][:, :, 1] > 1.462).al
 head = mesh('head', base, [tuple(int(i) for i in q if i >= 0) for q in F]); neck = mesh('neck', *part('face')); neck.location = (0, 0, 0); jacket = mesh('jacket', *part('jacket')); collar = mesh('collar', *part('collar'))
 P = base[:11248]; top = P[:, 1].max(); mid = P[(np.abs(P[:, 1] - 1.66) < .012)]
 MARKS = dict(top=float(top), brow=1.6330, front=float(-mid[:, 2].max()), back=float(-P[P[:, 1] > 1.6][:, 2].min()), half_width=float(np.abs(mid[:, 0]).max()), centre_x=0.0); print(MARKS)
-bob = lambda p, r: 1.508 - .10 * max(0, -.03 - p.y) * 0 + r.gauss(0, .0035)
+bob = lambda p, r: 1.508 - .10 * max(0, -.03 - p.y) * 0 + r.gauss(0, .007) + .04 * r.random() ** 5
 STYLES = {'knot': lambda: grow(head, MARKS), 'tail': lambda: grow_long(head, [jacket, neck], MARKS, tied=True, fringe=.5), 'long': lambda: grow_long(head, [jacket, neck], MARKS, fringe=.32), 'fringe': lambda: grow_long(head, [jacket, neck], MARKS, seed=3), 'shoulder': lambda: grow_long(head, [jacket, neck], MARKS, seed=5, cut=1.452), 'bob': lambda: grow_long(head, [neck], MARKS, seed=8, cut=bob)}
 for style in sys.argv[3:] or STYLES:
     o = STYLES[style](); me = o.data; me.calc_loop_triangles(); n = len(me.loops); tri = np.empty(len(me.loop_triangles) * 3, np.int32); me.loop_triangles.foreach_get('loops', tri)

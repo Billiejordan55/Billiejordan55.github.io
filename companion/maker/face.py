@@ -93,9 +93,13 @@ RANGE = {n: (-2.2, 2.2) for n in names} | {'eyeSize': (-1.8, 1.3), 'chinLength':
 
 # ---- faces to start from ----
 rng = np.random.default_rng(int(os.environ.get('SEED', 5))); STARTS = []
+# What makes each of them someone else, in person's worths: found by eye, so that no two could be sisters.
+TYPES = [{}, dict(faceWidth=1.0, jawWidth=.9, noseWidth=1.9, upperLip=1.5, lowerLip=1.6, noseBridge=-1.0, cheekbones=.8), dict(faceWidth=-1.1, chinLength=1.0, noseLength=1.1, noseBridge=1.5, upperLip=-.8, noseWidth=-.9, eyeSpacing=-.5),
+         dict(cheekbones=1.7, eyeTilt=1.7, noseBridge=-1.4, chinWidth=-.9, lids=.8, noseWidth=.4, eyeSpacing=.6), dict(jawWidth=1.7, chinWidth=1.3, noseForward=1.4, noseLength=.9, eyeSpacing=-.6, chinForward=.8, mouthWidth=.7), dict(mouthWidth=1.5, cheekbones=1.0, chinWidth=-.8, noseTip=.9, eyeSpacing=.7, upperLip=.4),
+         dict(faceWidth=-.6, cheekbones=1.4, noseWidth=1.6, upperLip=1.8, lowerLip=1.8, noseBridge=-.7, chinLength=.9, eyeTilt=.8, mouthWidth=.8), dict(chinForward=-.4, noseForward=.8, noseTip=-.9, lowerLip=1.1, eyeTilt=-1.1, jawWidth=.5, noseBridge=1.0), dict(jawWidth=-.7, chinLength=1.3, cheekbones=1.2, noseWidth=-1.2, upperLip=-.6, noseLength=.7, eyeTilt=.6)]
 for i in range(9):
-    mix = rng.standard_normal(100) * np.r_[np.full(30, 1.0), np.full(70, .6)] * 1.05 if i else np.zeros(100); mix[0] *= .45  # the first number is mostly size and sex
-    d = sym(np.tensordot(mix, ID, 1)) * whole[:, None]
+    mix = rng.standard_normal(100) * np.r_[np.full(30, 1.0), np.full(70, .6)] * .75 if i else np.zeros(100); mix[0] *= .45  # the first number is mostly size and sex
+    d = sym(np.tensordot(mix, ID, 1)) * whole[:, None] + sum((SLIDERS[n] * k for n, k in TYPES[i].items()), 0 * base)
     # Eyes that stay calm, and cheeks and chins of grown women, whatever the dice say.
     for n, least, most in (('eyeSize', -.7, .25), ('chinLength', -.3, 1.6), ('cheeks', -1.6, .3), ('lids', -.8, .8), ('mouthHeight', -.8, .8), ('noseLength', -.6, 1.6), ('mouthCorners', -.5, .5)):
         m = MEASURE[n]; own = m @ d.ravel() / (m @ SLIDERS[n].ravel()); d = d + SLIDERS[n] * (np.clip(own, least, most) - own)

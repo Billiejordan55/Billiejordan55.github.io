@@ -1,6 +1,6 @@
 // The character creator: her face, hair, body and clothes on sliders, drawn live, then who she is. What it saves is described in looks.js.
 import * as THREE from 'three';
-import { SLIDERS, SKINS, HAIRS, EYES, LIPS, STYLES, START, STARTS, YOUNGEST, OLDEST, tidy, surprise } from './looks.js';
+import { FACES, SLIDERS, SKINS, HAIRS, EYES, LIPS, STYLES, START, STARTS, YOUNGEST, OLDEST, tidy, surprise } from './looks.js';
 import { ageOf } from './companions.js';
 import { GOODS } from './goods.js';
 import { hasOutfit } from './clothes.js';
@@ -47,6 +47,8 @@ export class Create {
   async build_() {
     const renderer = this.renderer = await this.app.renderer(), [{ openKit, Made }, { Body }, { dress, lightHer, reflect }, { Wardrobe }, model] = await Promise.all([import('./renderer/maker.js'), import('./renderer/body.js'), import('./renderer/look.js'), import('./renderer/wardrobe.js'), this.app.load()]);
     const kit = await openKit(renderer, 'maker/', this.app.small), scene = this.scene = new THREE.Scene(); reflect(scene, renderer); lightHer(scene); scene.background = backdrop();
+    // Softer than the apartment: shadows let some light through, and a broad lamp at the height of her eyes reaches under the brows.
+    scene.traverse(l => { if (l.isSpotLight && l.position.z > 0) { l.shadow.intensity = 0.55; l.intensity *= 0.8; } else if (l.isSpotLight) l.intensity *= 0.55; }); const lamp = new THREE.SpotLight('#fff3ea', 13, 0, 0.6, 1); lamp.position.set(0.25, 1.55, 3.2); lamp.target.position.set(0, 1.35, 0); scene.add(lamp, lamp.target);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(1.1, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#1a262b', roughness: 0.55 })); floor.receiveShadow = true; scene.add(floor);
     const made = new Made(kit, model, renderer); dress(model, renderer); await made.wear(this.look); this.made = made; scene.add(model);
     this.clothes = new Wardrobe(model, renderer, { shapes: 'maker/wardrobe/' }); this.clothes.small = this.app.small; this.clothes.ready = async ms => { made.worn(ms); };
@@ -72,7 +74,7 @@ export class Create {
   turnTo(tab) { this.tab = tab; for (const b of this.tabs.children) { b.setAttribute('aria-selected', b.value === tab); b.tabIndex = b.value === tab ? 0 : -1; } this.tabs.querySelector('[aria-selected=true]').scrollIntoView({ block: 'nearest', inline: 'center' }); this.root.dataset.tab = tab; this.turn.zoom = 1; this.fill(); this.panel.scrollTop = 0; }
   fill() {
     const tab = TABS[this.tab], P = this.panel, kids = [], L = this.look; this.undoing.disabled = !this.past.length;
-    if (this.tab === 'start') kids.push(make('p', { className: 'hint', textContent: 'Pick a face to begin with. Everything about it can be changed.' }), this.choices('Faces', Array.from({ length: STARTS }, (_, i) => [i, `Face ${i + 1}`]), L.start, i => { const o = { ...L, start: i }; for (const g of ['Face', 'Eyes', 'Nose', 'Mouth']) for (const [id] of SLIDERS[g]) delete o[id]; this.change(o); }, i => make('img', { src: `maker/start-${i}.webp`, alt: '', draggable: false }), 'pics'));
+    if (this.tab === 'start') kids.push(make('p', { className: 'hint', textContent: 'Pick a face to begin with. Everything about it can be changed.' }), this.choices('Faces', Array.from({ length: STARTS }, (_, i) => [i, `Face ${i + 1}`]), L.start, i => { const o = { ...L, ...FACES[i], brows: null, start: i }; for (const g of ['Face', 'Eyes', 'Nose', 'Mouth']) for (const [id] of SLIDERS[g]) delete o[id]; this.change(o); }, i => make('img', { src: `maker/start-${i}.webp`, alt: '', draggable: false }), 'pics'));
     if (this.tab === 'skin') kids.push(this.colours('Skin colour', SKINS, 'skin'), this.colours('Lip colour', LIPS, 'lips'));
     if (this.tab === 'hair') kids.push(this.choices('Style', Object.entries(STYLES), L.style, id => this.set('style', id)), this.colours('Colour', HAIRS, 'hair'));
     if (this.tab === 'eyes') kids.push(this.colours('Colour', EYES, 'eyes'));

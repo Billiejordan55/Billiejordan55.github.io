@@ -53,12 +53,14 @@ export function madeSkin(o, colours) {
     s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nvarying vec3 vRest;'), '#include <uv_vertex>', '#include <uv_vertex>\nvRest = position;');
     let f = s.fragmentShader;
     f = swap(f, '#include <common>', `#include <common>
-      uniform sampler2D poreMap, marks; uniform vec3 tone, lipTone, browTone, lidTone, cheekTone; uniform vec4 browShape; uniform float freckles, gloss, liner, contrast; varying vec3 vRest;
+      uniform sampler2D poreMap, marks; uniform vec3 tone, lipTone, browTone, lidTone, cheekTone; uniform vec4 browShape; uniform float freckles, gloss, liner, contrast, tied; varying vec3 vRest;
       vec3 skinSmooth; vec3 skinFine; const float skinInside = 0.0; float lipsHere;
       float dab( vec2 p, vec2 c, vec2 r ) { p.x = abs( p.x - 0.5 ); vec2 d = ( p - vec2( 0.5 - c.x, c.y ) ) / r; return exp( - dot( d, d ) ); }`);
     f = swap(f, '#include <map_fragment>', `
       vec2 at = vMapUv; float onFace = step( at.x, 1.0 ) * step( at.y, 1.0 ) * step( 0.0, at.y );
       vec3 vary = mix( vec3( 1.0 ), texture2D( map, at ).rgb * 2.0, onFace ); vary = 1.0 + ( vary - 1.0 ) * contrast;
+      vary = mix( vary, max( vary, vec3( 1.0, 0.95, 0.93 ) ), 0.85 * onFace * dab( at, vec2( 0.385, 0.765 ), vec2( 0.115, 0.042 ) ) );
+      vary = max( vary, vec3( 0.40, 0.25, 0.20 ) ); // nor are nostrils black // the photographs behind this picture have shaded eyelids; the page's own light does that
       // Brows: x lifts them, y arches them, z thickens, w is how dense they are.
       float bx = clamp( ( abs( at.x - 0.5 ) - 0.038 ) / 0.235, 0.0, 1.0 );
       float mid = 0.800 + 0.0135 * smoothstep( 0.0, 0.7, bx ) - 0.006 * smoothstep( 0.75, 1.0, bx ); vec2 b = at; b.y -= browShape.x + browShape.y * ( 1.0 - pow( ( bx - 0.55 ) / 0.55, 2.0 ) ); b.y = mid + ( b.y - mid ) / browShape.z;
@@ -72,7 +74,7 @@ export function madeSkin(o, colours) {
       c = mix( c, browTone, clamp( brow * browShape.w, 0.0, 0.96 ) );
       // Under the hair the scalp takes the hair's colour, so that a parting doesn't look bald. The line runs as in maker/strands.py.
       vec3 up = normalize( vRest - vec3( 0.0, 1.615, -0.055 ) ); float turn = atan( abs( up.x ), up.z ) / 3.14159;
-      float line = turn < 0.34 ? mix( 0.74, 0.46, smoothstep( 0.10, 0.34, turn ) ) : turn < 0.5 ? mix( 0.46, 0.05, ( turn - 0.34 ) / 0.16 ) : mix( 0.05, -0.62, smoothstep( 0.5, 0.85, turn ) );
+      float line = turn < 0.34 ? mix( 0.74, 0.46, smoothstep( 0.10, 0.34, turn ) ) : turn < 0.5 ? mix( 0.46, 0.05, ( turn - 0.34 ) / 0.16 ) : mix( 0.05, -0.62, smoothstep( 0.5, 0.85, turn ) ); line -= tied * 0.16 * smoothstep( 0.10, 0.20, turn ) * smoothstep( 0.48, 0.36, turn );
       c = mix( c, browTone, 0.9 * smoothstep( line - 0.07, line + 0.07, up.y + 0.05 * ( texture2D( poreMap, vMapUv * vec2( 34.0, 3.0 ) ).x - 0.5 ) ) );
       diffuseColor.rgb *= c;
       vec3 far = vec3( texture2D( poreMap, vMapUv * 26.0 ).xy * 2.0 - 1.0, 0.0 ); far.z = 0.5 - 0.18 * length( far.xy ); far.xy *= 0.35;
