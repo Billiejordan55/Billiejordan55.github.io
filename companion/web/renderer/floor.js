@@ -22,6 +22,8 @@ export function setFloor({ blocks = HOME, bounds = HOME_BOUNDS, seats = HOME_SEA
   W = Math.round((EDGE[1] - EDGE[0]) / CELL); H = Math.round((EDGE[3] - EDGE[2]) / CELL); grids.clear();
 }
 setFloor();
+// Adds something that stands on the floor for a while, such as the card table, or takes it away again with null.
+export function setBlock(id, box) { if (box) BLOCKS[id] = box; else delete BLOCKS[id]; grids.clear(); }
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export function isFree(x, z, r = 0.25) {

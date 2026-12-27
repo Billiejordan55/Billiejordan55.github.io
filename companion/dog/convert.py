@@ -62,11 +62,11 @@ ear_of = np.zeros(nv); up = np.array([.40, .915, .05]); up /= np.linalg.norm(up)
 flip = P * [1, 1, 1]; side = np.sign(P[:, 0]); flip[:, 0] = abs(P[:, 0]); rel = flip - root; h = rel @ up
 isear = (h > -.004) & (flip[:, 0] > .034) & (P[:, 1] > .708) & (P[:, 2] > .255) & (P[:, 2] < .325)
 long, top = 1.62, h[isear].max(); n0 = np.array([0, 0, 1.]); n0 -= up * (n0 @ up); n0 /= np.linalg.norm(n0); w0 = np.cross(up, n0)
-steps = np.linspace(0, top * long * 1.02, 200); angle = 168 * smooth(-.006, .017, steps) + 6 * smooth(.02, .1, steps); turnR = [spin([1, 0, -1], a) for a in angle]
+steps = np.linspace(0, top * long * 1.02, 200); angle = 168 * smooth(-.006, .017, steps) + 6 * smooth(.02, .1, steps); turnR = [spin([.886, 0, -.464], a) for a in angle]
 path = np.cumsum([R @ up for R in turnR], 0) * (steps[1] - steps[0]); start = head(root[None])[0]
 k = np.where(isear)[0]; hh = np.clip(h[k], 0, None) * long; j = np.clip(np.searchsorted(steps, hh), 0, 199); u = hh / hh.max()
 wide, thick = rel[k] @ w0 * (.88 + 1.75 * u * (1 - .45 * u)), rel[k] @ n0 * (1.0 - .45 * smooth(0, .3, u)); R = np.array(turnR)[j]
-q = start + path[j] + (R @ w0) * wide[:, None] + (R @ n0) * thick[:, None]; q[:, 0] += .005 * smooth(0, .2, u) - .010 * u; q[:, 1] -= .007; q[:, 0] *= side[k]
+q = start + path[j] + (R @ w0) * wide[:, None] + (R @ n0) * thick[:, None]; q[:, 0] += .002 * smooth(0, .2, u) - .020 * u; q[:, 1] -= .007; q[:, 0] *= side[k]
 b = smooth(-.004, .012, h[k])[:, None]; S[k] = S[k] * (1 - b) + q * b; ear_of[k] = b[:, 0] * u
 # Then the whole body, bone by bone: wider, deeper and heavier. Skin weights blend one part into the next.
 new, size = home.copy(), np.tile(np.eye(3), (nb, 1, 1))
@@ -113,13 +113,13 @@ def normals(v):
 N = normals(V)
 
 # ---- collar: a strap round the middle of the neck ----
-c0, c1 = new[I['C_5']], new[I['C_3']]; mid = c0 * .5 + c1 * .5 + [0, -.03, .012]; ax = np.array([0, .80, .60]); ax /= np.linalg.norm(ax); left = np.array([1., 0, 0]); fwd = np.cross(left, ax)
+c0, c1 = new[I['C_5']], new[I['C_3']]; mid = c0 * .72 + c1 * .28 + [0, -.03, .012]; ax = np.array([0, .80, .60]); ax /= np.linalg.norm(ax); left = np.array([1., 0, 0]); fwd = np.cross(left, ax)
 neck = (part(*[n for n in names[:57] if n.startswith('C_')], 'skull', 'jaw', 'torso') > .5); rel = V - mid; high_ = rel @ ax; A = np.arctan2(rel @ left, rel @ fwd); rad = np.hypot(rel @ left, rel @ fwd); ring = 72; prof = [(-.0135, -.010), (-.0135, .0055), (-.011, .0068), (.011, .0068), (.0135, .0055), (.0135, -.010)]
 CV, CT, CW = [], [], []
-angles = np.linspace(-np.pi, np.pi, ring, endpoint=False); pick = [np.where(neck & (abs(high_) < .022) & (abs(np.angle(np.exp(1j * (A - t)))) < .16) & (rad < .16))[0] for t in angles]
-rr = np.array([np.percentile(rad[p], 97) + .004 for p in pick]); rr = np.real(np.fft.ifft(np.fft.fft(rr) * (abs(np.fft.fftfreq(ring) * ring) < 3)))
+angles = np.linspace(-np.pi, np.pi, ring, endpoint=False); pick = [np.where(neck & (abs(high_) < .034) & (abs(np.angle(np.exp(1j * (A - t)))) < .16) & (rad < .16))[0] for t in angles]
+rr = np.array([np.percentile(rad[p], 97) + .008 if len(p) else np.nan for p in pick]); rr = np.interp(np.arange(ring), np.where(~np.isnan(rr))[0], rr[~np.isnan(rr)], period=ring); rr = np.real(np.fft.ifft(np.fft.fft(rr) * (abs(np.fft.fftfreq(ring) * ring) < 3)))
 for t, r0, p in zip(angles, rr, pick):
-    ww = W[p].mean(0)
+    ww = W[p].mean(0) if len(p) else ww
     for hh_, out_ in prof: CV.append(mid + ax * hh_ + (left * np.sin(t) + fwd * np.cos(t)) * (r0 + out_)); CW.append(ww)
 m = len(prof)
 for i in range(ring):
@@ -158,8 +158,8 @@ edge = (noise(p, 60, 3, 12) - .5)
 lay(.86 * smooth(.385, .440, p[:, 2] + edge * .07 + .25 * np.clip(.66 - p[:, 1], 0, .05)) * f_, [.013, .009, .0075])  # muzzle
 ex = np.linalg.norm(p * [1, 1, 1] * [np.sign(1), 1, 1] - np.stack([np.sign(p[:, 0]) * eye[0], np.full(len(p), eye[1]), np.full(len(p), eye[2])], 1), axis=1); lay(.8 * smooth(.027, .016, ex + edge * .010), [.012, .008, .0065])
 lay(.75 * smooth(.25, .9, ear), [.030, .015, .010])
-chest = smooth(.050, .030, np.hypot(p[:, 0] * .95, (p[:, 1] - .400 - .45 * abs(p[:, 0])) * 1.9) + edge * .055) * smooth(.185, .215, p[:, 2]) * (n[:, 2] > .1); lay(.96 * chest, [.56, .49, .42])
-chin = smooth(.020, .011, np.hypot(p[:, 0], (p[:, 2] - .405) * .55) + edge * .018) * smooth(-.2, -.6, n[:, 1]) * mix(part('jaw')); lay(.92 * chin, [.52, .45, .38]); lay(.45 * smooth(.6, 1, paws), black)
+chest = smooth(.050, .030, np.hypot(p[:, 0] * .95, (p[:, 1] - .400 - .45 * abs(p[:, 0])) * 1.9) + edge * .055) * smooth(.185, .215, p[:, 2]) * (n[:, 2] > .1); lay(.96 * chest, [.40, .345, .29])
+chin = smooth(.020, .011, np.hypot(p[:, 0], (p[:, 2] - .405) * .55) + edge * .018) * smooth(-.2, -.6, n[:, 1]) * mix(part('jaw')); lay(.92 * chin, [.36, .31, .26]); lay(.45 * smooth(.6, 1, paws), black)
 # Fine hairs, combed the way the coat lies.
 grain = noise(p * [900, 700, 160], 1, 2, 13) * (1 - g) + noise(p * [900, 170, 900], 1, 2, 14) * g; C *= (.62 + .76 * grain)[:, None]
 old = np.asarray(Image.open(src / 'dog_assets/skin_texture.png').convert('RGB').resize((SIZE, SIZE), Image.BICUBIC)).astype(np.float32)[on] / 255
@@ -191,4 +191,4 @@ json.dump({
     'eye': {'at': eye_at.tolist(), 'r': ball, 'face': face.tolist()}, 'jawHinge': None,
     'collar': {'position': b64(CV.astype('<f4')), 'joint': b64(cj), 'weight': b64(cw), 'index': b64(ctri.astype('<u2')), 'front': front.tolist()},
 }, open(out / 'dog.json', 'w'), separators=(',', ':'))
-if '--check' in sys.argv: np.savez('/tmp/work/dog.npz', pos=V, uv=np.stack([rows[:, 0] % 1, rows[:, 1] % 1], 1), tri=tri, normal=N, home=new, lid=lid, eye=eye_at, ball=ball, cv=CV, ct=CT, kind=kind, face=face)
+if '--check' in sys.argv: np.savez('/tmp/dog.npz', pos=V, uv=np.stack([rows[:, 0] % 1, rows[:, 1] % 1], 1), tri=tri, normal=N, home=new, lid=lid, eye=eye_at, ball=ball, cv=CV, ct=CT, kind=kind, face=face)

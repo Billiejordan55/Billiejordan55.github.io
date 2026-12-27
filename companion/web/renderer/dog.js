@@ -23,7 +23,7 @@ const POSES = {
   stand: { y: 0, z: 0, pitch: 0, roll: 0, curl: 0, neck: 0, tail: 0, eyes: 0, fo: 0, fu: 0, ff: 0, fs: 0, ho: 0, hu: 0, hf: 0, hs: 0, skew: 0 },
   sit: { y: -0.062, z: -0.03, pitch: -33, curl: 34, neck: -6, tail: 0, fo: 0.005, ff: -0.02, ho: 0.085, hu: 0.004, hf: 0.40, hs: 76 },
   lie: { y: -0.262, z: 0, pitch: -3, curl: 24, neck: -14, tail: 0, fo: 0.0, fu: 0.004, ff: 0.21, fs: 74, ho: 0.10, hu: 0.004, hf: 0.40, hs: 80 },
-  sleep: { y: -0.278, z: 0, pitch: 0, roll: 7, curl: 26, neck: 80, tail: 0, eyes: 1, fo: 0.02, fu: 0.004, ff: 0.23, fs: 76, ho: 0.10, hu: 0.004, hf: 0.40, hs: 82, skew: 12 },
+  sleep: { y: -0.262, z: 0, pitch: 0, roll: 3, curl: 26, neck: 80, tail: 0, eyes: 1, fo: 0.02, fu: 0.004, ff: 0.21, fs: 74, ho: 0.10, hu: 0.004, hf: 0.40, hs: 82, skew: 12 },
   bow: { y: -0.15, z: -0.05, pitch: 25, curl: -14, neck: -40, tail: 40, ff: 0.17, fs: 60 },
 };
 for (const k in POSES) POSES[k] = { ...POSES.stand, ...POSES[k] };
@@ -58,7 +58,7 @@ function coatMaterial(map, shared) {
 }
 // Short fur: the same shape drawn several times, each a little further out and with fewer hairs left, leaning the way the coat lies.
 function furMaterial(map, shared) {
-  const m = new THREE.MeshPhysicalMaterial({ map, roughness: 0.66, sheen: 0.4, sheenRoughness: 0.4, sheenColor: new THREE.Color('#9a785a'), envMapIntensity: 1.6 }); m.name = 'fur';
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.6, envMapIntensity: 1.9 }); m.name = 'fur';
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, shared); s.vertexShader = swap(swap(s.vertexShader, '#include <common>', `#include <common>\n${SHAPE} varying float vHigh, vFur;`), '#include <begin_vertex>',
       `${MOVE}\n vHigh = ( float( gl_InstanceID ) + 1.0 ) / ${FURS.toFixed(1)}; vFur = fur; transformed += ( normal * vHigh * 0.55 + lie * vHigh * vHigh * 0.85 ) * fur * ${FUR.toFixed(5)};`);
@@ -67,7 +67,7 @@ function furMaterial(map, shared) {
       if ( vFur < 0.04 ) discard; vec2 g = vMapUv * 1500.0, id = floor( g ), h = strand( id ); float soft = max( length( dFdx( g ) ), length( dFdy( g ) ) );
       float hair = length( fract( g ) - 0.5 - ( h - 0.5 ) * 0.5 ) , len = 0.45 + 0.55 * h.x, thick = 0.62 * ( 1.0 - vHigh / len );
       if ( vHigh > len || hair > thick + 0.12 || soft > 2.2 + 2.0 * h.y ) discard;
-      diffuseColor.rgb *= ( 0.55 + 0.75 * vHigh ) * ( 0.8 + 0.4 * h.y );`);
+      diffuseColor.rgb *= ( 0.55 + 0.75 * vHigh ) * mix( 0.8 + 0.4 * h.y, 1.0, smoothstep( 0.1, 0.4, diffuseColor.b ) );`);
   };
   return m;
 }
@@ -118,7 +118,7 @@ export class Dog {
     const c = new THREE.BufferGeometry(); c.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bytes(d.collar.position)), 3)); c.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(bytes(d.collar.joint)), 4)); c.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(bytes(d.collar.weight)), 4, true)); c.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(d.collar.index)), 1)); c.computeVertexNormals();
     this.collar = skinned(c, new THREE.MeshStandardMaterial({ color: '#0d0b0a', roughness: 0.42, envMapIntensity: 1.3 }), 'ruby-collar'); this.collar.castShadow = true;
     // A steel ring and a round tag hang from the front of it.
-    const steel = new THREE.MeshStandardMaterial({ color: '#b9bcc0', metalness: 1, roughness: 0.25, envMapIntensity: 1.6 }), hold = new THREE.Group(), front = new V3(...d.collar.front), on = this.bones.C_5; hold.position.copy(front).sub(this.rest.C_5); on.add(hold);
+    const steel = new THREE.MeshStandardMaterial({ color: '#8b8d90', metalness: 1, roughness: 0.42, envMapIntensity: 0.6 }), hold = new THREE.Group(), front = new V3(...d.collar.front), on = this.bones.C_5; hold.position.copy(front).sub(this.rest.C_5); on.add(hold);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.011, 0.0018, 8, 24), steel), tag = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.0016, 28).rotateX(Math.PI / 2), steel); ring.position.y = -0.014; tag.position.set(0, -0.036, 0.002); hold.add(ring, tag); this.tag = hold;
     this.eyes = [1, -1].map(s => { const e = new THREE.Mesh(new THREE.SphereGeometry(d.eye.r, 32, 24), eyeMaterial()); e.position.set(d.eye.at[0] * s, d.eye.at[1], d.eye.at[2]).sub(this.rest.skull); e.name = 'ruby-eye'; e.userData = { s, face: new V3(d.eye.face[0] * s * 0.62, d.eye.face[1] - 0.05, d.eye.face[2]).normalize() }; this.bones.skull.add(e); return e; });
   }
@@ -155,11 +155,13 @@ export class Dog {
     if (what === 'praise') { this.happy = 1; if (this.pose === 'sleep') this.pose = 'lie'; return; }
     if (what === 'free') { this.pose = 'stand'; this.until = this.time + 1; this.plan = []; this.happy = 0.6; return; }
     if (what === 'stay') { this.stay = true; this.path = []; this.plan = []; this.until = this.time + 60; return; }
-    const go = { here: ['come:caller', 'sit', 'wait:14'], mira: ['come:mira', 'sit', 'wait:12'], sit: ['sit', 'wait:25'], lie: ['lie', 'wait:40'], sleep: ['lie', 'wait:2.5', 'sleep', 'wait:70'], paw: ['near:caller', 'sit', 'wait:0.6', 'paw', 'wait:8'], bow: ['stand', 'bow', 'wait:2.6', 'stand', 'wait:2'], shake: ['stand', 'wait:0.4', 'shake', 'wait:2'], spin: ['stand', 'spin', 'wait:2'] }[what]; if (!go) return;
+    const go = { here: ['come:caller', 'sit', 'wait:14'], mira: ['come:mira', 'sit', 'wait:12'], sit: ['sit', 'wait:25'], lie: ['lie', 'wait:40'], sleep: ['lie', 'wait:2.5', 'sleep', 'wait:70'], paw: ['near:caller', 'sit', 'wait:0.6', 'paw', 'wait:8'], treat: ['come:mira', 'sit', 'wait:0.4', 'eat', 'wait:6'], bow: ['stand', 'bow', 'wait:2.6', 'stand', 'wait:2'], shake: ['stand', 'wait:0.4', 'shake', 'wait:2'], spin: ['stand', 'spin', 'wait:2'] }[what]; if (!go) return;
     this.plan = [...go]; this.until = 0; this.happy = Math.max(this.happy, what === 'sleep' ? 0.1 : 0.8);
   }
   // Puts her beside Mira, for when they arrive somewhere new.
   arrive() { const p = this.beside('mira', 0.9); this.path = []; this.plan = ['sit', 'wait:8']; this.act = null; this.until = 0; if (p) { [this.x, this.z] = p; for (const k in this.feet) Object.assign(this.feet[k], this.homeOf(k), { going: null }); } }
+  // Single hairs are too fine to see from across the room, so they aren't drawn there.
+  seenFrom(eye) { if (this.fur) this.fur.visible = Math.hypot(eye.x - this.x, eye.y - 0.4, eye.z - this.z) < 3.6; }
   // What Mira is told about her.
   describe() {
     const at = this.pets === 'on' ? 'being petted by you' : this.pace > 0.15 ? (this.want > 1 ? 'trotting over' : 'wandering round the room') : { stand: 'standing', sit: 'sitting', lie: 'lying down', sleep: 'asleep on the floor', bow: 'stretching' }[this.pose];
@@ -176,14 +178,16 @@ export class Dog {
   }
   walkTo(p, pace) { this.path = route([this.x, this.z], p, WIDE); this.want = pace; if (this.path.length) this.pose = 'stand'; }
   decide() {
-    const T = this.time; if (this.path.length || T < this.until || this.pets === 'on') return;
-    if (this.act) return;
+    const T = this.time; if (this.path.length || this.pets === 'on' || this.act) return;
+    if (!isFree(this.x, this.z, WIDE - 0.12)) { this.walkTo(keepOut(this.x, this.z, WIDE + 0.05, this.others), 0.9); return; } // something now stands where she was
+    if (T < this.until) return;
     const step = this.plan.shift();
     if (step) {
       const [what, arg] = step.split(':');
       if (what === 'wait') this.until = T + +arg;
       else if (what === 'come' || what === 'near') { const w = this.world[arg] ?? this.world.caller, p = w && this.beside(arg), far = p && Math.hypot(p[0] - this.x, p[1] - this.z); if (p && far > (what === 'near' ? 0.6 : 0.15)) this.walkTo(p, far > 1.4 ? 1.65 : 0.85); this.facing = arg; this.lookAt = arg; }
       else if (what === 'paw') { this.act = { name: 'paw', t: 0, long: 2.8 }; this.happy = 1; }
+      else if (what === 'eat') { this.act = { name: 'eat', t: 0, long: 3 }; this.happy = 1; }
       else if (what === 'shake') { this.act = { name: 'shake', t: 0, long: 1.5 }; }
       else if (what === 'spin') { this.act = { name: 'spin', t: 0, long: 2.6, from: this.turn, dir: this.rand() < 0.5 ? 1 : -1 }; }
       else if (what === 'sniff') { this.act = { name: 'sniff', t: 0, long: 2.5 + this.rand() * 2.5 }; }
@@ -249,9 +253,9 @@ export class Dog {
     const joy = asleep ? 0 : clamp(this.happy + (walking ? 0.12 : 0.03), 0, 1); S.wag.to(joy * (this.pose === 'stand' || this.pose === 'bow' ? 30 : 24), 3, 1, dt); this.wagAt += dt * (5.5 + joy * 9.5); S.tailUp.to(asleep ? 0 : 14 + joy * 34 + (walking ? 10 : 0), 3, 1, dt);
     // Mouth: she pants when she's happy or has been running, and closes it to sniff or sleep.
     const pant = !asleep && !sniffing && this.act?.name !== 'shake' && (this.happy > 0.45 || this.want > 1 && walking) ? 1 : 0; S.pant.to(pant, 2, 1, dt);
-    this.breathAt += dt * lerp(asleep ? 1.5 : 2.3, 15, S.pant.x); const b = Math.sin(this.breathAt); this.shared.breath.value = (asleep ? 0.0075 : lerp(0.0045, 0.0030, S.pant.x)) * b; S.jaw.to(S.pant.x * (12.5 + b * 1.6), 22, 1, dt);
+    this.breathAt += dt * lerp(asleep ? 1.5 : 2.3, 15, S.pant.x); const b = Math.sin(this.breathAt); this.shared.breath.value = (asleep ? 0.0075 : lerp(0.0045, 0.0030, S.pant.x)) * b; S.jaw.to(this.act?.name === 'eat' ? 6 + 6 * Math.sin(T * 17) : S.pant.x * (12.5 + b * 1.6), 22, 1, dt);
     if (T > this.blinkAt) { this.shut = 0.17; this.blinkAt = T + 2 + this.rand() * 4.5; } this.shut = Math.max(0, this.shut - dt); const lid = this.shut > 0 ? Math.sin(Math.PI * this.shut / 0.17) : 0;
-    this.shared.blink.value = clamp(Math.max(lid, this.p.eyes.x, this.act?.name === 'shake' ? 0.9 : 0, this.pets === 'on' ? 0.42 : 0.2), 0, 1);
+    this.shared.blink.value = clamp(Math.max(lid, this.p.eyes.x, this.act?.name === 'shake' ? 0.9 : 0, this.pets === 'on' ? 0.42 : 0.12), 0, 1);
     this.shakeT = this.act?.name === 'shake' ? this.act.t : 9;
   }
   stand(dt) {
@@ -291,8 +295,11 @@ export class Dog {
       else this.w[l.up].p.copy(B[l.up].position).applyQuaternion(this.w.pelvis.q).add(this.w.pelvis.p);
       if (l.blade) this.w[l.up].p.copy(B[l.up].position).applyQuaternion(this.w[l.blade].q).add(this.w[l.blade].p);
       const shank = about(Y, yaw / RAD).multiply(about(X, tilt)), ankle = l.shankAt.clone().applyQuaternion(shank).add(tip), H = this.w[l.up].p, pole = l.pole.clone(); pole.x = l.s * (l.front ? 0.12 + p.fs.x * 0.006 : 0.10 + p.hs.x * 0.0035); if (!l.front) pole.y = p.hs.x * 0.0022;
-      const { knee, end } = this.bendLeg(l, H, ankle, pole.normalize());
-      this.putWorld(l.up, this.frame(knee.clone().sub(H), pole).multiply(l.up0.clone().invert())); this.putWorld(l.low, this.frame(end.clone().sub(knee), pole).multiply(l.low0.clone().invert()));
+      pole.normalize(); const goal = ankle.clone();
+      for (let n = 0; n < 3; n++) { // her bones don't lie quite in one plane, so aim off by what the last try missed
+        const { knee, end } = this.bendLeg(l, H, ankle, pole); this.putWorld(l.up, this.frame(knee.clone().sub(H), pole).multiply(l.up0.clone().invert())); this.putWorld(l.low, this.frame(end.clone().sub(knee), pole).multiply(l.low0.clone().invert()));
+        const got = B[l.shank].position.clone().applyQuaternion(this.w[l.low].q).add(this.w[l.low].p); ankle.add(goal.clone().sub(got).clampLength(0, 0.05));
+      }
       this.putWorld(l.shank, shank); this.putWorld(l.tip, about(Y, yaw / RAD).multiply(about(X, k === 'LF' && paw ? 10 * paw : f.curl * 38 * (0.4 + 0.6 * go) + (l.front ? 0 : clamp(-back * 8, 0, 12)))));
     }
     // ---- neck and head ----

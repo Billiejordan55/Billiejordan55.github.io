@@ -31,6 +31,10 @@ She fills the window, and `aim()` in `web/app.js` frames her in whatever the cur
 
 `web/photo.js` is photo mode, opened from the Photo button. It hides everything outside `#stage`, holds her in a pose, and draws the framed part of the view again at 2400 pixels when the shutter is pressed. Its styles are settings on `Film` (`finish()` in `film.js`). Photos show only the 3D scene, and are saved to the user's device through the `downloads` capability, or as a normal download outside claude.ai. To add a pose, add a line to `POSES`; expressions come from `EXPRESSIONS` by themselves.
 
+## Blackjack
+
+Mira sits at a table and deals, for the same play money as the store (`web/wallet.js`), never real money. `web/blackjack.js` holds the rules, `web/renderer/cards.js` draws the table, cards and chips, and `web/table.js` runs the game: buttons, spoken or typed moves (`heard()`), her hands, and what her chat is told about the hand. The code shuffles, deals and scores; her chat replies never decide a card. A bet is taken when cards are dealt and paid before the hand is acted out, and an unfinished hand is kept in the browser. `PLACE` in `cards.js` says where the table and the player's stool stand. She is moved only through `Body` (its reach joints), so another character with the same body class can deal too.
+
 ## Her look
 
 `avatar/` builds the character in Blender from the Microsoft Rocketbox avatars plus hair, eyes and a jacket made here: run `textures.py`, `face.py` (the close-up face pictures), `build.py`, then `pack.py`, then `node glb-to-gltf.mjs`. After that, set `CHARACTER_BYTES` in `web/app.js` to the size of `web/character.json`. `src/renderer/look.js` holds the lighting, `skin.js` how light behaves on her skin, eyes and hair, and `film.js` the camera finish. The face uses ARKit shape names plus `viseme_*`.
@@ -43,3 +47,7 @@ Everything in it is made here, with no outside models or pictures. `room/city.py
     python room/city.py /tmp/room && python room/build.py /tmp/room web/room
 
 `src/renderer/room.js` draws it. The light on the room is already in its pictures, so only she and the floor use live lights. The rain, the view through the wet glass and the reflections are worked out in shaders. The sides of the room dissolve as the camera passes them, and the city goes all the way round outside. `ROOM` holds the size of the room and `SEAT` the sofa: keep both in step with `build.py`.
+
+## Ruby
+
+Ruby is Mira's dog, in the browser version. `dog/convert.py` reshapes the dog from dm_control (Apache 2.0) and paints her coat from noise, then writes `web/dog/`; its first lines say how to run it. `src/renderer/dog.js` holds everything else: her fur, how she stands and walks, what she does when left alone (`decide`), and Mira petting her (`Petting`). In `web/app.js`, `tellDog('here')` gives her an instruction (the names are in `Dog.do`), and `tellDog('pet')` has Mira pet her. `askOfDog` picks out messages meant for her, and Mira can use tags such as `[[ruby: here]]`. She walks with `floor.js`, so a new piece of furniture there keeps her out of it; `setBlock` adds one for a while. She isn't in the Windows app yet.
