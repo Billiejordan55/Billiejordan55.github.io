@@ -21,7 +21,7 @@ import { Music, musicCommand, musicPanel } from './music.js';
 import { Groove } from './renderer/groove.js';
 import { Record } from './renderer/record.js';
 
-const CHARACTER_BYTES = 19291172;
+const CHARACTER_BYTES = 20307227;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind();
 let body = null, you = null, sending = false, voice = null, talk = null, table = null, music = null;
