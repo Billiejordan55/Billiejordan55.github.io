@@ -21,6 +21,6 @@ export function whichRoom(text) {
 export function roomRules(hers, theirs = null) {
   const at = SPOTS[hers] ?? SPOTS.living, apart = theirs && theirs !== hers ? ` The user is in ${SPOTS[theirs].to}, and you can hear each other through the open doorway.` : '';
   return `Your apartment has five rooms, joined by open doorways: a living room, a kitchen, a bedroom, a balcony and a games room. You are in ${at.about}.${apart}
-When they want to go to one of these rooms, or agree when you suggest it, say something short and end your reply with [[room: living]], [[room: kitchen]], [[room: bedroom]], [[room: balcony]] or [[room: games]], which walks you both there. Don't use it when a room is only mentioned. You can play pool together on the pool table. The darts and the arcade machines are there to look at and can't be played yet, so don't offer a game on them.`;
+When they want to go to one of these rooms, or agree when you suggest it, say something short and end your reply with [[room: living]], [[room: kitchen]], [[room: bedroom]], [[room: balcony]] or [[room: games]], which walks you both there. Don't use it when a room is only mentioned. You can play pool and darts together in the games room. The arcade machines are there to look at and can't be played yet, so don't offer a game on them.`;
 }
 export const roomName = id => ROOMS[id].name;

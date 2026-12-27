@@ -9,6 +9,8 @@ import { goneAt } from './renderer/room.js';
 import { PoolTable } from './renderer/pool-table.js';
 import { rack } from './pool.js';
 import { WAITS, startPool } from './poolgame.js';
+import { Dartboard } from './renderer/dartboard.js';
+import { THROWS_FROM, startDarts } from './dartsgame.js';
 
 const V = (x, y, z) => new Vector3(x, y, z), pick = l => l[Math.floor(Math.random() * l.length)], RAD = Math.PI / 180;
 const STOP = Symbol('stopped');
@@ -52,6 +54,8 @@ export const ACTIVITIES = {
     words: /^(play |have a (game|round) of )?(rock[, ]*(and )?paper[, ]*(and )?scissors?|rps)\b/ },
   pool: { name: 'Play pool', says: 'playing pool with the user in the games room', at: WAITS, you: [6.2, 0.46, 0], view: null,
     words: /^(play |have a (game|round) of |shoot )?(some |a game of )?(pool|billiards|eight ?ball|8 ?ball)$|^(play|shoot) (some |a game of )?(pool|billiards|eight ?ball|8 ?ball)\b/ },
+  darts: { name: 'Play darts', says: 'playing darts with the user in the games room', at: THROWS_FROM, you: [4.75, 2.95, 20], view: null,
+    words: /^(play |have a (game|round) of |throw |shoot )?(some |a game of )?darts\b(?! board)/ },
 };
 // “Let’s stop”, “that’s enough”, “stop the movie”: ends what is going on.
 export const STOPS = /^(ok(ay)? )?(done|(i'?m|we'?re|i am) (done|finished)|that'?s enough|enough|turn (it|the (film|movie)) off|turn off the (film|movie)|(can we |could we |let'?s |please )?(stop|finish|end|quit)( (this|here|now|it))?( (reading|drawing|cooking|watching|playing|stretching))?( ((the |this )?(film|movie|book|story|poem|drawing|game|tea|coffee)))?( (now|please))?)$/;
@@ -67,9 +71,9 @@ export function asked(text) {
 export class Activities {
   // speak(text): says a line aloud if her voice is on. perform(name): one of her moves. changed(on): an activity began or ended. ready(): whether the room is on screen.
   constructor({ speak, perform, changed, kept, ready, record, hush = () => {}, blackjack, wardrobe, goHome = () => null, out = () => false, trips = [], rooms = [], where = () => 'home' }) { Object.assign(this, { blackjack, wardrobe, goHome, out, trips, rooms, where });
-    Object.assign(this, { speak, perform, changed, kept, ready, record, hush }); this.on = null; this.kind = null; this.clock = 0; this.waits = []; this.run = 0; this.body = this.things = this.hands = null; this.stage = ''; this.sharp = null; this.tick = null; this.spot = null; this.log = []; this.build();
+    Object.assign(this, { speak, perform, changed, kept, ready, record, hush }); this.on = this.game = null; this.kind = null; this.clock = 0; this.waits = []; this.run = 0; this.body = this.things = this.hands = null; this.stage = ''; this.sharp = null; this.tick = null; this.spot = null; this.log = []; this.build();
   }
-  attach({ body, scene, camera, canvas, you, follow }) { Object.assign(this, { body, scene, camera, canvas, you, follow }); this.hands = new Hands(body); this.things = new Things(scene); this.poolTable = new PoolTable(scene); this.poolTable.show(rack()); if (this.kept.get('drawing') in SUBJECTS) sketch(this.things.sheet.c, DRAWINGS[this.kept.get('drawing')](), 0, 1e9); this.listen(); }
+  attach({ body, scene, camera, canvas, you, follow }) { Object.assign(this, { body, scene, camera, canvas, you, follow }); this.hands = new Hands(body); this.things = new Things(scene); this.poolTable = new PoolTable(scene); this.poolTable.show(rack()); this.dartboard = new Dartboard(scene); if (this.kept.get('drawing') in SUBJECTS) sketch(this.things.sheet.c, DRAWINGS[this.kept.get('drawing')](), 0, 1e9); this.listen(); }
 
   // ---- what is on screen ----
   build() {
@@ -105,7 +109,7 @@ export class Activities {
   }
   stop(line = pick(['That was nice.', 'Good. We should do that again.', 'Okay. What next?'])) { if (!this.on) return; this.end(); if (line) this.speak(line); }
   end(last = true) {
-    this.leave?.(); this.leave = null; this.run++; for (const w of this.waits.splice(0)) w.no(STOP); if (this.on === 'movie') this.hush(false); this.on = this.sharp = null; this.tick = this.chosen = this.extra = null; this.spot = null; this.hands.free(); this.hands.leanTo = 0; this.hands.eyes = null; this.things.tidy(); this.things.openTo = 0; for (const s of this.steams ?? []) this.things.still(s); this.steams = []; for (const m of ['hers', 'yours']) this.things.fill(m, 0); this.things.cook(0);
+    this.leave?.(); this.leave = this.game = null; this.run++; for (const w of this.waits.splice(0)) w.no(STOP); if (this.on === 'movie') this.hush(false); this.on = this.sharp = null; this.tick = this.chosen = this.extra = null; this.spot = null; this.hands.free(); this.hands.leanTo = 0; this.hands.eyes = null; this.things.tidy(); this.things.openTo = 0; for (const s of this.steams ?? []) this.things.still(s); this.steams = []; for (const m of ['hers', 'yours']) this.things.fill(m, 0); this.things.cook(0);
     this.body.mood = 'warm'; this.you.them.halt(); this.bar.hidden = true; document.body.classList.remove('doing'); if (!last) return;
     const f = this.follow, was = this.saw, y = this.you; this.saw = this.shot = null;
     if (y.body) { if (this.wasZoom) f.goal.zoom = this.wasZoom; this.wasZoom = null; if (was && y.watching && !was.watching) { y.follow(false); this.turnedTo?.(); } }
@@ -242,6 +246,12 @@ export class Activities {
   }
 
   async pool() { await startPool(this); }
+  async darts() { await startDarts(this); }
+  // In the middle of a game she walks to another place. Nobody waits for ever if the way is blocked.
+  async stroll({ x, z, turn }) {
+    const w = this.you.them, b = this.body; this.spot = null; if (!await this.until(() => !b.busy, 8)) b.interrupt(); let there = false; if (Math.hypot(w.x - x, w.z - z) > 0.12) { w.goTo(x, z, { then: () => { there = true; } }); await this.until(() => there || !w.going, 25); }
+    w.halt(); const now = b.base['body.turn'], near = now + ((turn - now + 180) % 360 + 360) % 360 - 180; this.spot = { x: w.x, z: w.z, turn: near }; w.face = near; await this.until(() => Math.abs(near - b.base['body.turn']) < 7, 3);
+  }
 
   // ---- small helpers ----
   tween(s, f) { const from = this.clock; return (async () => { for (;;) { const k = Math.min(1, (this.clock - from) / s); f(k * k * (3 - 2 * k)); if (k === 1) return; await this.wait(0); } })(); }
