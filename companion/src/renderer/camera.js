@@ -36,10 +36,10 @@ export class FollowCamera {
   zoom(by) {
     if (this.back > 0.01 && !this.mine) { this.mine = true; this.goal.zoom = this.now.zoom += Math.max(0, WIDE - this.now.zoom) * this.back; this.back = 0; }
     const g = this.goal; g.zoom = clamp(g.zoom * by, NEAR, FAR);
-    if (this.chase && g.zoom < OUTSIDE) g.zoom = by < 1 ? NEAR : OUTSIDE + 0.1; // never left halfway into their head
+    if (this.chase && !this.other && g.zoom < OUTSIDE) g.zoom = by < 1 ? NEAR : OUTSIDE + 0.1; // never left halfway into their head
   }
   // How far the view is through their own eyes: 0 from outside, 1 in first person.
-  get within() { return this.chase ? 1 - MathUtils.smoothstep(this.now.zoom, INSIDE, OUTSIDE) : 0; }
+  get within() { return this.chase && !this.other ? 1 - MathUtils.smoothstep(this.now.zoom, INSIDE, OUTSIDE) : 0; }
   // Turns the view to a heading in degrees, the short way round.
   face(turn) { const yaw = (turn + 180) * Math.PI / 180; this.goal.yaw = yaw + Math.round((this.goal.yaw - yaw) / TURN) * TURN; }
   // Moves the view sideways and up or down, at the speed of the pointer.
@@ -58,10 +58,22 @@ export class FollowCamera {
   // Brings a view that was slid aside back to the one it follows.
   recentre() { this.slide.set(0, 0, 0); this.held = null; }
   view(name) {
+    this.other = null;
     if (this.chase) { Object.assign(this.goal, BEHIND); this.face(this.body.v['body.turn']); this.recentre(); return; }
     this.goal = { yaw: Math.round(this.goal.yaw / TURN) * TURN, pitch: HOME.pitch, zoom: VIEWS[name] ?? HOME.zoom };
     this.slide.set(0, 0, 0); this.held = null;
   }
+  // Looks at something else in the room. at: gives its place each frame.
+  peek(at, zoom = 2.5, pitch = 0.22) { this.view('half'); this.other = at; Object.assign(this.goal, { zoom, pitch }); }
+  // Glides to a point in the room and stays there, or to one of the views of `her` when there is no point. Her views turn with her.
+  show({ point, view, yaw = 0, pitch = HOME.pitch, zoom = VIEWS[view] ?? HOME.zoom }, her = this.body) {
+    if (her !== this.body || this.chase) this.watch(her); if (!point) yaw += (her?.v['body.turn'] ?? 0) * Math.PI / 180;
+    this.goal = { yaw: yaw + Math.round((this.goal.yaw - yaw) / TURN) * TURN, pitch, zoom }; this.slide.set(0, 0, 0); this.held = this.other = null;
+    if (point) { this.held = zoom; const at = this.lookAt(zoom, this.tmp[0]); this.slide.set(point[0] - at.x - (this.walked?.x ?? 0), point[1] - at.y, point[2] - at.z - (this.walked?.z ?? 0)); }
+  }
+  // Where the user had the camera, to go back to later.
+  get place() { return { goal: { ...this.goal }, slide: this.slide.clone(), held: this.held, body: this.body, chase: this.chase }; }
+  set place(p) { if (p.body !== this.body || p.chase !== this.chase) this.watch(p.body, p.chase); this.goal = { ...p.goal, yaw: p.goal.yaw + Math.round((this.goal.yaw - p.goal.yaw) / TURN) * TURN }; this.slide.copy(p.slide); this.held = p.held; }
   listen() {
     const c = this.canvas, held = new Map(); let gap = 0;
     c.style.touchAction = 'none'; c.style.cursor = 'grab'; c.tabIndex = 0;
@@ -111,8 +123,9 @@ export class FollowCamera {
     if (first) this.focus = want.clone(); else this.focus.lerp(want, near(5));
     this.slid.lerp(this.slide, near(14));
     const at = this.tmp[1].copy(this.focus).add(this.slid); at.x += this.walked?.x ?? 0; at.z += this.walked?.z ?? 0;
+    this.aside = (this.aside ?? 0) + ((this.other ? 1 : 0) - (this.aside ?? 0)) * near(4); if (this.other) this.seen = this.other().clone(); if (this.seen && this.aside > 1e-3) at.lerp(this.tmp[3].copy(this.seen).add(this.slid), this.aside);
 
-    const side = (this.chase?.side ?? 0) * clamp((now.zoom - 0.6) / 2, 0, 1.6); at.x += Math.cos(now.yaw) * side; at.z -= Math.sin(now.yaw) * side;
+    const side = (this.chase?.side ?? 0) * clamp((now.zoom - 0.6) / 2, 0, 1.6) * (1 - this.aside); at.x += Math.cos(now.yaw) * side; at.z -= Math.sin(now.yaw) * side;
     const within = this.within, lens = MathUtils.lerp(SEEN.lens, SEEN.eyes, within); if (lens !== camera.fov) { camera.fov = lens; this.key = ''; }
     this.frame(near(9));
     const flat = Math.cos(now.pitch), dir = this.tmp[2].set(Math.sin(now.yaw) * flat, Math.sin(now.pitch), Math.cos(now.yaw) * flat);

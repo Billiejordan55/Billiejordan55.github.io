@@ -52,3 +52,12 @@ export function away(t, now = Date.now()) {
   const [count, unit] = n < 14 ? [n, 'days'] : n < 60 ? [Math.round(n / 7), 'weeks'] : n < 700 ? [Math.round(n / 30.4), 'months'] : [Math.round(n / 365), 'years'];
   return d < 0 ? `${count} ${unit} ago` : `in ${count} ${unit}`;
 }
+
+// ---- dates that come round every year, kept as "MM-DD" ----
+export const validDay = d => { const [, m, n] = /^(\d\d)-(\d\d)$/.exec(d ?? '') ?? []; return !!m && +m >= 1 && +m <= 12 && +n >= 1 && +n <= new Date(2024, +m, 0).getDate(); };
+// The start of the nearest one, whether just gone or coming up. 29 February falls on the 28th in other years.
+export function nearest(day, now = Date.now()) {
+  const [m, d] = day.split('-').map(Number), y = new Date(now).getFullYear();
+  return [y - 1, y, y + 1].map(y => new Date(y, m - 1, Math.min(d, new Date(y, m, 0).getDate())).getTime()).sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0];
+}
+export const dayName = (day, locale) => new Date(2024, +day.slice(0, 2) - 1, +day.slice(3)).toLocaleDateString(locale, { day: 'numeric', month: 'long' });

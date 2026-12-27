@@ -12,13 +12,20 @@ const MOODS = {
   ember: { inside: [1.3, 0.86, 0.6], city: [1.5, 0.8, 0.52], rim: '#ff9a55' },
   rose: { inside: [1.25, 0.78, 0.98], city: [1.4, 0.72, 0.98], rim: '#ff9fb4' },
   city: { inside: [0.72, 0.86, 1.4], city: [0.66, 0.88, 1.6], rim: '#ff5fa8' },
+  golden: { inside: [1.75, 1.18, 0.6], city: [2.1, 1.2, 0.55], rim: '#ffc061' },
+  jade: { inside: [0.6, 1.2, 0.86], city: [0.5, 1.3, 0.9], rim: '#7dffc0' },
+  violet: { inside: [0.98, 0.6, 1.7], city: [0.95, 0.55, 1.9], rim: '#b06bff' },
+  blackout: { inside: [0.2, 0.27, 0.4], city: [1, 1.05, 1.2], rim: '#8fc4ff' },
 };
+export const LIGHTS = Object.keys(MOODS);
 
-// Everything the shaders share. `body` holds spheres round her feet, knees and hips that darken what she touches.
+// Everything the shaders share. `body` holds spheres that darken what they come near: her feet, knees and hips, three for the user’s character, then five for Ruby.
 const shared = {
   time: { value: 0 }, cityFar: { value: null }, cityNear: { value: null }, inside: { value: new THREE.Color(1, 1, 1) }, outside: { value: new THREE.Color(1, 1, 1) },
-  body: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -9, 0, 0.1)) },
+  body: { value: Array.from({ length: 13 }, () => new THREE.Vector4(0, -9, 0, 0.1)) },
 };
+// Darkens the room round something else that stands in it: up to five [x, y, z, size].
+export const touchRoom = list => list.forEach((v, i) => shared.body.value[8 + i]?.set(...v));
 const CITY = /* glsl */`
   uniform sampler2D cityFar, cityNear; uniform vec3 outside; uniform float time;
   // The view from a point in the room: the near towers stand 45 m away, so they slide against the far ones as the camera moves.
@@ -42,10 +49,10 @@ const OPEN = /* glsl */`
   }
   void dissolve( vec3 p ) { if ( fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) < gone( p ) ) discard; }`;
 const TOUCH = /* glsl */`
-  uniform vec4 body[ 8 ];
+  uniform vec4 body[ 13 ];
   float touched( vec3 p, vec3 n ) {
     float open = 1.0;
-    for ( int i = 0; i < 8; i ++ ) { vec3 d = body[ i ].xyz - p; float l2 = dot( d, d ), r = body[ i ].w; open *= 1.0 - clamp( ( 0.35 + 0.65 * max( dot( n, d ) / sqrt( l2 ), 0.0 ) ) * r * r / ( l2 + r * r * 0.25 ), 0.0, 0.8 ); }
+    for ( int i = 0; i < 13; i ++ ) { vec3 d = body[ i ].xyz - p; float l2 = dot( d, d ), r = body[ i ].w; open *= 1.0 - clamp( ( 0.35 + 0.65 * max( dot( n, d ) / sqrt( l2 ), 0.0 ) ) * r * r / ( l2 + r * r * 0.25 ), 0.0, 0.8 ); }
     return open;
   }`;
 // What a polished surface mirrors: the window with its city, the amber strip and ring on one side, the pink neon on the other.

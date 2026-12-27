@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Companion</title>
-<meta name="claude:search" content="A 3D companion to talk with by voice or text. A realistic woman with tied-up brown hair and a gold brocade jacket fills the screen in a dim, cinematic room, with chat floating beside her. You walk around the room as your own character, in third or first person. She remembers what you tell her and moves when told to in plain English, and plays music to listen to together. Deals blackjack for play money at a table in her apartment. Has a store with free rooms, a memories page and a profile for her personality and voice. Also known as an AI companion or avatar chat.">
+<meta name="claude:search" content="A 3D companion to talk with by voice or text. A realistic woman with tied-up brown hair and a gold brocade jacket fills the screen in a dim, cinematic room, with chat floating beside her. You walk around the room as your own character, in third or first person. She remembers what you tell her and moves when told to in plain English, and plays music to listen to together. Deals blackjack for play money at a table in her apartment. Has a store where play money buys furniture, lights, accessories, scenes and gifts for her, a memories page and a profile for her personality and voice. Also known as an AI companion or avatar chat.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Marcellus&display=swap">
@@ -23,6 +23,8 @@
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19.5v-15M5.5 11 12 4.5l6.5 6.5"/></symbol>
   <symbol id="i-move" viewBox="0 0 24 24"><circle cx="12" cy="4.7" r="1.9"/><path d="M4.5 6.5 9 10.2h6l4.5-3.7M9.5 10.2v5L7.5 21M14.5 10.2v5l2 5.8M9.5 15.2h5"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.6 14.6 12 12 16.4 9.4 12Z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
 </defs></svg>
 
 <div id="stage">
@@ -50,11 +52,12 @@
   <button data-go="profile"><svg><use href="#i-profile"/></svg>Profile</button>
 </nav>
 
-<div id="views"><button id="reset-view">Reset view</button><button id="open-photo">Photo</button><button id="open-music">Music</button><button id="look-at" hidden></button></div>
+<div id="views"><button id="reset-view">Reset view</button><button id="open-photo">Photo</button><button id="open-music">Music</button><button id="see-dog" hidden>Ruby</button><button id="look-at" hidden></button></div>
 <p id="hint"><span class="mouse"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or click to walk, <kbd>Shift</kbd> to run, <kbd>E</kbd> to sit, scroll in for first person, <kbd>Enter</kbd> to chat</span><span class="touch">Tap the floor to walk there. Pinch in for first person</span></p>
 
 <main id="chat-page">
   <header><h1 id="name">Mira</h1><button id="start-call" hidden><svg><use href="#i-call"/></svg>Call</button><button id="speaks" aria-pressed="true" hidden>Voice on</button><button id="fold" aria-pressed="false">Hide chat</button></header>
+  <div id="check-in" hidden><svg aria-hidden="true"><use href="#i-coin"/></svg><span id="check-in-text" role="status"></span><button type="button" id="check-in-take">Collect</button><button type="button" id="check-in-later" class="round" aria-label="Not now" title="Not now"><svg><use href="#i-close"/></svg></button></div>
   <div id="log" role="log" aria-live="polite"></div>
   <div id="your-moves" hidden><p class="label" id="emotes-label">You</p><div id="emotes" class="chips" role="group" aria-labelledby="emotes-label"></div><p class="label her">Mira</p></div>
   <div id="moves" role="group" aria-label="Moves" hidden></div>
@@ -81,9 +84,14 @@
 </section>
 
 <section id="store-page" class="sheet" aria-labelledby="store-title" hidden>
-  <h1 id="store-title">Store</h1>
-  <p class="sample">Preview: rooms are free and work now. Everything else is a sample, and nothing can be bought yet.</p>
-  <div id="shelves"></div>
+  <header><h1 id="store-title">Store</h1><p id="balance" role="status"></p></header>
+  <p class="sample">Play money only. It costs nothing, and you’ll never be asked for payment details.</p>
+  <div class="row" id="earn"><button type="button" id="daily"></button><button type="button" id="top-up"></button></div>
+  <div id="kinds" class="chips" role="group" aria-label="Sections of the store"></div>
+  <p id="kind-about"></p>
+  <div id="shelf" class="shelf"></div>
+  <p class="hint" id="earn-hint"></p>
+  <div id="offer" hidden><button type="button" id="offer-close" class="round" aria-label="Close" title="Close"><svg><use href="#i-close"/></svg></button><div><h2 id="offer-name"></h2><p id="offer-about"></p><p id="offer-status" role="status"></p></div><div class="row" id="offer-do"></div></div>
 </section>
 
 <section id="memories-page" class="sheet" aria-labelledby="memories-title" hidden>
@@ -92,8 +100,13 @@
   <form id="add-memory"><input id="new-memory" maxlength="300" aria-label="Something to remember" placeholder="Something she should know"><button>Add</button></form>
   <p id="memory-status" role="status"></p>
   <ul id="memory-list" class="rows"></ul>
+  <h2>Dates</h2>
+  <p>Birthdays and other days that come round every year. She brings them up on the day. You can add one, or just tell her.</p>
+  <form id="add-date"><input id="new-date" maxlength="200" aria-label="What the date is" placeholder="My birthday"><button>Add</button></form>
+  <p id="date-status" role="status"></p>
+  <ul id="date-list" class="rows"></ul>
   <h2>Wants to ask you about</h2>
-  <p>Things you mentioned that she may bring up herself.</p>
+  <p>Things you mentioned that she may bring up herself, once each.</p>
   <ul id="ahead-list" class="rows"></ul>
   <button type="button" id="opens" aria-pressed="true">Speaks first: on</button>
   <p class="hint">When you come back after a few hours, she greets you and picks up where you left off. Each time counts as about one message of your Claude usage.</p>
@@ -124,14 +137,11 @@
   <p>You’re using <span class="her">Mira</span> through Claude. An account of your own is still to come.</p>
   <div class="row"><claude-share></claude-share><button id="leave">Back to the welcome page</button></div>
   <h2>Start over</h2>
-  <p>Erases every chat and memory. Her name, personality and voice stay.</p>
+  <p>Erases every chat and memory. Her name, personality, voice and what you bought stay.</p>
   <button type="button" class="danger" id="clear">Erase chat and memories</button>
   <p id="clear-status" role="status"></p>
 </section>
 
-<dialog id="item" aria-labelledby="item-name"><div id="item-art"></div><h2 id="item-name"></h2><p id="item-about"></p>
-  <p class="sample">Sample item and price. The store isn’t taking payments yet.</p>
-  <div class="row"><button disabled id="item-buy"></button><form method="dialog"><button class="primary">Close</button></form></div></dialog>
 <script type="module" src="app.js"></script>
 </body>
 </html>

@@ -24,7 +24,12 @@ hairy = np.clip(1 - smooth(.28, .50, g(c.mean(2), 5)), 0, 1)
 
 # Even out the large red blotches a little, and crisp up what the photograph holds.
 flat = (1 - lips) * (1 - hairy) * (1 - np.clip(eyes * 1.5, 0, 1)); mid, low = g(c, 10), g(c, 95)
-c = c - ((mid - low) * .42 * flat[..., None]); c = c + (c - g(c, 3.2)) * .75
+c = c - ((mid - low) * .62 * flat[..., None]); c = c + (c - g(c, 3.2)) * .75
+
+# Rested skin: lift the brown shade painted round the eyes and beside the nose and mouth, and add a little colour high on the cheeks.
+tired = np.clip(spot(450, 330, 190, 75) + spot(1028, 330, 190, 75) + .8 * spot(470, 470, 170, 50) + .8 * spot(1008, 470, 170, 50) + .5 * spot(560, 760, 60, 130) + .5 * spot(918, 760, 60, 130) + .5 * spot(738, 1010, 180, 40), 0, 1) * (1 - hairy) * (1 - lips)
+clear = np.median(low[int(560 * K):int(700 * K), int(250 * K):int(420 * K)].reshape(-1, 3), 0); c = c + (clear - low) * (.62 * tired)[..., None]
+blush = (spot(330, 590, 150, 110) + spot(1148, 590, 150, 110))[..., None]; c = c * (1 + blush * np.array([.015, -.05, -.035]))
 
 # Pores: small pits, denser and larger on the nose and inner cheeks.
 h = np.zeros((N, N), np.float32); n = 30000; px, py = rng.integers(0, N, n), rng.integers(0, N, n); size = rng.uniform(.6, 1.0, n)
