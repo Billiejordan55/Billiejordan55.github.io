@@ -23,7 +23,7 @@ def sample(V, F, n, rng):
 TIED = dict(push=.80, sides=.0075, top=.0060, back=.0030, cap=(.007, .0045), part=.006, fringe=None, face=None, lift=.0045, short=330,
     tail=((-.4, -1.8, .2), (-2, -3, -2.5), (-6.8, -2.6, -6), (-8.6, -3, -12), (-7.4, -5, -18), (-6.4, -6.5, -25)), spread=1.0)
 # Swept back softly from the forehead with hardly a parting, more height on top, long thin wisps beside the face, and a full, loose tail behind her right shoulder.
-SOFT = dict(push=.80, dome=.15, sides=.0070, top=.0210, back=.0170, cap=(.024, .008), part=.001, fringe=(), lift=.0110, short=520, spread=1.75,
+SOFT = dict(push=.80, dome=.30, sides=.0025, top=.0210, back=.0170, cap=(.024, .008), part=.001, fringe=(), lift=.0110, short=520, spread=1.75,
     face=((1, 1.02, .016, -.004, -.150, 34, .0016, .0), (1, 1.18, .030, .004, -.185, 40, .0018, 2.0), (1, 1.36, .012, .010, -.120, 26, .0014, 1.0), (-1, 1.00, .010, -.004, -.135, 30, .0016, 1.0), (-1, 1.16, .022, .004, -.165, 38, .0018, 3.0), (-1, 1.34, .014, .010, -.110, 24, .0014, .5)),
     tail=((-1.2, -1.6, .1), (-3.6, -2.6, -2.2), (-8.2, -2.2, -4.6), (-10.6, -1.4, -10), (-9.8, -2.4, -16), (-8.6, -3.4, -23)))
 
