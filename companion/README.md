@@ -13,7 +13,7 @@ Shortcuts taken for the first version: built-in moves written by hand, no voice 
 
 ## Browser version
 
-Movement: gestures, emotes, idling, talking, walking and sitting play recordings of real people (`web/motions.json`). `src/scenes.js` says which recording and face go with what, `src/renderer/acting.js` chooses between them, `src/renderer/clips.js` plays and blends them, and `src/renderer/body.js` adds looking, reaching, planted feet, face and described moves on top. To change the set, edit `motion/clips.txt` and run `motion/convert.py` (its first lines explain how). Without `motions.json` she falls back to computed moves.
+Movement: gestures, emotes, idling, talking, walking and sitting play recordings of real people (`web/motions.json`). `src/scenes.js` says which recording and face go with what, `src/renderer/acting.js` chooses between them, `src/renderer/clips.js` plays and blends them, and `src/renderer/body.js` adds looking, reaching, planted feet, face and described moves on top. To change the set, edit `motion/clips.txt` and run `motion/convert.py` (its first lines explain how). Acrobatics, jumps and salsa come from Carnegie Mellon's motion capture database by way of `motion/cmu.py`; those names start with `c_`. Without `motions.json` she falls back to computed moves.
 
 `web/` is the page published as the Claude artifact "Companion". `sh build-web.sh` copies the shared files (`moves.js`, `prompts.js`, `body.js`, `look.js`, `camera.js`, `room.js` and the rest of `src/renderer`) into it before publishing. `web/mind.js` does chat, movement commands and memory with the viewer's own Claude account and their private storage, so no API key is needed.
 

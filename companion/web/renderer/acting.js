@@ -34,7 +34,7 @@ export class Acting {
   // The next stretch of a dance: 8 to 14 seconds of a recording she hasn't just used, starting on a beat, as it was danced or mirrored.
   stretch(music) {
     const S = this.scene, M = this.main, mood = S.mood && music && DANCE_MOOD[music.mood], pool = this.held(mood || S.clips), clip = pick(pool, this.last), B = M.beatsOf(clip); this.last = clip;
-    const span = 8 + Math.random() * 6, room = Math.max(0, B.findLastIndex(b => b < M.seconds(clip) - span * S.pace - 1.5)), at = 1 + Math.floor(Math.random() * room);
+    const span = S.through ? (M.seconds(clip) - B[1] - 0.9) / S.pace : 8 + Math.random() * 6, room = S.through ? 0 : Math.max(0, B.findLastIndex(b => b < M.seconds(clip) - span * S.pace - 1.5)), at = 1 + Math.floor(Math.random() * room);
     // With music, the recording starts as far into its beat as the music is into its own.
     const into = music ? dancePulse(music, B[at + 1] - B[at], S.pace) % 1 : 0;
     M.start(clip + (Math.random() < 0.5 ? '~' : ''), { fade: S.t ? 0.8 : 0.6, from: B[at] + into * (B[at + 1] - B[at]), pace: S.pace }); S.next = S.t + span;
