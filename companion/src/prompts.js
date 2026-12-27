@@ -36,7 +36,7 @@ gaze: ${Object.keys(GAZE).join(', ')}
 
 Notes:
 - She stands with arms hanging. Her feet are kept on the floor for you: to crouch, set both Leg.forward and Leg.knee (for example 60 and 115) and her hips lower by themselves. To balance on one leg, lift the other.
-- To sit on the floor: both Leg.forward 118 and Leg.knee 41 (or use sit). To kneel: Leg.forward 0 and Leg.knee 90.
+- To sit on the floor: both Leg.forward 118 and Leg.knee 41 (or use sit_floor). To kneel: Leg.forward 0 and Leg.knee 90.
 - To put a hand somewhere in space (in front of her, out to the side, above her head, holding or catching something, drawing a shape in the air), use that side's Reach.out, Reach.up and Reach.front instead of the Arm angles. The elbow and shoulder follow by themselves, and Arm.palm and Arm.wrist still turn the hand. Use Arm angles for whole-arm shapes such as arms straight out.
 - Involve the whole body, the way a person would: the head and gaze go toward what the hands are doing, the torso leans or twists a little with a big arm movement, knees bend before a jump and after landing, and a face fits the mood. Small numbers are enough (torso 3 to 10, head 5 to 15).
 - Continuous motion (circles, swaying, dancing, swimming, conducting) looks smooth when it is 4 to 8 steps of similar length with no hold, going round through in-between poses. She flows through steps with hold 0 and only stops where there is a hold. Use repeat for more rounds.

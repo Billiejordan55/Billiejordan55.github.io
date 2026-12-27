@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildRoom } from './room.js';
 
 // Light passes a little way into skin, so shadows soften and turn red at their edge instead of going straight to black.
 const WRAP = 'void RE_Direct_Physical(';
@@ -71,16 +72,16 @@ export function dress(model, renderer) {
   }
 }
 
-// A dim, cool room with soft light from one side, and warm light behind her that catches the hair.
+// Her apartment, lit for her: dim and cool with soft light from one side, and warm light behind her that catches the hair.
 export function setTheScene(scene, renderer) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const room = new THREE.Scene(), panel = (color, power, w, h, x, y, z) => {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power), side: THREE.DoubleSide })); p.position.set(x, y, z); p.lookAt(0, 0, 0); room.add(p); };
   room.background = new THREE.Color('#0b0f12');
-  panel('#cfe3ea', 7, 1.6, 2.6, -3, 1.6, 3); panel('#9fb8c4', 2.2, 2, 3, 4, 0.8, 2); panel('#ffb070', 9, 1.2, 3, 3.2, 1.5, -3); panel('#ffb070', 5, 1, 3, -3.4, 1.2, -2.6); panel('#54666e', 1.2, 8, 8, 0, 6, 0);
+  panel('#cfe3ea', 7, 1.6, 2.6, -3, 1.6, 3); panel('#9fb8c4', 2.2, 2, 3, 4, 0.8, 2); panel('#ffb070', 9, 1.2, 3, 3.2, 1.5, -3); panel('#ffb070', 5, 1, 3, -3.4, 1.2, -2.6); panel('#54666e', 1.2, 8, 8, 0, 6, 0); panel('#ff2f7a', 5, 0.7, 2.4, 4, 0.6, -1.2); panel('#3f8fa3', 1.6, 6, 2.6, 0, 0.4, -4);
   const gen = new THREE.PMREMGenerator(renderer); scene.environment = gen.fromScene(room, 0.02).texture; scene.environmentIntensity = 0.55; gen.dispose();
-  scene.background = new THREE.Color('#10161a'); scene.fog = new THREE.Fog('#141b1f', 5, 12);
+  scene.background = new THREE.Color('#0a0e11'); scene.fog = new THREE.Fog('#0f1519', 5, 14);
 
   const spot = (color, power, from, to, angle, shadow, soft = 3.5) => {
     const l = new THREE.SpotLight(color, power, 0, angle, 0.8); l.position.set(...from); l.target.position.set(...to); scene.add(l, l.target);
@@ -89,14 +90,7 @@ export function setTheScene(scene, renderer) {
   spot('#e6eef0', 27, [-1.7, 2.3, 2.6], [0, 1.2, 0], 0.5, true); spot('#a3bcc6', 8, [2.4, 1.5, 2.4], [0, 1.2, 0], 0.6);
   spot('#ffbd85', 26, [1.5, 2.3, -2.0], [0, 1.4, 0], 0.55, true, 2); spot('#ffcfa3', 16, [-1.7, 2.1, -1.9], [0, 1.4, 0], 0.55, true, 2);
 
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d');
-  g.fillStyle = '#2b373b'; g.fillRect(0, 0, 1024, 512);
-  const glow = (x, y, rx, ry, color, a) => { g.save(); g.translate(x, y); g.scale(rx, ry); const f = g.createRadialGradient(0, 0, 0, 0, 0, 1); f.addColorStop(0, color); f.addColorStop(1, 'transparent'); g.globalAlpha = a; g.fillStyle = f; g.fillRect(-1, -1, 2, 2); g.restore(); };
-  glow(300, 250, 260, 420, '#a9c0c0', 0.8); glow(790, 230, 200, 420, '#8fa9ad', 0.7); glow(520, 520, 620, 170, '#0a0e10', 0.8); g.filter = 'blur(5px)'; g.fillStyle = '#12191c'; for (const x of [405, 640, 905]) { g.globalAlpha = 0.55; g.fillRect(x, 0, 7, 512); } g.filter = 'none';
-  const image = new THREE.CanvasTexture(c); image.colorSpace = THREE.SRGBColorSpace; image.wrapS = THREE.RepeatWrapping; image.repeat.set(3, 1); image.offset.set(0.02, 0);
-  const wall = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 7, 96, 1, true), new THREE.MeshBasicMaterial({ map: image, fog: false, side: THREE.BackSide })); wall.position.set(0, 2.9, 0);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(5.6, 64), new THREE.MeshStandardMaterial({ color: '#14181a', roughness: 0.6 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
-  scene.add(wall, floor);
+  buildRoom(scene, renderer);
 }
 
 // Lowers the sharpness a step when the graphics card can't keep up, and raises it again when there is room. Smooth motion matters more than extra pixels.
