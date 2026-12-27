@@ -96,10 +96,18 @@ export function skyLight(renderer, dome, extra = []) {
   const s = new THREE.Scene(), gen = new THREE.PMREMGenerator(renderer); s.add(dome.clone(), ...extra); const t = gen.fromScene(s, 0.01, 0.1, 50).texture; gen.dispose(); return t;
 }
 // Things whose colour, bumps and received light were baked by kit.py. Live lights add to the baked light.
-export function bakedThings(geometry, { map, light, normal, top, strength = 1, shine = 0.6 }) {
+// What stands past z = `aside` melts away while the camera is out there looking back in, as the walls do at home, so nothing blocks the view and the camera stays free.
+function melt(s, aside, at) {
+  s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nvarying vec3 vStands;'), '#include <project_vertex>', `#include <project_vertex>\nvStands = ${at};`);
+  s.fragmentShader = swap(swap(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vStands;'), '#include <map_fragment>', `
+    { float back = smoothstep( ${(aside - 0.6).toFixed(2)}, ${aside.toFixed(2)}, cameraPosition.z ) * smoothstep( 0.0, 0.35, viewMatrix[ 2 ][ 2 ] ) * step( ${aside.toFixed(2)}, vStands.z ); if ( back > 0.0 && back > fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) * 0.98 ) discard; }
+    #include <map_fragment>`);
+}
+export function bakedThings(geometry, { map, light, normal, top, strength = 1, shine = 0.6, aside = null }) {
   const m = new THREE.MeshStandardMaterial({ map, lightMap: light, lightMapIntensity: top * strength * Math.PI, envMapIntensity: shine, roughness: 1, metalness: 1 });
   if (normal) { m.normalMap = normal; m.normalMapType = THREE.ObjectSpaceNormalMap; }
   m.onBeforeCompile = s => {
+    if (aside !== null) melt(s, aside, 'position');
     s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec2 surface; varying vec2 vSurface;'), '#include <begin_vertex>', '#include <begin_vertex>\nvSurface = surface;');
     let f = swap(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec2 vSurface;'); f = swap(f, '#include <roughnessmap_fragment>', 'float roughnessFactor = vSurface.x;'); f = swap(f, '#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y;');
     // The baked light already holds the sky's, so from the panorama only the reflections are kept.
@@ -108,10 +116,10 @@ export function bakedThings(geometry, { map, light, normal, top, strength = 1, s
   const mesh = new THREE.Mesh(geometry, m); mesh.castShadow = mesh.receiveShadow = true; return mesh;
 }
 // Leaves and grass move with the wind, and glow when the sun is behind them.
-export function leafy(u, more, sway) {
+export function leafy(u, more, sway, aside = null) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.9 });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, u);
+    Object.assign(s.uniforms, u); if (aside !== null) melt(s, aside, '( instanceMatrix * vec4( position, 1.0 ) ).xyz');
     s.vertexShader = swap(swap(swap(s.vertexShader, '#include <common>', `#include <common>\nuniform float time; varying vec3 vTint; ${more}`), '#include <beginnormal_vertex>', '#include <beginnormal_vertex>'), '#include <begin_vertex>', `#include <begin_vertex>\n${sway}`);
     let f = swap(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vTint; uniform vec3 sunDir, sunLight;'); f = swap(f, '#include <map_fragment>', 'diffuseColor.rgb = vTint;');
     s.fragmentShader = swap(f, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nvec3 sunView = ( viewMatrix * vec4( sunDir, 0.0 ) ).xyz; totalEmissiveRadiance += vTint * vec3( 1.25, 1.3, 0.5 ) * sunLight * 0.05 * ( 0.35 + pow( max( dot( normalize( - vViewPosition ), sunView ), 0.0 ), 3.0 ) ) * ( 0.3 + abs( dot( normal, sunView ) ) );`);

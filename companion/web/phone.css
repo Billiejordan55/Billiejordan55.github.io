@@ -18,7 +18,7 @@ body { --kb: 0px; --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-in
   #views, .folded #views, .playing #views { flex-flow: row wrap; align-items: flex-start; gap: 6px; padding: 0; max-width: 200px; background: none; border-radius: 0; left: calc(12px + var(--sal)); }
   #views button, #chat-page header button { min-height: 44px; padding: 6px 14px; font-size: 14px; background: #0c1316b3; color: var(--silk); }
   #chat-page header, .folded #chat-page header { flex-direction: column; align-items: flex-end; right: calc(12px + var(--sar)); }
-  #places button { min-height: 44px; } #places, .folded #places { top: calc(166px + var(--sat)); bottom: auto; left: calc(12px + var(--sal)); flex-wrap: wrap; max-width: calc(100vw - 24px); }
+  #places button { min-height: 44px; padding: 6px 13px; } #places, .folded #places { top: calc(166px + var(--sat)); bottom: auto; left: calc(12px + var(--sal)); flex-wrap: wrap; max-width: calc(100vw - 24px); padding: 8px; }
   .typing :is(#views, #places, #hint) { display: none !important; } .typing #chat-page header { display: none; }
   #chat-page, .folded #chat-page { bottom: calc(var(--bar) + var(--kb)); } #chat-page { height: calc((100% - var(--kb)) * .5); }
   #log { flex-basis: 0; } .folded #log { flex-basis: auto; }

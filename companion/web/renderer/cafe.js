@@ -5,6 +5,7 @@ import { LEVEL } from './quality.js';
 // A rooftop café at dusk. The terrace, its light and the city come from places/cafe.py; the glass, the glowing bulbs, the candles and the leaves are drawn here.
 // Her bench stands where the sofa stands at home, so sitting down works the same way.
 const EDGE = [-5.2, 5.2, -4.1, 5.4], CITY = [26, -20.73]; // the terrace, and the painted band of city in degrees above and below the horizon
+const ASIDE = 3.4; // the bar and the front trees stand past this
 export const FLOOR = {
   bounds: [-5.1, 5.1, -4.0, 4.25],
   blocks: { bench: [-1.2, 1.2, -4.1, -1.9], sideTable: [1.2, 1.9, -2.42, -1.84], planters: [-5.2, 5.2, -4.1, -3.55], leftPlanter: [-5.2, -4.65, -2.9, -1.1], rightPlanter: [4.65, 5.2, 0.1, 1.9], wicker: [2.36, 3.1, -1.1, -0.34],
@@ -56,7 +57,7 @@ function flames(u, spots) {
 }
 // Tufts of leaves, one shape placed many times. Kinds: 0 clipped green, 1 lavender, 2 olive.
 function plants(u, list) {
-  let seed = 5; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647, group = new THREE.Group(), material = leafy(u, 'attribute vec4 tint; attribute float tone;', `vTint = tint.rgb * tone; float a = time * 1.3 + instanceMatrix[ 3 ].x * 1.7 + position.x * 9.0; transformed += vec3( sin( a ), 0.4 * sin( a * 1.7 ), cos( a * 0.8 ) ) * 0.007 * tint.a;`);
+  let seed = 5; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647, group = new THREE.Group(), material = leafy(u, 'attribute vec4 tint; attribute float tone;', `vTint = tint.rgb * tone; float a = time * 1.3 + instanceMatrix[ 3 ].x * 1.7 + position.x * 9.0; transformed += vec3( sin( a ), 0.4 * sin( a * 1.7 ), cos( a * 0.8 ) ) * 0.007 * tint.a;`, ASIDE);
   const KIND = [{ n: 110, long: 0.055, wide: 0.021, r: 0.15, c: [0.085, 0.135, 0.045] }, { n: 90, long: 0.22, wide: 0.004, r: 0.10, c: [0.13, 0.17, 0.10], spike: true }, { n: 95, long: 0.062, wide: 0.0085, r: 0.21, c: [0.165, 0.185, 0.115] }];
   KIND.forEach((k, id) => {
     const p = [], n = [], tint = [], index = [], v = new THREE.Vector3(), d = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(), quad = (c, along, long, wide, colour, sway) => {
@@ -80,7 +81,7 @@ export async function build({ renderer, base }) {
     feet: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, -9, 0, 0.1)) } };
   const group = new THREE.Group(); group.name = 'cafe'; const [x0, x1, z0, z1] = EDGE;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate(0, 0, (z0 + z1) / 2), deckMaterial(u, deck, deckLight)); floor.receiveShadow = true; floor.name = 'deck';
-  const things = bakedThings(unpack(data.things), { map, light, normal, top: 4, shine: 0.9 }); things.castShadow = false; // its shadows are already in the baked light
+  const things = bakedThings(unpack(data.things), { map, light, normal, top: 4, shine: 0.9, aside: ASIDE }); things.castShadow = false; // its shadows are already in the baked light
   const tower = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 0.4, 31, z1 - z0 + 0.4).translate(0, -15.85, (z0 + z1) / 2), new THREE.MeshBasicMaterial({ color: '#1d1a1c', fog: false }));
   const dome = skyDome(u, TOWN, 'town( d, 0.0 )'), bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.030, 12, 10).scale(1, 1.25, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.9, 1.35), toneMapped: false }), data.bulbs.length), o = new THREE.Matrix4(); data.bulbs.forEach((b, i) => bulbs.setMatrixAt(i, o.makeTranslation(...b))); bulbs.frustumCulled = false;
 
