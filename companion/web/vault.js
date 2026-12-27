@@ -1,16 +1,19 @@
 // Everything the page has saved for this user: a backup of it, erasing it in parts or in full, and taking that back.
 // It only ever touches data/users/<their own id>. Nothing is removed until a copy of it is safely in lists/trash, where it stays for a week.
+import { OTHERS, own } from './companions.js';
 export const KEEP_DAYS = 7;
-const DAY = 864e5, SLICE = 60000, LISTS = ['chat', 'past', 'memory', 'ahead'];
+const DAY = 864e5, SLICE = 60000;
+// Each companion has a list of their own of every kind, such as chat and chat-astrid.
+const each = (...kinds) => kinds.flatMap(k => [k, ...OTHERS.map(id => own(k, id))]), LISTS = each('chat', 'past', 'memory', 'ahead'), kindOf = path => path.includes('/') ? path.split('/')[0].split('-')[0] : null;
 
 // The one list of what the page stores. Documents beside `person` that nobody named here are found anyway, and belong to `other`.
 // A new list under lists/, or a new key in browser storage, has to be added here.
 export const PARTS = {
-  chats: { label: 'Chats', about: 'Every message, and her notes on past chats.', lists: ['chat', 'past'] },
-  memories: { label: 'Memories', about: 'What she knows about you, and what she meant to ask. If your chats stay, you can still read them, but she no longer uses them. She still knows what you gave her from the store.', lists: ['memory', 'ahead'], quiets: true },
-  her: { label: 'Who she is', about: 'Her name, personality and room go back to how they came.', fields: ['name', 'personality', 'before', 'room'] },
+  chats: { label: 'Chats', about: 'Every message with each companion, and their notes on past chats.', lists: each('chat', 'past') },
+  memories: { label: 'Memories', about: 'What she knows about you, and what she meant to ask. If your chats stay, you can still read them, but she no longer uses them. She still knows what you gave her from the store.', lists: each('memory', 'ahead'), quiets: true },
+  her: { label: 'Who she is', about: 'Names, personalities and the room go back to how they came.', docs: OTHERS.map(id => own('person', id)), fields: ['name', 'personality', 'before', 'room'] },
   play: { label: 'Play money, purchases and achievements', about: 'Coins, everything bought or won, gifts, achievements and any blackjack hand in progress.', docs: ['wallet', 'achievements'], local: ['blackjack'] },
-  settings: { label: 'Settings', about: 'Everything on the settings screen, your shortcuts, her voice and your character.', docs: ['settings'], local: ['companion.settings', 'entered', 'folded', 'music-volume', 'pace', 'phone-voice'], restOfPerson: true },
+  settings: { label: 'Settings', about: 'Everything on the settings screen, your shortcuts, her voice, your character, and who you chose and unlocked.', docs: ['settings'], local: ['companion.settings', 'entered', 'companion', 'place', 'folded', 'music-volume', 'pace', 'phone-voice'], restOfPerson: true },
   other: { label: 'Anything else', about: 'What other features have saved for you.', rest: true },
 };
 export const EVERYTHING = Object.keys(PARTS);
@@ -61,7 +64,8 @@ export class Vault {
   async collect() {
     const docs = {};
     for (const [id, d] of await this.all(this.db.collection(this.home))) if (id !== 'lists') docs[id] = d;
-    for (const l of LISTS) for (const [id, d] of await this.all(this.db.collection(`${this.home}/lists/${l}`))) docs[`${l}/${id}`] = d;
+    const found = {}; await this.each(LISTS, async l => { found[l] = await this.all(this.db.collection(`${this.home}/lists/${l}`)); });
+    for (const l of LISTS) for (const [id, d] of found[l]) docs[`${l}/${id}`] = d;
     return structuredClone(docs);
   }
 
@@ -75,8 +79,8 @@ export class Vault {
       const [a, b] = path.split('/');
       if (b === undefined ? single.has(a) || (!NAMED.has(a) && mine.some(p => p.rest)) : lists.has(a)) put(path, null);
       // Her notes and old messages would teach her the same things again.
-      else if (a === 'past' && mine.some(p => p.quiets)) put(path, null);
-      else if (a === 'chat' && mine.some(p => p.quiets)) put(path, { ...docs[path], messages: (docs[path].messages ?? []).map(m => m.content ? { ...m, off: true } : m) });
+      else if (kindOf(path) === 'past' && mine.some(p => p.quiets)) put(path, null);
+      else if (kindOf(path) === 'chat' && mine.some(p => p.quiets)) put(path, { ...docs[path], messages: (docs[path].messages ?? []).map(m => m.content ? { ...m, off: true } : m) });
     }
     if (docs.person) {
       const hers = PARTS.her.fields, go = k => mine.some(p => p.fields?.includes(k) || (p.restOfPerson && !hers.includes(k)));
@@ -86,8 +90,8 @@ export class Vault {
   }
   // How much of each part there is, for people to read.
   count(docs) {
-    const n = l => Object.keys(docs).filter(p => p.startsWith(`${l}/`)).length, person = docs.person ?? {};
-    const messages = Object.entries(docs).filter(([p]) => p.startsWith('chat/')).reduce((t, [, c]) => t + (c.messages ?? []).filter(m => m.content).length, 0);
+    const n = l => Object.keys(docs).filter(p => kindOf(p) === l).length, person = docs.person ?? {};
+    const messages = Object.entries(docs).filter(([p]) => kindOf(p) === 'chat').reduce((t, [, c]) => t + (c.messages ?? []).filter(m => m.content).length, 0);
     const others = Object.keys(docs).filter(p => !p.includes('/') && !NAMED.has(p)), owned = Object.keys(docs.wallet?.owned ?? {}).length;
     const some = (k, one, many = `${one}s`) => `${k.toLocaleString()} ${k === 1 ? one : many}`;
     return {
@@ -106,7 +110,7 @@ export class Vault {
     const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
     if (!plain(f) || f.kind !== 'companion-backup' || f.version !== 1 || !plain(f.docs) || isNaN(new Date(f.at))) bad();
     for (const [p, d] of Object.entries(f.docs)) { const [a, b, c] = p.split('/'); if (c !== undefined || !/^[\w-]{1,80}$/.test(a) || (b !== undefined && (!LISTS.includes(a) || !/^[\w-]{1,120}$/.test(b))) || (b === undefined && a === 'lists') || !plain(d) || new Blob([JSON.stringify(d)]).size > 250000) bad(); }
-    for (const [p, d] of Object.entries(f.docs)) if (p.startsWith('chat/') && !(Array.isArray(d.messages) && d.messages.every(m => plain(m) && ['user', 'assistant'].includes(m.role) && typeof m.content === 'string'))) bad();
+    for (const [p, d] of Object.entries(f.docs)) if (kindOf(p) === 'chat' && !(Array.isArray(d.messages) && d.messages.every(m => plain(m) && ['user', 'assistant'].includes(m.role) && typeof m.content === 'string'))) bad();
     const local = {}; for (const k of LOCAL) if (typeof f.local?.[k] === 'string') local[k] = f.local[k];
     return { at: f.at, docs: f.docs, local };
   }

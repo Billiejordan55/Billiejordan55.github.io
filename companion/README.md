@@ -56,6 +56,16 @@ The store's parts:
 
 Mira sits at a table and deals, for the same play money as the store (`web/wallet.js`), never real money. `web/blackjack.js` holds the rules, `web/renderer/cards.js` draws the table, cards and chips, and `web/table.js` runs the game: buttons, spoken or typed moves (`heard()`), her hands, and what her chat is told about the hand. The code shuffles, deals and scores; her chat replies never decide a card. A bet is taken when cards are dealt and paid before the hand is acted out, and an unfinished hand is kept in the browser. `PLACE` in `cards.js` says where the table and the player's stool stand. She is moved only through `Body` (its reach joints), so another character with the same body class can deal too.
 
+## Choosing a companion
+
+After the welcome page comes `web/select.js`: who to be with, then where to start. `web/companions.js` lists everyone, with their personality, looks, first words and download size; the places are `PLACES` in `src/renderer/places.js`, each with an `about` line and a `card` picture. The choice is kept in the browser (`companion`, `place`) and in the person document. Switching to someone else reloads the page, because their model, chats and memories are all different; switching only the place does not.
+
+- The first `FREE` companions are free and the rest are locked. There are no payments, so while `TRIAL` is on, “Unlock” opens one for nothing and saves it as `unlocked`. The lock runs on the page alone, so a real one has to be checked by a server.
+- Each companion has their own chats, notes, memories, name, personality and voice: `own()` gives the names, such as `chat-astrid` and `person-astrid`. Mira keeps the plain names, so nothing saved before was moved. Coins, settings, the user's own character and achievements are shared.
+- The others are Rocketbox characters: `python avatar/you.py <Rocketbox checkout> web/companions astrid`, then `avatar/pack-phone.py`, then their sizes in `companions.js`. The store's clothes and accessories are cut to fit Mira, so they are hidden with anyone else.
+- `node select/shoot.mjs` takes the pictures from the page itself. Run it again when someone's looks change, Mira's included.
+- They are all women for now: the page's own words say “she” throughout.
+
 ## The user's own character
 
 The user can have a body and walk round the apartment, with Mira as someone else in the room. `src/renderer/you.js` holds all of it: `You` (keys, clicks, sitting, emotes, what Mira does about it, and `describe()`, which tells the chat where they both are), `Walker` (walking for either of them) and a `Body` with its own seat and a run. `src/renderer/floor.js` knows where people fit and finds ways round the furniture; `setFloor()` swaps it for another place. `FollowCamera.watch()` moves the camera between them. Zoomed right in, the same camera sees through their eyes (`within`). The choice is saved as `you` in the person document: man, woman or none. Until they choose, it is the man.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Companion</title>
-<meta name="claude:search" content="A 3D companion to talk with by voice or text. A realistic woman with tied-up brown hair and a gold brocade jacket fills the screen in a dim, cinematic room, with chat floating beside her. You walk around the room as your own character, in third or first person. She remembers what you tell her and moves when told to in plain English, and plays music to listen to together. Deals blackjack for play money, makes drinks, cooks, reads, draws and watches films with you, and goes out with you to a beach at sunset or a rooftop café at dusk. Has a store where play money buys furniture, lights, accessories, scenes and gifts for her, a memories page and a profile for her personality and voice. Also known as an AI companion or avatar chat.">
+<meta name="claude:search" content="A 3D companion to talk with by voice or text. A realistic woman with tied-up brown hair and a gold brocade jacket fills the screen in a dim, cinematic room, with chat floating beside her. You walk around the room as your own character, in third or first person. She remembers what you tell her and moves when told to in plain English, and plays music to listen to together. Has a character select screen: start with Mira or another companion, then choose the apartment, the beach or the café. Deals blackjack for play money, makes drinks, cooks, reads, draws and watches films with you, and goes out with you to a beach at sunset or a rooftop café at dusk. Has a store where play money buys furniture, lights, accessories, scenes and gifts for her, a memories page and a profile for her personality and voice. Also known as an AI companion or avatar chat.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1316">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="phone.css">
 <link rel="stylesheet" href="activities.css">
 <link rel="stylesheet" href="achievements.css">
+<link rel="stylesheet" href="select.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }</script>
 </head>
 <body data-view="welcome">
@@ -53,6 +54,8 @@
   </div>
 </section>
 
+<section id="select" aria-labelledby="select-title"></section>
+
 <nav id="nav" aria-label="Main">
   <button data-go="chat"><svg><use href="#i-chat"/></svg>Chat</button>
   <button id="play" aria-pressed="false"><svg><use href="#i-play"/></svg>Play</button>
@@ -65,7 +68,7 @@
 
 <!-- Everything extra goes in #more, one button a line, so the picture stays clear. -->
 <div id="views"><button type="button" id="open-more" class="round" aria-label="More" title="More" aria-expanded="false" aria-controls="more"><svg><use href="#i-more"/></svg></button>
-  <div id="more" role="group" aria-label="More" hidden><button id="open-photo">Take a photo</button><button id="open-music">Music</button><button id="look-at" hidden></button><button id="see-dog" hidden>See Ruby</button><button id="reset-view">Reset view</button><button id="speaks" aria-pressed="true" hidden>Voice on</button><button id="open-places" aria-expanded="false" aria-controls="places">Go out</button><button id="more-settings" data-go="options">Settings</button></div>
+  <div id="more" role="group" aria-label="More" hidden><button id="open-photo">Take a photo</button><button id="open-music">Music</button><button id="look-at" hidden></button><button id="see-dog" hidden>See Ruby</button><button id="reset-view">Reset view</button><button id="speaks" aria-pressed="true" hidden>Voice on</button><button id="open-places" aria-expanded="false" aria-controls="places">Go out</button><button id="switch">Switch companion</button><button id="more-settings" data-go="options">Settings</button></div>
 </div>
 <div id="places" role="group" aria-label="Places to go" hidden></div>
 <p id="going" role="status"></p>
@@ -134,6 +137,7 @@
 
 <section id="profile-page" class="sheet" aria-labelledby="profile-title" hidden>
   <div class="title-row"><h1 id="profile-title">Profile</h1><button type="button" id="open-settings-here"><svg><use href="#i-settings"/></svg>Settings</button></div>
+  <div class="row"><button type="button" id="switch-here">Switch companion</button></div>
   <details id="achievements"><summary><h2>Achievements</h2><span id="achievement-count"></span></summary>
     <p>For trying things, whenever you like. Rewards go straight to your coins, or to Yours in the store.</p>
     <ul id="achievement-list"></ul></details>

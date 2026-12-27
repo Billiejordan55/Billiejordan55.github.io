@@ -1,11 +1,12 @@
 // Chat, movement commands and memory, using the viewer's own Claude account and their private storage on this page.
-import { DEFAULTS, READER_PROMPT, system, situation, recall } from './prompts.js';
+import { READER_PROMPT, system, situation, recall } from './prompts.js';
 import { cleanMove, FACE } from './moves.js';
 import { placeRules } from './outings.js';
 import { related, about, clip, away, dateOf, isoDay, dayStart, validDay, nearest, dayName } from './recall.js';
 import { manner } from './manner.js';
 import { code, languageRules, nameOf } from './language.js';
 import { Vault, guard } from './vault.js';
+import { COMPANIONS, FIRST, THEIRS, own } from './companions.js';
 
 const KEEP = 60, CHUNK = 40;
 const RECENT = 20;          // messages always sent word for word
@@ -66,8 +67,11 @@ const DO_RULES = `There is a lot you two can do together in your apartment. If t
 const DOING_RULES = state => `${state} The app shows it and moves you, and they choose what happens next with buttons or in words. Talk about it naturally, as someone in the middle of it. Go by what is written here and don't invent steps, results or scores. They can stop whenever they like. If they want to do something else, end with its tag. ${DO_RULES}`;
 const TABLE_RULES = state => `You are sitting at a blackjack table in your apartment, dealing to the user, for play money that can't be bought or cashed out. The app shuffles, deals and keeps score, and shows the cards. How the game stands: ${state} Go by this alone: never invent, promise or change a card, a total or a bet, and say you don't know what comes next if they ask. If they want advice, give your honest view of the odds. They play with the buttons, or by saying hit, stand, double, split or deal. Chat as you normally would; not everything is about the game. If they seem upset about losing, be kind, and never push them to keep playing or bet more.`;
 
+const COMPANION_NAME = hello => /^I’m ([^.]+)/.exec(hello)?.[1] ?? '';
 const HELLO = { 'early morning': 'Good morning', morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening', 'late evening': 'Good evening' };
-export const opening = (name, now) => `${HELLO[dayPart(now)] ?? 'Hi'}, I’m ${name}. It’s good to meet you. Before anything else, what would you like me to be? A friend, a partner, someone to think out loud with, or something else entirely. Tell me in your own words. You can change your mind whenever you like.`;
+// What anyone but Mira is told about the line they opened with.
+const MET_RULES = said => `The two of you have just met, and you opened with: "${said}"`;
+export const opening = (name, now, hello) => hello ? `${HELLO[dayPart(now)] ?? 'Hi'}. ${hello.replace(COMPANION_NAME(hello), name)}` : `${HELLO[dayPart(now)] ?? 'Hi'}, I’m ${name}. It’s good to meet you. Before anything else, what would you like me to be? A friend, a partner, someone to think out loud with, or something else entirely. Tell me in your own words. You can change your mind whenever you like.`;
 const OPENING_RULES = said => `The two of you have just met, and you opened with: "${said}" If they answer it, even in a few words, become that. If they talk about something else, go along with it and don't ask again.`;
 
 // Tags that are acted on and never kept in the conversation.
@@ -86,9 +90,19 @@ const CALL_RULES = `You are on a voice call with them right now. Answer as peopl
 
 const WHERE = { home: 'in your apartment', beach: 'on a quiet beach at sunset', cafe: 'at a rooftop café at dusk' };
 export class Mind {
-  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.raisedAt = 0; this.brought = []; this.aloud = this.calling = false; this.opening = null; this.saving = 0; this.table = this.doing = null; this.music = null; this.onChange = () => {}; this.scene = () => ''; this.surroundings = () => ''; this.chunk = null; this.keeps = true; this.echo = true; this.length = 'usual'; this.vault = null; }
+  constructor() { this.be(FIRST); this.known = new Promise(r => { this.settle = r; }); this.shared = {}; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.raisedAt = 0; this.brought = []; this.aloud = this.calling = false; this.opening = null; this.saving = 0; this.table = this.doing = null; this.music = null; this.onChange = () => {}; this.scene = () => ''; this.surroundings = () => ''; this.chunk = null; this.keeps = true; this.echo = true; this.length = 'usual'; this.vault = null; }
 
-  async start() {
+  // Who this is. The name and personality they come with are what "original" means.
+  be(who) { this.who = who; const { name, personality, looks } = COMPANIONS[who]; this.base = { name, personality, ...(looks && { looks }) }; this.person = { ...this.base }; }
+  // The user's own document holds what is the same whoever they are with. Mira's name and personality are in it too, from when there was only her.
+  compose(theirs) { const all = { ...this.shared }; if (this.who !== FIRST) for (const k of THEIRS) delete all[k]; this.person = { ...this.base, ...all, ...theirs }; }
+
+  // who: the companion this device was last with, or null to go by what is saved. `known` resolves to the answer as soon as there is one.
+  async start(who = null) {
+    if (who) { this.be(who); this.settle(who); }
+    try { return await this.open(who); } finally { this.settle(this.who); }
+  }
+  async open(who) {
     const claude = window.claude;
     if (!claude?.use) return { canChat: false, canSave: false };
     const [sample, store, user] = await within(12000, Promise.all(['sample', 'db', 'user'].map(n => claude.use(n)))) ?? [];
@@ -100,18 +114,21 @@ export class Mind {
       this.settings = mine.doc('settings'); // see settings.js
       this.achievements = mine.doc('achievements');
       this.wallet = mine.doc('wallet'); // play money, see wallet.js
-      const list = n => db.collection(`${lists}/${n}`);
-      this.db = { person: mine.doc('person'), memory: list('memory'), chat: list('chat'), past: list('past'), ahead: list('ahead') };
+      const person = mine.doc('person'), user = await this.first(person, s => { if (s.exists && !this.saving) { this.shared = s.data(); this.compose(this.who === FIRST ? {} : this.theirs); this.onChange(); } });
+      if (user?.exists) this.shared = user.data();
+      if (!who) this.be(COMPANIONS[this.shared.companion] ? this.shared.companion : FIRST); this.settle(this.who); this.theirs = {}; this.compose({});
+      const mira = this.who === FIRST, list = n => db.collection(`${lists}/${own(n, this.who)}`);
+      this.db = { person, theirs: mira ? null : mine.doc(own('person', this.who)), memory: list('memory'), chat: list('chat'), past: list('past'), ahead: list('ahead') };
       const rows = name => s => { this[name] = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.at - b.at); this.onChange(); };
       const loaded = await Promise.all([
-        this.first(this.db.person, s => { if (s.exists && !this.saving) { this.person = { ...DEFAULTS, ...s.data() }; this.onChange(); } }),
+        mira ? user : this.first(this.db.theirs, s => { if (s.exists && !this.saving) { this.theirs = s.data(); this.compose(this.theirs); this.onChange(); } }),
         this.first(this.db.chat.orderBy('at', 'desc').limit(20)),
         this.first(this.db.memory, rows('memory')), this.first(this.db.past, rows('past')), this.first(this.db.ahead, rows('ahead')),
       ]);
-      if (loaded.some(s => !s)) this.db = null; // never save over something that could not be read
+      if (!user || loaded.some(s => !s)) this.db = null; // never save over something that could not be read
       else {
         const [person, chat] = loaded;
-        if (person.exists) this.person = { ...this.person, ...person.data() };
+        if (!mira && person.exists) { this.theirs = person.data(); this.compose(this.theirs); }
         this.take(chat);
         // The rest is only needed for looking things up, so nothing waits for it.
         this.older = chat.docs.length < 20 ? null : this.db.chat.orderBy('at', 'desc').limit(500).get().then(s => this.take(s)).catch(e => console.warn('older', e.code));
@@ -195,7 +212,7 @@ export class Mind {
     this.turns++; for (const id of this.unanswered?.m.raised ?? []) this.raised(id);
     const recent = this.recent();
     const about = this.surroundings();
-    const rules = `${system(this.person, this.dog)}${about && `\n\n${about}`}\n\n${BECOME_RULES}\n\n${this.keeps ? MEMORY_RULES : UNKEPT_RULES}\n\n${OPEN_RULES}${LENGTHS[this.length] && !this.calling ? `\n\n${LENGTHS[this.length]}` : ''}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.calling ? `\n\n${CALL_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${placeRules(this.place ?? 'home', this.going)}\n\n${this.table ? TABLE_RULES(this.table()) : this.doing ? DOING_RULES(this.doing()) : `${PLAY_RULES}\n\n${DO_RULES}${(this.place ?? 'home') === 'home' ? '' : ' All of these are at home, so starting one takes you both back there first.'}`}${this.music ? `\n\n${this.music()}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
+    const rules = `${system(this.person, this.dog)}${about && `\n\n${about}`}\n\n${BECOME_RULES}\n\n${this.keeps ? MEMORY_RULES : UNKEPT_RULES}\n\n${OPEN_RULES}${LENGTHS[this.length] && !this.calling ? `\n\n${LENGTHS[this.length]}` : ''}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.calling ? `\n\n${CALL_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${(this.who === FIRST ? OPENING_RULES : MET_RULES)(this.opening)}` : ''}\n\n${placeRules(this.place ?? 'home', this.going)}\n\n${this.table ? TABLE_RULES(this.table()) : this.doing ? DOING_RULES(this.doing()) : `${PLAY_RULES}\n\n${DO_RULES}${(this.place ?? 'home') === 'home' ? '' : ' All of these are at home, so starting one takes you both back there first.'}`}${this.music ? `\n\n${this.music()}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
     const turn = { role: 'user', content: text.slice(0, 8000), t: Date.now(), ...(spoken && { spoken }) };
     const { text: full } = await this.sample([{ role: 'user', content: rules }, ...recent.map(({ m }) => ({ role: m.role, content: m.lang ? `[[in: ${m.lang}]] ${m.content}` : m.content })), { role: 'user', content: turn.content }],
       { cache: false, effort: 'low', onText: ({ delta }) => onText(delta) });
@@ -412,7 +429,7 @@ export class Mind {
   }
 
   // She asks who to be only when nothing about this person or their wishes is stored yet.
-  get justMet() { return !!(this.sample && this.db) && !this.history.length && !this.memory.length && this.person.personality === DEFAULTS.personality; }
+  get justMet() { return !!(this.sample && this.db) && !this.history.length && !this.memory.length && this.person.personality === this.base.personality; }
 
   // Works out what [[be: …]] and [[name: …]] in a reply ask for. Null when nothing would change.
   changeFrom(tags) {
@@ -422,7 +439,7 @@ export class Mind {
       if (!body) continue;
       if (kind === 'name') to.name = body.replace(/\s+/g, ' ').slice(0, 40).trim();
       else if (word === 'previous') Object.assign(to, this.person.before);
-      else if (word === 'original') to.personality = DEFAULTS.personality;
+      else if (word === 'original') to.personality = this.base.personality;
       else to.personality = body.slice(0, 4000).trim();
     }
     return Object.keys(to).some(k => to[k] !== this.person[k]) ? to : null;
@@ -432,10 +449,12 @@ export class Mind {
     const { name, personality } = this.person;
     for (const k of ['name', 'personality']) if (p[k]?.trim()) this.person[k] = p[k].trim();
     if (this.person.name !== name || this.person.personality !== personality) this.person.before = { name, personality };
-    for (const k of ['voice', 'speaks', 'room', 'opens', 'you', 'language']) if (p[k] !== undefined) this.person[k] = p[k];
+    for (const k of ['voice', 'speaks', 'room', 'opens', 'you', 'language', 'companion', 'unlocked']) if (p[k] !== undefined) this.person[k] = p[k];
     if (!this.db) return false;
     this.saving++;
-    const write = (this.personWrite ?? Promise.resolve()).then(() => this.db.person.set({ ...this.person }));
+    const { looks, ...all } = this.person, pick = own => Object.fromEntries(Object.entries(all).filter(([k]) => THEIRS.includes(k) === own));
+    if (this.who === FIRST) this.shared = all; else { this.shared = { ...this.shared, ...pick(false) }; this.theirs = pick(true); }
+    const { shared, theirs } = this, write = (this.personWrite ?? Promise.resolve()).then(() => Promise.all([this.db.person.set({ ...shared }), this.db.theirs?.set({ ...theirs })]));
     this.personWrite = write.catch(() => {});
     try { await write; return true; } catch { return false; } finally { this.saving--; }
   }

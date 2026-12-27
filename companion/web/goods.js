@@ -14,6 +14,9 @@ export const KINDS = {
   gift: { name: 'Gifts', about: 'Hand her something and she’ll answer you. Each reply counts as one message of your Claude usage.' },
 };
 
+// Made to fit Mira, so nobody else can wear them.
+export const HERS = new Set(['outfit', 'worn', 'jacket']);
+
 export const GOODS = {
   // `words` are what people call it in chat. The shapes and colours are under the same names in renderer/wardrobe.js.
   brocade: { kind: 'outfit', slot: 'outfit', name: 'Brocade jacket', price: 0, about: 'The gold, black and red jacket she arrived in.', tell: 'your high-collared brocade jacket in gold, black and red', words: ['jacket', 'brocade', 'gold jacket', 'usual jacket', 'usual', 'usual clothes', 'first outfit', 'original outfit'], look: WHOLE },
@@ -84,12 +87,12 @@ export function sceneNamed(text, owns) {
 }
 
 // What she is told about all this (her clothes are in clothes.js), so that she can talk about what is really there.
-export function surroundings(wallet, now = Date.now(), home = true) {
-  const using = wallet.using.map(id => GOODS[id]).filter(g => g?.tell), of = kind => using.filter(g => g.kind === kind).map(g => g.tell), out = [];
+export function surroundings(wallet, now = Date.now(), home = true, who = 'mira') {
+  const using = wallet.using.map(id => GOODS[id]).filter(g => g?.tell && (who === 'mira' || !HERS.has(g.kind))), of = kind => using.filter(g => g.kind === kind).map(g => g.tell), out = [];
   if (home && of('home').length) out.push(`In your apartment: ${of('home').join('; ')}.`);
   const on = [...of('worn')]; if (on.length) out.push(`You also have on ${on.join(', ')}.`);
   if (home && of('effect').length) out.push(`Right now ${of('effect').join(' and ')}.`);
   const day = t => { const n = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
-  const gifts = wallet.gifts.filter(g => GOODS[g.id]).slice(-6).map(g => `${GOODS[g.id].tell} (${day(g.at)})`); if (gifts.length) out.push(`They have given you ${gifts.join(', ')}.`);
+  const gifts = wallet.gifts.filter(g => GOODS[g.id] && (g.to ?? 'mira') === who).slice(-6).map(g => `${GOODS[g.id].tell} (${day(g.at)})`); if (gifts.length) out.push(`They have given you ${gifts.join(', ')}.`);
   return out.length ? `Around you now: ${out.join(' ')} The user picked these for you with the app's play coins, which aren't real money. Mention them only when it fits, and never push them to get more.` : '';
 }

@@ -53,7 +53,7 @@ export function startDrift(d) {
     d.say(pick(['Three ships. Get as far as you can, then I’ll beat it.', 'You go first. I’ll be right here, judging.'])); d.bring({ you: [6.2, 3.75, 100] }); let walk = quietly(d.stroll(BESIDE));
     for (;;) {
       const a = await yours(); note.textContent = `You: ${a.score}`; say(a.score > 1500 ? 'smile' : 'playful', a.best ? 'clap' : 'nod', `${a.score}.`, a.best ? 'That’s the best score on the machine!' : a.score < 700 ? pick(['It gets easier. Probably.', 'The ship is the green one.']) : pick(['Not bad at all.', 'Okay, that’s a real score.']), 'My turn.'); await walk; await d.wait(1.8);
-      const b = await hers(a.score), won = a.score >= b.score; G.games[won ? 0 : 1]++; note.textContent = `You ${a.score}, Mira ${b.score}. Rounds: you ${G.games[0]}, Mira ${G.games[1]}.`; d.stage = `finished a round of Star Drift: the user scored ${a.score}, you scored ${b.score}. Rounds won: the user ${G.games[0]}, you ${G.games[1]}`; H.eyes = 'you';
+      const b = await hers(a.score), won = a.score >= b.score; G.games[won ? 0 : 1]++; note.textContent = `You ${a.score}, ${d.name()} ${b.score}. Rounds: you ${G.games[0]}, ${d.name()} ${G.games[1]}.`; d.stage = `finished a round of Star Drift: the user scored ${a.score}, you scored ${b.score}. Rounds won: the user ${G.games[0]}, you ${G.games[1]}`; H.eyes = 'you';
       if (won) say('embarrassed', pick(['sigh', 'roll_eyes']), `${b.score}.`, pick(['You win that one. The stick was sticky.', 'Ugh. Yours. Again?'])); else say('playful', pick(['cheer', 'flex']), `${b.score}!`, pick(['I win. Want another go?', 'And that’s how it’s done. Again?']));
       await d.choose({ again: 'Play again' }); d.buttons(); H.eyes = null; walk = quietly(d.stroll(BESIDE));
     }

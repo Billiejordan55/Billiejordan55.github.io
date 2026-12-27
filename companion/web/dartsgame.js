@@ -31,7 +31,7 @@ export function startDarts(d) {
   d.leave = () => { for (const [n, f] of listeners) removeEventListener(n, f, true); note.remove(); B.tidy(); hideLamp(false); F.other = null; if (!you.body) { F.view('half'); const to = d.body.base['body.turn'] * Math.PI / 180; F.goal.yaw = to + spin(Math.round((F.goal.yaw - to) / 6.2832)); } else if (was.chase && was.goal.zoom > 1) F.view('half'); else F.place = was; };
   hideLamp(true); let holding = null; d.tick = () => { B.aim(G.aiming ? now() : null); holding?.(); };
 
-  const state = (turn = []) => { const c = G.count, left = c.left; note.textContent = `Left: you ${left.you}, Mira ${left.her}${turn.length ? `. This turn: ${turn.map(h => h.points).join(', ')}` : ''}`; d.stage = `playing darts, down from 301 to exactly 0. ${c.turn === 'you' ? 'It is the user’s turn' : 'It is your turn'}. The user has ${left.you} left, you have ${left.her}. Games won so far: the user ${G.games[0]}, you ${G.games[1]}`; };
+  const state = (turn = []) => { const c = G.count, left = c.left; note.textContent = `Left: you ${left.you}, ${d.name()} ${left.her}${turn.length ? `. This turn: ${turn.map(h => h.points).join(', ')}` : ''}`; d.stage = `playing darts, down from 301 to exactly 0. ${c.turn === 'you' ? 'It is the user’s turn' : 'It is your turn'}. The user has ${left.you} left, you have ${left.her}. Games won so far: the user ${G.games[0]}, you ${G.games[1]}`; };
   const fly = async (dart, from, x, y) => { const to = B.at(x, y), start = from.clone(); for (const t = d.clock; ;) { const k = Math.min(1, (d.clock - t) / 0.3); B.fly(dart, start, to, k); if (k === 1) break; await d.wait(0); } knock(0.8, 260, 0.06); };
 
   async function yours() {
@@ -65,7 +65,7 @@ export function startDarts(d) {
         d.body.mood = 'warm'; if (c.turn === 'you') { const turn = quietly(yours()); if (hint && c.left.you === 301) note.textContent = 'Hold on the board, let it steady, let go.'; last = await turn; if (!c.winner) { remark(last); await d.wait(1.1); } }
         else { await walk; last = await hers(); if (!c.winner) { remark(last); await d.wait(1.6); walk = quietly(d.stroll(BESIDE)); } }
       }
-      const won = c.winner === 'you'; G.games[won ? 0 : 1]++; note.textContent = `Games: you ${G.games[0]}, Mira ${G.games[1]}.`; d.stage = `between games of darts. Games won so far: the user ${G.games[0]}, you ${G.games[1]}. ${won ? 'The user' : 'You'} won the last one`; H.eyes = 'you'; d.body.mood = won ? 'smile' : 'playful'; d.gesture(won ? 'clap' : 'cheer');
+      const won = c.winner === 'you'; G.games[won ? 0 : 1]++; note.textContent = `Games: you ${G.games[0]}, ${d.name()} ${G.games[1]}.`; d.stage = `between games of darts. Games won so far: the user ${G.games[0]}, you ${G.games[1]}. ${won ? 'The user' : 'You'} won the last one`; H.eyes = 'you'; d.body.mood = won ? 'smile' : 'playful'; d.gesture(won ? 'clap' : 'cheer');
       d.say(won ? pick(['Exactly nothing. You win. Again?', 'And that’s the game. Yours. Again?']) : pick(['Done! That’s me. Again?', 'Zero. I win. Again?'])); await d.choose({ again: 'Play again' }); d.buttons(); first = won ? 'her' : 'you'; B.tidy(); if (first === 'you') { d.say('You first.', false); walk = quietly(d.stroll(BESIDE)); } else walk = Promise.resolve();
     }
   })();

@@ -55,7 +55,8 @@ export class Wallet {
     if (!this.owns(id)) return false;
     const slot = this.slotOf(id); this.state.using = this.using.filter(x => x !== id && !(on && slot && this.slotOf(x) === slot)); if (on) this.state.using.push(id); this.save(); return true;
   }
-  give(id, price) { if (!this.spend(price, id)) return false; this.state.gifts = [...this.gifts, { id, at: this.now() }].slice(-GIFTS); this.save(); return true; }
+  // to: which companion it was for.
+  give(id, price, to = 'mira') { if (!this.spend(price, id)) return false; this.state.gifts = [...this.gifts, { id, at: this.now(), ...(to !== 'mira' && { to }) }].slice(-GIFTS); this.save(); return true; }
   forgetGifts() { if (this.gifts.length) { this.state.gifts = []; this.save(); } }
 
   // ---- ways to get more ----

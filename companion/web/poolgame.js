@@ -53,7 +53,7 @@ export function startPool(d) {
   }
   async function roll(angle, strength) { const w = watch(); strike(G.game.balls, angle, strength); knock(0.3 + strength * 0.4, 700, 0.05); rest = 0; shot = { tell: heard(w.tell), over: false }; await d.until(() => shot.over, 40); for (const b of G.game.balls) b.vx = b.vz = b.rx = b.rz = 0; shot = null; return w; }
   const state = () => {
-    const g = G.game, side = who => g.groups ? `${who === 'you' ? 'You' : 'Mira'}: ${g.groups[who]}, ${g.left(who) || 'only the 8'} left` : null; note.textContent = g.groups ? `${side('you')}. ${side('her')}.` : g.opening ? '' : 'Pot any ball to choose solids or stripes.';
+    const g = G.game, side = who => g.groups ? `${who === 'you' ? 'You' : d.name()}: ${g.groups[who]}, ${g.left(who) || 'only the 8'} left` : null; note.textContent = g.groups ? `${side('you')}. ${side('her')}.` : g.opening ? '' : 'Pot any ball to choose solids or stripes.';
     d.stage = `playing eight-ball pool. ${g.turn === 'you' ? 'It is the user’s turn' : 'It is your turn'}. ${g.groups ? `The user is on ${g.groups.you} with ${g.left('you')} left; you are on ${g.groups.her} with ${g.left('her')} left (after those, the 8)` : 'Nobody has solids or stripes yet'}. Games won so far: the user ${G.score[0]}, you ${G.score[1]}`;
   };
   const feel = (mood, move) => { d.body.mood = mood; if (move && Math.random() < 0.7) d.gesture(move); };
@@ -96,7 +96,7 @@ export function startPool(d) {
         if (g.turn === 'you') { const r = last = await yours(); if (!g.winner) { remark(r); await d.wait(g.turn === 'her' ? 0.8 : 0.4); } }
         else { await walk; const r = last = await hers(); if (!g.winner) { remark(r); if (g.turn === 'you') walk = quietly(stand(spot)); else await d.wait(1.1); } } T.show(g.balls); d.body.mood = 'warm';
       }
-      const won = g.winner === 'you'; G.score[won ? 0 : 1]++; G.game.turn = null; note.textContent = `Games: you ${G.score[0]}, Mira ${G.score[1]}.`; d.stage = `between games of pool. Games won so far: the user ${G.score[0]}, you ${G.score[1]}. ${won ? 'The user' : 'You'} won the last one`; H.eyes = 'you';
+      const won = g.winner === 'you'; G.score[won ? 0 : 1]++; G.game.turn = null; note.textContent = `Games: you ${G.score[0]}, ${d.name()} ${G.score[1]}.`; d.stage = `between games of pool. Games won so far: the user ${G.score[0]}, you ${G.score[1]}. ${won ? 'The user' : 'You'} won the last one`; H.eyes = 'you';
       feel(won ? 'smile' : 'playful', won ? 'clap' : 'cheer'); const early = last.who !== g.winner; d.say(won ? early ? 'Oh no, the black. That one’s yours. Again?' : pick(['You win. That was a proper finish. Again?', 'Beaten at my own table. Again?']) : early ? 'The black, like that? Then it’s my game. Again?' : pick(['And that’s the game. Again?', 'I win. Again?']));
       walk = quietly(stand(spot)); await d.choose({ again: 'Play again' }); d.buttons(); first = won ? 'her' : 'you';
     }
