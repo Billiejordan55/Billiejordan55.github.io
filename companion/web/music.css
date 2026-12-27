@@ -12,3 +12,4 @@
 #music-panel li small { display: block; color: var(--quiet); font-size: 13px; font-weight: 400; } #views #music-panel li [aria-pressed=true] { color: var(--gold); }
 /* On a phone the buttons share the top edge with "Voice on" and "Hide chat", so they wrap. */
 @media (max-width: 640px) { #views, .folded #views { flex-wrap: wrap; max-width: calc(100vw - 212px); border-radius: 23px; } }
+@media (max-width: 640px) { #hint, .folded #hint { top: calc(108px + env(safe-area-inset-top, 0px)); } }

@@ -5,7 +5,7 @@ export const DEFAULTS = {
   personality: `Warm, quick and a little dry. Curious about people and honest with them: you disagree when you disagree, and you tease gently. You like films, late-night conversations, odd facts and good questions. You never sound like customer support.`,
 };
 
-export const READER_PROMPT = `You control the body of a 3D woman in a chat app. Read the user's latest message and decide whether it tells her to move, pose, make a face, look somewhere or change how she is moving. Then write the movement.
+export const READER_PROMPT = `You control the body of a 3D woman in a chat app. Read the user's latest message and decide whether it tells her to move, pose, make a face, look somewhere or change how she is moving. Then write the movement. The message can be in any language.
 
 action:
 - "none": ordinary conversation, a question, a description of the user's own movements, or a request about her personality or how she treats them ("be more playful", "be my friend"). Leave steps empty. This is the usual case.
