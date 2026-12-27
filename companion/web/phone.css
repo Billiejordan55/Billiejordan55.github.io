@@ -6,6 +6,7 @@ body { --kb: 0px; --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-in
   /* The Claude iPhone app draws the page under its own top bar. */
   #chat-page { padding-top: calc(18px + var(--sat)); } .folded #chat-page { padding-top: 0; } .sheet { padding-top: calc(32px + var(--sat)); } #nav { padding-top: calc(8px + var(--sat)); }
   .embodied[data-view=chat] #stick { display: block; } .playing #stick, .typing #stick, .shooting #stick, body:is(:has(#moves:not([hidden])), :has(#music-panel:not([hidden])), .calling) :is(#stick, #hint) { display: none !important; }
+  #music-volume, .photo-sliders input { min-height: 44px; }
   #stick { position: fixed; left: calc(var(--rail) + 14px + var(--sal)); bottom: 96px; width: 104px; height: 104px; border-radius: 50%; background: #0c131680; border: 1px solid #f2ece259; touch-action: none; }
   #stick i { position: absolute; inset: 29px; border-radius: 50%; background: #f2ece2b3; pointer-events: none; } #stick.held i { background: var(--silk); }
 }
@@ -60,3 +61,4 @@ body { --kb: 0px; --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-in
   .photo-tabs { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; } .photo-tabs button { flex: 1; padding: 6px 2px; font-size: 14px; } .photo-shutter { grid-column: 2; width: 52px; height: 52px; } .photo-close { grid-column: 3; grid-row: 1; }
   .photo-panel { flex: 1; height: auto; min-height: 0; width: 100%; margin: 8px 0 0; }
 }
+@media (max-width: 360px) { #mic-label { display: none; } #mic { padding: 8px 10px; } }
