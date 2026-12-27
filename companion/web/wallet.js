@@ -1,10 +1,10 @@
 // Play money and what was bought with it. It is only ever pretend: nothing here touches a payment, and coins can't be bought or cashed out.
 // Kept in its own document, so it can never get in the way of chats and memories.
-export const COIN = { one: 'coin', many: 'coins', start: 1000, daily: 200, topUp: 500, message: 10, messages: 10 };
+export const COIN = { one: 'coin', many: 'coins', start: 1000, daily: 200, every: 7, bonus: 300, topUp: 500, message: 10, messages: 10 };
 const GIFTS = 12, LEDGER = 20, MOST = 1e7;
 const whole = n => Number.isFinite(n) ? Math.min(MOST, Math.max(0, Math.floor(n))) : 0;
 const dayOf = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const fresh = () => ({ coins: COIN.start, owned: {}, using: [], gifts: [], daily: '', chat: { day: '', n: 0 }, log: [] });
+const fresh = () => ({ coins: COIN.start, owned: {}, using: [], gifts: [], daily: '', visits: 0, chat: { day: '', n: 0 }, log: [] });
 
 export class Wallet {
   // `slotOf` says which items can't be used together: two with the same slot swap places.
@@ -19,7 +19,7 @@ export class Wallet {
   }
   take(d) {
     const owned = {}; for (const [id, price] of Object.entries(d.owned ?? {})) owned[id] = whole(price);
-    this.state = { ...fresh(), coins: whole(d.coins ?? COIN.start), owned, using: (Array.isArray(d.using) ? d.using : []).filter(id => id in owned), gifts: Array.isArray(d.gifts) ? d.gifts : [], daily: d.daily ?? '', chat: { day: d.chat?.day ?? '', n: whole(d.chat?.n) }, log: Array.isArray(d.log) ? d.log : [] };
+    this.state = { ...fresh(), coins: whole(d.coins ?? COIN.start), owned, using: (Array.isArray(d.using) ? d.using : []).filter(id => id in owned), gifts: Array.isArray(d.gifts) ? d.gifts : [], daily: d.daily ?? '', visits: whole(d.visits), chat: { day: d.chat?.day ?? '', n: whole(d.chat?.n) }, log: Array.isArray(d.log) ? d.log : [] };
     this.tell();
   }
 
@@ -44,6 +44,8 @@ export class Wallet {
     if (this.owns(id) || !this.ready || !(price === 0 || this.spend(price, id))) return false;
     this.state.owned[id] = price; this.save(); return true;
   }
+  // Hands something over for free, such as a reward. Returning it gives back nothing.
+  grant(id) { if (!this.ready || this.owns(id)) return false; this.state.owned[id] = 0; this.save(); return true; }
   // Gives back everything that was paid.
   refund(id) {
     if (!this.owns(id)) return false;
@@ -58,7 +60,10 @@ export class Wallet {
 
   // ---- ways to get more ----
   get dailyReady() { return this.ready && this.state.daily !== dayOf(this.now()); }
-  daily() { if (!this.dailyReady) return false; this.state.daily = dayOf(this.now()); return this.earn(COIN.daily, 'daily'); }
+  // Once a day by the user's own clock. Every seventh check-in pays more, however far apart they are, so a missed day costs nothing.
+  get dailyWorth() { return COIN.daily + ((this.state.visits + 1) % COIN.every ? 0 : COIN.bonus); }
+  daily() { if (!this.dailyReady) return false; const worth = this.dailyWorth; this.state.daily = dayOf(this.now()); this.state.visits++; return this.earn(worth, 'check-in'); }
+  get untilBonus() { return COIN.every - this.state.visits % COIN.every; }
   get messagesToday() { return this.state.chat.day === dayOf(this.now()) ? this.state.chat.n : 0; }
   chatted() { const n = this.messagesToday; if (!this.ready || n >= COIN.messages) return false; this.state.chat = { day: dayOf(this.now()), n: n + 1 }; return this.earn(COIN.message, 'chat'); }
   topUp() { return this.earn(COIN.topUp, 'top up'); }

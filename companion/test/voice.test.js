@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { track, shapesAt, lines, firstSentence, Voice, Reply, Ears, browserDictation } from '../web/voice.js';
+import { delivery, moodOf } from '../web/delivery.js';
+import { withoutEcho } from '../web/echo.js';
+import { Talk } from '../web/talk.js';
 
 function fakeTts({ fail } = {}) {
   const on = { state: [], pos: [] }, calls = [];
@@ -40,7 +43,7 @@ test('the mouth follows playback, learns the pace, and stops with the sound', as
   assert.equal(v.lips(), null); const p = v.say('Maybe we could go for a long walk along the river tomorrow.');
   t.state({ state: 'speaking' }); t.pos({ ms: 0, id }); assert.ok(v.lips().PP > 0.3);
   const total = v.tracks.get(id).total; t.pos({ ms: total * 1.4, id }); t.state({ state: 'idle', reason: 'completed' }); t.done(); assert.equal(await p, true);
-  assert.equal(v.lips(), null); assert.ok(Math.abs(v.pace - 1.2) < 0.01);
+  assert.equal(v.lips(), null); assert.ok(Math.abs(v.pace - (1 + (1.4 * 0.98 - 1) / 2)) < 0.01);
 });
 test('a spoken turn ends by itself after a pause', async () => {
   const d = fakeEars(), e = new Ears(d, { quiet: 20 }); const got = []; e.onDone = w => got.push(w);
@@ -57,4 +60,34 @@ test('browser recognition: words arrive once, it can start again, and a refusal 
   await e.start(); say('Still', false); r.onend(); assert.deepEqual(got, ['Hello Mira.', 'Still']); // closed by itself, part way through
   await e.start(); r.onerror({ error: 'no-speech' }); r.onend(); assert.equal(got.at(-1), '');
   Rec.refuse = true; await assert.rejects(e.start(), { code: 'not_granted' }); assert.equal(got.length, 3);
+});
+test('soft lines are slower than lively ones, and the pause before a line fits the one before it', () => {
+  assert.ok(delivery('I’m so sorry. That sounds rough.').rate < delivery('We could go tomorrow.').rate); assert.ok(delivery('No way! You won!').rate > 1);
+  assert.equal(delivery('Hello.').gapBeforeMs, undefined);
+  assert.ok(delivery('And then?', { before: 'I thought…' }).gapBeforeMs > delivery('And then?', { before: 'I thought so.' }).gapBeforeMs);
+  assert.equal(moodOf('face_sad'), 'soft'); assert.equal(moodOf('wave'), null);
+});
+test('an open microphone tells her own voice from someone talking over her', () => {
+  const hers = 'I was just watching the rain on the window, and thinking about that story you told me last night.';
+  for (const only of ['I was just watching the rain', 'watching the rain on the widow and', 'story', 'mm']) assert.equal(withoutEcho(only, hers), '', only);
+  assert.equal(withoutEcho('watching the rain on the window can I ask you something', hers), 'can I ask you something');
+  assert.equal(withoutEcho('wait', hers), 'wait'); assert.equal(withoutEcho('on the window hang on', hers), 'hang on');
+  assert.equal(withoutEcho('what did you do today', hers), 'what did you do today');
+});
+function call() {
+  const d = fakeEars(), e = new Ears(d, { quiet: 5 }), sent = [], ended = []; d.handsFree = true;
+  const v = { state: 'idle', stops: 0, stop() { this.stops++; this.state = 'idle'; } };
+  const t = new Talk([e], { voice: () => v, blocked: () => false, send: w => sent.push(w), draft: () => {}, show: () => {}, ended: s => ended.push(s) });
+  return { d, v, t, sent, ended };
+}
+test('on a call she keeps listening while she speaks, and stops when talked over', async () => {
+  const { d, v, t, sent, ended } = call(); let hello = 0; t.startCall(() => hello++); await sleep(1);
+  assert.equal(hello, 1); t.ears.quiet = 5; d.on.final({ text: ' Hi there.' }); await sleep(20); assert.deepEqual(sent, ['Hi there.']);
+  const answered = t.sent(); v.state = 'speaking'; t.resume(); await sleep(90); assert.equal(t.ears.state, 'listening'); assert.equal(t.status, 'Speaking…');
+  d.on.partial({ text: 'wait a second' }); assert.equal(v.stops, 1); d.on.final({ text: ' Wait a second.' }); await sleep(20); assert.deepEqual(sent, ['Hi there.', 'Wait a second.']); answered();
+  t.hangUp(); assert.equal(ended.length, 1); assert.equal(t.on, false); assert.notEqual(t.ears.quiet, 850); await sleep(90); assert.equal(t.ears.state, 'idle');
+});
+test('muting a call closes the microphone until it is unmuted, and plain Talk still waits for her to finish', async () => {
+  const { t, v } = call(); t.startCall(() => {}); await sleep(1); t.mute(true); await sleep(90); assert.equal(t.ears.state, 'idle'); t.mute(false); await sleep(90); assert.equal(t.ears.state, 'listening'); t.hangUp();
+  await sleep(1); t.press(); await sleep(1); t.sent(); v.state = 'speaking'; t.resume(); await sleep(300); assert.equal(t.ears.state, 'idle'); t.off();
 });
