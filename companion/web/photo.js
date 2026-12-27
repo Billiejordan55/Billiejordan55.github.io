@@ -95,8 +95,8 @@ export class Photo {
   }
   // Tells the camera which part of the window the picture fills. app.js calls this whenever the window changes.
   aim() {
-    const bar = this.bar.getBoundingClientRect(), gap = innerHeight < 500 ? 8 : 18;
-    const r = this.rect = fit(SHAPES[this.shape][1], { left: gap, top: gap, width: innerWidth - 2 * gap, height: Math.max(80, bar.top - 2 * gap) });
+    const bar = this.bar.getBoundingClientRect(), beside = bar.left > 0, gap = innerHeight < 500 ? 8 : 18;
+    const r = this.rect = fit(SHAPES[this.shape][1], { left: gap, top: gap, width: (beside ? bar.left : innerWidth) - 2 * gap, height: Math.max(80, (beside ? innerHeight : bar.top) - 2 * gap) });
     for (const k in r) this.frameBox.style[k] = `${r[k]}px`;
     this.get.follow().inset = { left: r.left, top: r.top, right: innerWidth - r.left - r.width, bottom: innerHeight - r.top - r.height };
   }
