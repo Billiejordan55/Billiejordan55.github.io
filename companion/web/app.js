@@ -173,7 +173,7 @@ $('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRA
 $('open-moves').onclick = () => { const open = $('moves').hidden; $('moves').hidden = !open; $('open-moves').setAttribute('aria-expanded', open); $('log').scrollTop = $('log').scrollHeight; aim(); };
 
 // ---- music ----
-music = new Music(new Audio(), { kept, busy: () => voice && voice.state !== 'idle' ? 'speaking' : talk?.on && ['starting', 'listening'].includes(talk.ears?.state) ? (talk.ears.words ? 'heard' : 'listening') : null });
+music = new Music(new Audio(), { kept, busy: () => talk?.on && talk.ears?.state === 'listening' && talk.ears.words ? 'heard' : voice && voice.state !== 'idle' ? 'speaking' : talk?.on ? 'listening' : null });
 musicPanel(music, $('open-music')); mind.music = () => music.describe();
 const groove = new Groove(), record = new Record(), dance = () => { if (body?.danceTo) body.danceTo(); else perform('dance'); };
 
