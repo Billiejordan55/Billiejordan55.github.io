@@ -77,7 +77,7 @@ export class Body {
     }
     const h = p('Head');
     this.headLocal = (x, y, z) => new V3(x, y, z).sub(h);
-    this.hipHeight = p('Hips').y; this.ankle = p('LeftFoot').y;
+    this.hipHeight = p('Hips').y; this.size = this.hipHeight / 0.923; this.ankle = p('LeftFoot').y;
     for (const side of SIDES) {
       const l = this.leg[side], S = l.S, hip = p(`${S}UpLeg`), knee = p(`${S}Leg`), foot = p(`${S}Foot`);
       l.U = hip.distanceTo(knee); l.L = knee.distanceTo(foot); l.hipX = hip.x; l.ball = Math.max(0.05, p(`${S}ToeBase`).z - foot.z);
@@ -447,7 +447,8 @@ export class Body {
     probe('Hips', 0.11); probe('Head', 0.1); probe('Spine2', 0.12);
     let sx = 0, sz = 0, sw = 0;
     for (const p of support) { const w = Math.exp(-(p.y - this.ankle - low) / 0.05); sx += p.x * w; sz += p.z * w; sw += w; }
-    const h = B.Hips.position, hips = this.acting?.main.pose.hips, off = new V3(v['body.x'], -low + v['body.jump'], v['body.z']), slid = new V3();
+    // The recordings are of someone whose hips are 0.923 m up. A taller or shorter character moves in proportion.
+    const h = B.Hips.position, hips = this.acting?.main.pose.hips.map(k => k * this.size), off = new V3(v['body.x'], -low + v['body.jump'], v['body.z']), slid = new V3();
     if (W) { off.y += (hips[1] - this.rest.Hips.pos.y + v['body.jump'] - off.y) * W; off.add(new V3(hips[0], 0, hips[2]).applyQuaternion(rot(Y, v['body.turn'])).multiplyScalar(W)); }
     if (Math.abs(v['body.pitch']) < 45 && sw > 1e-3) { off.x -= sx / sw * (1 - g) * (1 - plant); off.z -= (sz / sw - this.rest.LeftFoot.pos.z) * (1 - g) * (1 - plant); }
     if (plant > 0) { // hips slide over the standing leg, and go back as she bends forward

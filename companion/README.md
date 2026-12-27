@@ -29,6 +29,14 @@ She fills the window, and `aim()` in `web/app.js` frames her in whatever the cur
 
 `avatar/` builds the character in Blender from the Microsoft Rocketbox avatars plus hair, eyes and a jacket made here: run `textures.py`, `face.py` (the close-up face pictures), `build.py`, then `pack.py`, then `node glb-to-gltf.mjs`. After that, set `CHARACTER_BYTES` in `web/app.js` to the size of `web/character.json`. `src/renderer/look.js` holds the lighting, `skin.js` how light behaves on her skin, eyes and hair, and `film.js` the camera finish. The face uses ARKit shape names plus `viseme_*`.
 
+## A character from Unreal
+
+`unreal/convert.py` turns a MetaHuman export (Export > DCC Export in Unreal 5.8) into the character file the page loads. Its first lines explain how to run it. It bakes the page's expressions and mouth shapes from Epic's face rig, folds her skeleton into the one the page moves, and rests her the way the present character rests, so recorded and described moves carry over. `unreal/shapes.json` says which face controls make each expression.
+
+It has only been tested with a stand-in: `unreal/standin.py` writes the present character in MetaHuman's layout and `unreal/check.py` compares the result. No real MetaHuman has been through it yet, so expect to fix control names in `shapes.json`, the eye picture's layout (`eyes` in `src/renderer/skin.js`) and the skin settings. Epic's export leaves out hair and clothes.
+
+Keep MetaHuman files (`.dna`, textures, converted characters) out of this public repository.
+
 ## Her apartment
 
 Everything in it is made here, with no outside models or pictures. `room/city.py` renders the city as two panoramas, and `room/build.py` models the apartment in Blender, bakes its lighting, and writes `web/room/` (add `--draft` for a quick look). Each takes several minutes:

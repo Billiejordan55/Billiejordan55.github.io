@@ -1,0 +1,223 @@
+# Turns a MetaHuman (Export > DCC Export in Unreal 5.8) into the character file the page loads.
+#   python unreal/convert.py head.dna body.dna assets/character-web.glb out.glb [--lod 1] [--body-lod 1] [--textures textures.json] [--keep hair]
+# Needs numpy, pillow and Epic's `dna` and `riglogic` Python modules (MIT), built from github.com/EpicGames/OpenRigLogic with swig 4.2.1:
+#   cmake -S OpenRigLogic -B build -DRL_BUILD_PYTHON_WRAPPER=3.13 -DCMAKE_BUILD_TYPE=Release && cmake --build build --target py3dna py3riglogic
+# The third file is the present character. Its skeleton is used (names, parents and the pose she rests in), and the parts named after --keep.
+#
+# 1. The face: Epic's RigLogic works out each expression, and the result is baked into the page's own shape names (shapes.json).
+# 2. The skeleton: hundreds of joints fold into the ones the page moves. The loss is Epic's extra shoulder, elbow and hip corrections.
+# 3. The rest pose: she is posed like the present character, at her own proportions, so recorded and described moves carry over.
+# textures.json: {"skin": {"map": "path.png", "normal": "path.png", "size": 2048}, ...}, with the names in MATERIAL below.
+# Hair and clothes aren't in Epic's export. --keep takes parts by material name from the present character and moves them to her new proportions;
+# it doesn't refit them to a new head or body shape.
+import argparse, io, json, os, struct, sys
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BONES = {'pelvis': 'Hips', 'spine_01': 'Spine', 'spine_03': 'Spine1', 'spine_05': 'Spine2', 'neck_01': 'Neck', 'head': 'Head', 'FACIAL_L_Eye': 'LeftEye', 'FACIAL_R_Eye': 'RightEye'}
+for s, S in (('l', 'Left'), ('r', 'Right')):
+    BONES |= {f'{a}_{s}': S + b for a, b in {'clavicle': 'Shoulder', 'upperarm': 'Arm', 'lowerarm': 'ForeArm', 'hand': 'Hand', 'thigh': 'UpLeg', 'calf': 'Leg', 'foot': 'Foot', 'ball': 'ToeBase'}.items()}
+    BONES |= {f'{f}_0{i}_{s}': f'{S}Hand{f.capitalize()}{i}' for f in ('thumb', 'index', 'middle', 'ring', 'pinky') for i in (1, 2, 3)}
+MATERIAL = [('eyelashes', 'lashes'), ('eyeleft', 'eyes'), ('eyeright', 'eyes'), ('teeth', 'teeth'), ('head', 'skin'), ('body', 'hands')]  # other parts (eye shell, tear line, saliva) are skipped: the page draws its own wet eyes
+
+# ---- reading ----
+def load(path):
+    import dna
+    r = dna.BinaryStreamReader(dna.FileStream(path, dna.FileStream.AccessMode_Read, dna.FileStream.OpenMode_Binary), dna.DataLayer_All); r.read()
+    if not dna.Status.isOk(): raise SystemExit(f'{path}: {dna.Status.get().message}')
+    return r
+
+def euler(d):  # degrees, turned about x, then y, then z
+    x, y, z = np.radians(np.asarray(d, float)).T; c, s = np.cos, np.sin; o, i = np.zeros_like(x), np.ones_like(x)
+    m = lambda *v: np.stack(v, -1).reshape(*x.shape, 3, 3)
+    return m(c(z), -s(z), o, s(z), c(z), o, o, o, i) @ m(c(y), o, s(y), o, i, o, -s(y), o, c(y)) @ m(i, o, o, o, c(x), -s(x), o, s(x), c(x))
+
+class Rig:
+    def __init__(self, path):
+        self.r = r = load(path); n = r.getJointCount(); self.names = [r.getJointName(i) for i in range(n)]; self.parent = [r.getJointParentIndex(i) for i in range(n)]
+        xyz = lambda k: np.stack([np.array(getattr(r, f'getNeutralJoint{k}{a}s')(), float) for a in 'XYZ'], 1)
+        self.t, self.rot = xyz('Translation'), euler(xyz('Rotation')); self.rest = self.world(np.zeros((n, 9)))
+        unit = r.getTranslationUnit(); self.scale = 0.01 if unit == __import__('dna').TranslationUnit_cm else 1.0
+        for i in range(n):
+            if self.parent[i] != i and self.parent[i] > i: raise SystemExit(f'{path}: joint {self.names[i]} comes before its parent')
+    def world(self, d):  # joint changes (move, turn, stretch) to world matrices
+        L = np.zeros((len(self.names), 4, 4)); L[:, 3, 3] = 1; L[:, :3, 3] = self.t + d[:, :3]; L[:, :3, :3] = self.rot @ euler(d[:, 3:6]) * (1 + d[:, None, 6:9])
+        for i, p in enumerate(self.parent):
+            if p != i: L[i] = L[p] @ L[i]
+        return L
+    def meshes(self, lod):
+        r = self.r
+        for m in r.getMeshIndicesForLOD(lod):
+            name = r.getMeshName(m); kind = next((k for part, k in MATERIAL if name.lower().startswith(part)), None)
+            if kind: yield m, name, kind
+    def mesh(self, m):
+        r = self.r; P = np.stack([np.array(getattr(r, f'getVertexPosition{a}s')(m), float) for a in 'XYZ'], 1); UV = np.stack([r.getVertexTextureCoordinateUs(m), r.getVertexTextureCoordinateVs(m)], 1).astype(float)
+        lp, lt = np.array(r.getVertexLayoutPositionIndices(m)), np.array(r.getVertexLayoutTextureCoordinateIndices(m)); tri = []
+        for f in range(r.getFaceCount(m)):
+            v = r.getFaceVertexLayoutIndices(m, f); tri += [(v[0], v[i], v[i + 1]) for i in range(1, len(v) - 1)]
+        W = [(r.getSkinWeightsJointIndices(m, v), r.getSkinWeightsValues(m, v)) for v in range(len(P))]; k = max(len(j) for j, _ in W); J = np.zeros((len(P), k), int); w = np.zeros((len(P), k))
+        for v, (j, x) in enumerate(W): J[v, :len(j)] = j; w[v, :len(x)] = x
+        return P, UV, lp, lt, np.array(tri), J, w / w.sum(1, keepdims=True)
+
+# ---- the face ----
+def recipes(rig):
+    raw = {rig.r.getRawControlName(i).split('.')[-1]: i for i in range(rig.r.getRawControlCount())}; out, missing = {}, set()
+    for name, parts in json.load(open(f'{HERE}/shapes.json')).items():
+        for S in (('Left', 'Right') if '?' in name else ('',)):
+            mix = {k.replace('@', S[:1]): v for k, v in parts.items()}; missing |= {k for k in mix if k not in raw}
+            out[name.replace('?', S)] = {raw[k]: v for k, v in mix.items() if k in raw}
+    if missing: print('These controls are not in this character, so parts of some expressions are missing. Fix shapes.json. Missing:', ', '.join(sorted(missing)), '\nPresent:', ', '.join(sorted(raw)), file=sys.stderr)
+    return out
+
+def expressions(rig, lod):  # yields (shape name, joint changes, blend shape weights)
+    import riglogic
+    rl = riglogic.RigLogic(rig.r); ri = riglogic.RigInstance(rl); ri.setLOD(lod); rl.calculate(ri); n = len(rig.names)
+    still = np.array(ri.getJointOutputs(), float).reshape(n, 9).copy(), np.array(ri.getBlendShapeOutputs(), float).copy()
+    for name, mix in recipes(rig).items():
+        for i in range(ri.getRawControlCount()): ri.setRawControl(i, mix.get(i, 0.0))
+        rl.calculate(ri); yield name, np.array(ri.getJointOutputs(), float).reshape(n, 9) - still[0], np.array(ri.getBlendShapeOutputs(), float) - still[1]
+
+# ---- the skeleton ----
+def folded(rig, names):  # each joint's nearest ancestor that the page has
+    out = []
+    for i, n in enumerate(rig.names):
+        k = i
+        while rig.names[k] not in BONES and rig.parent[k] != k: k = rig.parent[k]
+        out.append(names.index(BONES.get(rig.names[k], 'Hips')))
+    return np.array(out)
+
+def between(a, b):  # the smallest turn that takes direction a to direction b
+    a, b = a / np.linalg.norm(a), b / np.linalg.norm(b); v, c = np.cross(a, b), a @ b; K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); return np.eye(3) + K + K @ K / (1 + c)
+
+def frame(a, b):  # axes from a main direction and a rough second one
+    a = a / np.linalg.norm(a); c = np.cross(a, b); c /= np.linalg.norm(c); return np.stack([a, np.cross(c, a), c], 1)
+
+def repose(names, parent, old, new):  # how each bone turns and where its joint goes, to rest the way `new` does at the proportions of `old`
+    at = names.index; R = {n: np.eye(3) for n in names}; o, w = (lambda n: old[at(n)]), (lambda n: new[at(n)])
+    for S in ('Left', 'Right'):
+        for a, b in (('UpLeg', 'Leg'), ('Leg', 'Foot'), ('Foot', 'ToeBase'), ('Arm', 'ForeArm'), ('ForeArm', 'Hand')): R[S + a] = between(o(S + b) - o(S + a), w(S + b) - w(S + a))
+        R[S + 'ToeBase'] = R[S + 'Foot']; wide = lambda f: frame(f(S + 'HandMiddle1') - f(S + 'Hand'), f(S + 'HandIndex1') - f(S + 'HandPinky1')); R[S + 'Hand'] = wide(w) @ wide(o).T
+        for f in ('Thumb', 'Index', 'Middle', 'Ring', 'Pinky'):
+            for i in (1, 2): a, b = f'{S}Hand{f}{i}', f'{S}Hand{f}{i + 1}'; q = R[S + 'Hand']; R[a] = between(q @ (o(b) - o(a)), w(b) - w(a)) @ q
+            R[f'{S}Hand{f}3'] = R[f'{S}Hand{f}2']
+    pos = {}
+    def place(n):
+        if n not in pos: p = parent[n]; pos[n] = o(n).copy() if p is None else place(p) + R[p] @ (o(n) - o(p))
+        return pos[n]
+    P = np.array([place(n) for n in names]); return np.array([R[n] for n in names]), P
+
+# ---- writing ----
+class Glb:
+    def __init__(self): self.g = {'asset': {'version': '2.0', 'generator': 'companion/unreal'}, 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [], 'meshes': [], 'skins': [], 'materials': [], 'accessors': [], 'bufferViews': []}; self.bin = bytearray()
+    def view(self, b, **k): self.bin += b'\0' * (-len(self.bin) % 4); self.g['bufferViews'].append({'buffer': 0, 'byteOffset': len(self.bin), 'byteLength': len(b), **k}); self.bin += b; return len(self.g['bufferViews']) - 1
+    def acc(self, a, kind, target=None, norm=False):
+        a = np.ascontiguousarray(a); T = {'float32': 5126, 'uint32': 5125, 'uint16': 5123, 'int16': 5122, 'uint8': 5121, 'int8': 5120}[a.dtype.name]
+        x = {'bufferView': self.view(a.tobytes(), **({'target': target} if target else {})), 'componentType': T, 'count': len(a), 'type': kind}
+        if norm: x['normalized'] = True
+        if kind == 'VEC3' and a.dtype == np.float32: x |= {'min': a.min(0).tolist(), 'max': a.max(0).tolist()}
+        self.g['accessors'].append(x); return len(self.g['accessors']) - 1
+    def sparse(self, d, eps):  # a shape that only lists the points it moves
+        i = np.flatnonzero(np.abs(d).max(1) > eps); x = {'componentType': 5126, 'count': len(d), 'type': 'VEC3', 'min': np.minimum(d.min(0), 0).tolist(), 'max': np.maximum(d.max(0), 0).tolist()}
+        if len(i): x['sparse'] = {'count': len(i), 'indices': {'bufferView': self.view(i.astype('<u4').tobytes()), 'componentType': 5125}, 'values': {'bufferView': self.view(d[i].astype('<f4').tobytes())}}
+        self.g['accessors'].append(x); return len(self.g['accessors']) - 1
+    def save(self, path):
+        self.g['buffers'] = [{'byteLength': len(self.bin)}]; self.g = {k: v for k, v in self.g.items() if v != []}; j = json.dumps(self.g, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); b = bytes(self.bin) + b'\0' * (-len(self.bin) % 4)
+        open(path, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(b)) + struct.pack('<II', len(j), 0x4E4F534A) + j + struct.pack('<II', len(b), 0x004E4942) + b)
+
+def normals(P, tri):
+    n = np.zeros_like(P); f = np.cross(P[tri[:, 1]] - P[tri[:, 0]], P[tri[:, 2]] - P[tri[:, 0]])
+    for k in range(3): np.add.at(n, tri[:, k], f)
+    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+
+def skeleton(path):  # names, parents and rest positions of the present character
+    b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; g = json.loads(b[20:20 + n]); N = g['nodes']; up = {c: p for p, x in enumerate(N) for c in x.get('children', [])}; joints = g['skins'][0]['joints']; W = {}
+    def world(i):
+        if i not in W:
+            x = N[i]; q = x.get('rotation', [0, 0, 0, 1]); a, b_, c, d = q; L = np.eye(4); L[:3, 3] = x.get('translation', [0, 0, 0])
+            L[:3, :3] = np.array([[1 - 2 * (b_ * b_ + c * c), 2 * (a * b_ - c * d), 2 * (a * c + b_ * d)], [2 * (a * b_ + c * d), 1 - 2 * (a * a + c * c), 2 * (b_ * c - a * d)], [2 * (a * c - b_ * d), 2 * (b_ * c + a * d), 1 - 2 * (a * a + b_ * b_)]]) * np.array(x.get('scale', [1, 1, 1]))
+            W[i] = world(up[i]) @ L if i in up else L
+        return W[i]
+    order = []
+    def add(i):
+        if up.get(i) in joints and up[i] not in order: add(up[i])
+        if i not in order: order.append(i)
+    for i in joints: add(i)
+    return [N[i]['name'] for i in order], {N[i]['name']: N[up[i]]['name'] if up.get(i) in joints else None for i in order}, np.array([world(i)[:3, 3] for i in order])
+
+def keep(out, path, wanted, names, shift, report):  # copies parts of the present character, moved with their joints
+    b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; old = json.loads(b[20:20 + n]); data = b[28 + n:]; g = out.g; remap = np.array([names.index(old['nodes'][j]['name']) for j in old['skins'][0]['joints']]); done = {}
+    def read(i):
+        x = old['accessors'][i]; v = old['bufferViews'][x['bufferView']]; t = {5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}[x['componentType']]; k = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[x['type']]
+        r = np.frombuffer(data, t, x['count'] * k, v.get('byteOffset', 0) + x.get('byteOffset', 0)); return (r.reshape(-1, k) if k > 1 else r), x['type'], x.get('normalized', False)
+    def paint(i):
+        m = json.loads(json.dumps(old['materials'][i]))
+        for holder, key in ((m, 'normalTexture'), (m['pbrMetallicRoughness'], 'baseColorTexture'), (m['pbrMetallicRoughness'], 'metallicRoughnessTexture')):
+            if key not in holder: continue
+            t = old['textures'][holder[key]['index']]; src = t.get('source', t.get('extensions', {}).get('EXT_texture_webp', {}).get('source')); im = old['images'][src]; v = old['bufferViews'][im['bufferView']]; at = v.get('byteOffset', 0)
+            g.setdefault('samplers', [{}]); g.setdefault('images', []).append({'bufferView': out.view(data[at:at + v['byteLength']]), 'mimeType': im['mimeType']}); webp = im['mimeType'] == 'image/webp'
+            g.setdefault('textures', []).append({'sampler': 0, **({'extensions': {'EXT_texture_webp': {'source': len(g['images']) - 1}}} if webp else {'source': len(g['images']) - 1})}); holder[key]['index'] = len(g['textures']) - 1
+            if webp: g['extensionsUsed'] = g['extensionsRequired'] = ['EXT_texture_webp']
+        g['materials'].append(m); return len(g['materials']) - 1
+    for mesh in old['meshes']:
+        for p in mesh['primitives']:
+            name = old['materials'][p['material']]['name']
+            if name not in wanted: continue
+            at = {}; J, w = read(p['attributes']['JOINTS_0'])[0], read(p['attributes']['WEIGHTS_0'])[0].astype(float); w = w / w.sum(1, keepdims=True); J = remap[J]
+            for k, i in p['attributes'].items():
+                v, kind, norm = read(i); v = np.where(w > 0, J, 0).astype('u1') if k == 'JOINTS_0' else (v + np.einsum('vk,vki->vi', w, shift[J])).astype('f4') if k == 'POSITION' else v; at[k] = out.acc(v, kind, 34962, norm)
+            if p['material'] not in done: done[p['material']] = paint(p['material'])
+            i, kind, _ = read(p['indices']); g['meshes'].append({'name': mesh['name'], 'primitives': [{'attributes': at, 'indices': out.acc(i, kind, 34963), 'material': done[p['material']]}]})
+            g['nodes'].append({'name': name, 'mesh': len(g['meshes']) - 1, 'skin': 0}); g['nodes'][0]['children'].append(len(g['nodes']) - 1); report.append(f'{name}: {len(J)} points, kept from the present character')
+
+def picture(out, spec, key):
+    from PIL import Image
+    p = Image.open(spec[key]); size = spec.get('size', 2048); p = p.convert('RGBA' if p.mode in ('RGBA', 'LA') else 'RGB'); p = p.resize((size, round(size * p.height / p.width)), Image.LANCZOS) if p.width > size else p
+    o = io.BytesIO(); p.save(o, 'WEBP', quality=90 if key == 'map' else 88, method=6); g = out.g; g.setdefault('images', []).append({'bufferView': out.view(o.getvalue()), 'mimeType': 'image/webp'}); g.setdefault('samplers', [{}])
+    g.setdefault('textures', []).append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g['images']) - 1}}}); g['extensionsUsed'] = g['extensionsRequired'] = ['EXT_texture_webp']; return {'index': len(g['textures']) - 1}
+
+def main():
+    a = argparse.ArgumentParser(); [a.add_argument(x) for x in ('head', 'body', 'present', 'out')]; a.add_argument('--lod', type=int, default=1); a.add_argument('--body-lod', type=int, default=1); a.add_argument('--textures'); a.add_argument('--keep', nargs='*', default=[]); a = a.parse_args()
+    names, parent, want = skeleton(a.present); rigs = {'head': Rig(a.head), 'body': Rig(a.body)}; have = np.full((len(names), 3), np.nan)
+    for rig in (rigs['body'], rigs['head']):  # the head file places the head, neck and eyes
+        for i, n in enumerate(rig.names):
+            if n in BONES: have[names.index(BONES[n])] = rig.rest[i, :3, 3] * rig.scale
+    lost = [n for n, p in zip(names, have) if np.isnan(p).any()]
+    if lost: raise SystemExit(f'Joints not found for: {", ".join(lost)}')
+    turn, at = repose(names, parent, have, want)
+    drop = min(at[names.index(s + 'ToeBase'), 1] - want[names.index(s + 'ToeBase'), 1] for s in ('Left', 'Right')); at[:, 1] -= drop
+    out = Glb(); g = out.g; spec = json.load(open(a.textures)) if a.textures else {}
+    g['nodes'] = [{'name': 'Armature', 'children': []}] + [{'name': n, 'translation': (at[i] - (at[names.index(parent[n])] if parent[n] else 0)).tolist()} for i, n in enumerate(names)]
+    for i, n in enumerate(names): g['nodes'][1 + names.index(parent[n]) if parent[n] else 0].setdefault('children', []).append(1 + i)
+    inv = np.tile(np.eye(4, dtype=np.float32), (len(names), 1, 1)); inv[:, :3, 3] = -at
+    g['skins'] = [{'joints': [1 + i for i in range(len(names))], 'inverseBindMatrices': out.acc(inv.transpose(0, 2, 1).reshape(-1, 16), 'MAT4')}]; kinds = []; report = []
+    for which, rig, lod in (('head', rigs['head'], a.lod), ('body', rigs['body'], a.body_lod)):
+        fold = folded(rig, names); parts = [(name, kind, m, *rig.mesh(m)) for m, name, kind in rig.meshes(lod)]
+        moves = list(expressions(rig, lod)) if which == 'head' else []; channel = [rig.r.getBlendShapeChannelName(i) for i in range(rig.r.getBlendShapeChannelCount())]; worlds = {n: rig.world(d) @ np.linalg.inv(rig.rest) for n, d, _ in moves}
+        for name, kind, m, P, UV, lp, lt, tri, J, w in parts:
+            target = {}
+            if kind in ('skin', 'lashes', 'teeth') and which == 'head':
+                shapes = {rig.r.getBlendShapeChannelIndex(m, t): t for t in range(rig.r.getBlendShapeTargetCount(m))}
+                for n, _, weights in moves:
+                    Q = P.copy()
+                    for c, t in shapes.items():
+                        if abs(weights[c]) > 1e-5: d = np.stack([getattr(rig.r, f'getBlendShapeTargetDelta{x}s')(m, t) for x in 'XYZ'], 1); Q[np.array(rig.r.getBlendShapeTargetVertexIndices(m, t))] += weights[c] * d
+                    M = worlds[n]; target[n] = np.einsum('vk,vkij,vj->vi', w, M[J], np.c_[Q, np.ones(len(Q))])[:, :3] - P
+            # fold the joints, keep the four strongest
+            W = np.zeros((len(P), len(names))); np.add.at(W, (np.repeat(np.arange(len(P)), J.shape[1]), fold[J].ravel()), w.ravel()); top = np.argsort(-W, 1)[:, :4]; tw = np.take_along_axis(W, top, 1); tw /= tw.sum(1, keepdims=True)
+            X = P * rig.scale; move = lambda v, rel: np.einsum('vk,vkij,vkj->vi', tw, turn[top], v[:, None] - have[top]) + np.einsum('vk,vki->vi', tw, at[top]) if rel else np.einsum('vk,vkij,vj->vi', tw, turn[top], v)
+            Y = move(X, True); pt = lp[tri]; N = normals(Y, pt)
+            nx = {n: (move(d * rig.scale, False)) for n, d in target.items()}; dn = {n: normals(Y + d, pt) - N for n, d in nx.items()}
+            prim = {'attributes': {'POSITION': out.acc(Y[lp].astype('f4'), 'VEC3', 34962), 'NORMAL': out.acc(N[lp].astype('f4'), 'VEC3', 34962), 'TEXCOORD_0': out.acc(np.c_[UV[lt, 0], 1 - UV[lt, 1]].astype('f4'), 'VEC2', 34962),
+                    'JOINTS_0': out.acc(np.where(tw > 0, top, 0)[lp].astype('u1'), 'VEC4', 34962), 'WEIGHTS_0': out.acc(tw[lp].astype('f4'), 'VEC4', 34962)}, 'indices': out.acc(tri.ravel().astype('u2' if len(lp) < 65535 else 'u4'), 'SCALAR', 34963)}
+            if target: prim['targets'] = [{'POSITION': out.sparse(d[lp], 2e-5), 'NORMAL': out.sparse(dn[n][lp], 0.02)} for n, d in nx.items()]
+            if kind not in kinds:
+                kinds.append(kind); mat = {'name': kind, 'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': 0.5}}
+                if 'map' in spec.get(kind, {}): mat['pbrMetallicRoughness']['baseColorTexture'] = picture(out, spec[kind], 'map')
+                if 'normal' in spec.get(kind, {}): mat['normalTexture'] = picture(out, spec[kind], 'normal')
+                g['materials'].append(mat)
+            prim['material'] = kinds.index(kind); g['meshes'].append({'name': name, 'primitives': [prim], **({'extras': {'targetNames': list(target)}} if target else {})})
+            g['nodes'].append({'name': name, 'mesh': len(g['meshes']) - 1, 'skin': 0}); g['nodes'][0]['children'].append(len(g['nodes']) - 1); report.append(f'{name}: {len(lp)} points, {len(tri)} triangles, {len(target)} shapes')
+    if a.keep: keep(out, a.present, a.keep, names, at - want, report)
+    out.save(a.out); print('\n'.join(report)); print(f'{os.path.getsize(a.out) / 1e6:.1f} MB')
+
+if __name__ == '__main__': main()
