@@ -28,7 +28,7 @@ input, textarea, select { width: 100%; min-height: 44px; padding: 10px 14px; bac
 #places { position: fixed; left: calc(var(--rail) + 16px); bottom: 78px; z-index: 5; display: flex; gap: 6px; padding: 10px; background: var(--panel); border-radius: 24px; } #places button { padding: 6px 16px; font-size: 15px; } #places [aria-pressed=true] { background: none; border-color: var(--gold); }
 .folded #places, .playing #places { bottom: auto; top: 78px; }
 #cover { position: absolute; inset: 0; background: var(--night); opacity: 0; pointer-events: none; transition: opacity .5s ease; } #cover.on { opacity: 1; }
-body:not([data-place=home]) #hint { text-shadow: 0 0 3px #000, 0 1px 8px #000c; }
+body:not([data-place=home]) #hint { padding: 6px 12px; background: #0c1316a6; border-radius: 14px; color: var(--silk); }
 #going { position: fixed; left: var(--mid-x, 50%); top: 84px; transform: translateX(-50%); padding: 8px 18px; background: #0c1316cc; border-radius: 20px; pointer-events: none; } #going:empty { display: none; }
 
 #nav { position: fixed; inset: 0 auto 0 0; width: var(--rail); display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 8px; background: #0c1316b3; }

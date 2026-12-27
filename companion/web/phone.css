@@ -38,7 +38,7 @@ body { --kb: 0px; --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-in
   body { --rail: calc(64px + var(--sal)); --side: min(330px, 42vw); --sheet: 50vw; }
   h1 { font-size: 26px; } h2 { font-size: 20px; }
   #nav { gap: 2px; padding: calc(4px + var(--sat)) 4px 4px calc(4px + var(--sal)); overflow-y: auto; scrollbar-width: none; } #nav button { flex: 0 1 auto; min-height: 44px; padding: 3px 0; gap: 0; font-size: 11px; line-height: 1.3; } #nav svg { width: 21px; height: 21px; }
-  #views, .folded #views, .playing #views { top: calc(10px + var(--sat)); bottom: auto; left: calc(var(--rail) + 10px); } #views button { min-height: 44px; padding: 4px 12px; font-size: 14px; }
+  #views, .folded #views, .playing #views { top: calc(10px + var(--sat)); bottom: auto; left: calc(var(--rail) + 10px); } #views button { min-height: 44px; padding: 4px 8px; font-size: 14px; }
   #places, .folded #places { top: calc(66px + var(--sat)); bottom: auto; left: calc(var(--rail) + 10px); }
   .playing :is(#views, #places), body:not([data-view=chat]) :is(#views, #places), .typing :is(#views, #places) { display: none; }
   #chat-page { padding: calc(10px + var(--sat)) calc(12px + var(--sar)) 10px 0; bottom: var(--kb); } .folded #chat-page { inset: auto calc(10px + var(--sar)) var(--kb) auto; width: min(420px, 52vw); padding: 0 0 10px; margin: 0; }
