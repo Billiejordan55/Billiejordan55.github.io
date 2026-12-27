@@ -48,5 +48,5 @@ dialog.reset { width: min(540px, calc(100vw - 24px)); padding: 26px; } dialog.re
   #undo-toast { max-width: calc(100vw - 20px); padding-left: 14px; }
 }
 @media (max-width: 640px), (max-width: 860px) and (orientation: portrait) { #options-page { --sheet: auto; top: 22%; } }
-#nav { --text: var(--rail, 1); }
+#nav { --text: var(--nav-text, 1); }
 body:has(#caption:not([hidden])) #hint { visibility: hidden; }

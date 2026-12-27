@@ -58,7 +58,7 @@ export class Wiring {
   page() {
     scaleText(document.styleSheets); addEventListener('load', () => scaleText(document.styleSheets));
     const css = (id, name) => settings.watch(id, on => root.classList.toggle(name, !!on));
-    settings.watch('a11y.text', v => { root.style.setProperty('--text', v); root.style.setProperty('--rail', Math.min(v, 1.2)); /* the menu is narrow */ requestAnimationFrame(() => this.app.aim()); });
+    settings.watch('a11y.text', v => { root.style.setProperty('--text', v); root.style.setProperty('--nav-text', Math.min(v, 1.2)); /* the menu is narrow */ requestAnimationFrame(() => this.app.aim()); });
     css('a11y.contrast', 'contrast'); css('a11y.plain', 'plain'); css('chat.times', 'times');
     settings.watch('a11y.motion', v => { calm.forced = v === 'auto' ? null : v === 'on'; root.classList.toggle('calm', calm.matches); });
     settings.watch('a11y.captions', on => { if (!on) this.say(''); });
@@ -177,7 +177,7 @@ export class Wiring {
   steps() {
     const phone = matchMedia('(hover: none)').matches, name = this.app.mind.person.name, key = id => this.keys.name(this.keys.key(id)), body = !!this.app.you()?.body;
     return [
-      { title: `This is ${name}`, text: phone ? `Drag with one finger to look around her, and pinch to zoom.${body ? ' Tap the floor to walk there yourself.' : ''}` : `Drag to look around, and scroll to zoom.${body ? ` Walk with ${['walk.ahead', 'walk.left', 'walk.back', 'walk.right'].map(key).join(', ')}, or click the floor.` : ''} ${key('view')} brings the view back.` },
+      { title: `This is ${name}`, text: phone ? `Drag with one finger to look around her, and pinch to zoom.${body ? ' Push the circle, or tap the floor, to walk there yourself.' : ''}` : `Drag to look around, and scroll to zoom.${body ? ` Walk with ${['walk.ahead', 'walk.left', 'walk.back', 'walk.right'].map(key).join(', ')}, or click the floor.` : ''} ${key('view')} brings the view back.` },
       { at: '#form', title: 'Say anything', text: 'Write to her here, and tell her to move in plain words: “wave”, “sit down”, “spin twice slowly”. She remembers what matters between visits.' },
       ...($('mic').hidden ? [] : [{ at: '#mic', title: 'Or talk out loud', text: `Press Talk once and it stays on, so you can go back and forth. Press it again to stop.${phone ? '' : ` The shortcut is ${key('talk')}.`}` }]),
       { at: '[data-go=memories]', title: 'What she knows', text: 'See everything she remembers about you, add to it, or make her forget something.' },
