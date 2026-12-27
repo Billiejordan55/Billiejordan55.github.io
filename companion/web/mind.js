@@ -1,6 +1,7 @@
 // Chat, movement commands and memory, using the viewer's own Claude account and their private storage on this page.
 import { DEFAULTS, READER_PROMPT, system, situation, recall } from './prompts.js';
 import { cleanMove, FACE } from './moves.js';
+import { placeRules } from './outings.js';
 import { related, about, clip, away, dateOf, isoDay, dayStart } from './recall.js';
 import { manner } from './manner.js';
 
@@ -59,7 +60,7 @@ export const opening = (name, now) => `${HELLO[dayPart(now)] ?? 'Hi'}, I’m ${n
 const OPENING_RULES = said => `The two of you have just met, and you opened with: "${said}" If they answer it, even in a few words, become that. If they talk about something else, go along with it and don't ask again.`;
 
 // Tags that are acted on and never kept in the conversation.
-const HIDDEN = /\[\[(remember|forget|done|be|name):[\s\S]*?\]\]/g;
+const HIDDEN = /\[\[(remember|forget|done|be|name|go):[\s\S]*?\]\]/g;
 const usable = l => l.m.content && (!l.m.off || l.m.here);
 const tidy = (t, max) => typeof t === 'string' ? t.replace(/\[\[[\s\S]*?\]\]|\[\[|\]\]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
@@ -149,7 +150,7 @@ export class Mind {
   async reply(text, onText, { spoken = false } = {}) {
     if (!this.sample) throw { code: 'sampling_disabled' };
     this.turns++; const recent = this.recent();
-    const rules = `${system(this.person)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.manner(text, spoken)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${this.table ? TABLE_RULES(this.table()) : PLAY_RULES}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
+    const rules = `${system(this.person)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.manner(text, spoken)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${placeRules(this.place ?? 'home', this.going)}\n\n${this.table ? TABLE_RULES(this.table()) : PLAY_RULES}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
     const turn = { role: 'user', content: text.slice(0, 8000), t: Date.now(), ...(spoken && { spoken }) };
     const { text: full } = await this.sample([{ role: 'user', content: rules }, ...recent.map(({ m }) => ({ role: m.role, content: m.content })), { role: 'user', content: turn.content }],
       { cache: false, effort: 'low', onText: ({ delta }) => onText(delta) });

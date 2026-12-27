@@ -48,7 +48,7 @@ export class Places {
     for (const o of this.home.hidden) o.visible = false; for (const f of this.atHome) f(false);
   }
   // She arrives on her feet, in the middle, facing the way she does at home.
-  arrive() { this.body?.arrive?.(); }
+  arrive() { const b = this.body; if (!b) return; b.relax(); for (let i = 0; i < 240; i++) b.update(1 / 30); } // eight seconds pass while the view is covered
   update(dt) { if (!this.now) return; const hips = this.body?.bones.Hips; if (hips) this.at.setFromMatrixPosition(hips.matrixWorld); this.now.update?.(dt, this.at, this.body); }
 }
 

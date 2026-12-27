@@ -10,6 +10,8 @@ import { DEFAULTS } from './prompts.js';
 import { ROOMS, buildStore, paintRoom } from './shop.js';
 import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
+import { Places, place, onPlace } from './renderer/places.js';
+import { OUT, whereTo } from './outings.js';
 import { Table } from './table.js';
 import { Wallet } from './wallet.js';
 import { slotOf } from './goods.js';
@@ -62,7 +64,7 @@ function aim() {
 
 // ---- 3D ----
 const canvas = $('view');
-let renderer, camera, scene, film;
+let renderer, camera, scene, film, places = null;
 async function download(url, progress) {
   const res = await fetch(url); if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const total = CHARACTER_BYTES, parts = []; let got = 0;
@@ -95,17 +97,18 @@ async function start3D() {
   // Her recorded movement arrives after she does. Until then she moves with computed motion.
   fetch('motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
   $('loading').hidden = true;
+  places = new Places({ scene, renderer, camera, body, cover, atHome: [home => { if (!home && table.open) table.leave(); }] });
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); aim(); follow.resize(w, h); };
   new ResizeObserver(size).observe(canvas); size();
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; body.viewer = camera.position; photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.update(dt); table.after(dt); follow.update(dt); draw(); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; body.viewer = camera.position; photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.update(dt); table.after(dt); places?.update(dt); follow.update(dt); draw(); }
 const faceAt = new THREE.Vector3();
 function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, faceAt.distanceTo(camera.position)); photo?.drawn(); }
 photo = new Photo({ body: () => body, you: () => window.__test.you, follow: () => follow, film: () => film, renderer: () => renderer, camera: () => camera, draw, name: () => mind.person.name, reframe: aim });
 $('open-photo').onclick = () => { if (talk?.on) talk.press(); photo.open(); };
-window.__test = { photo, frame, draw, film: () => film, go, fold, get body() { return body; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform };
+window.__test = { photo, frame, draw, film: () => film, go, fold, get body() { return body; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, get places() { return places; }, place, goOut, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform };
 $('reset-view').onclick = () => follow?.view('half');
 const showRoom = buildStore($('shelves'), {
   onRoom: id => { mind.savePerson({ room: id }); if (scene) paintRoom(scene, id); showRoom(id); },
@@ -115,6 +118,23 @@ const MOVES = { wave: 'Wave', wave_big: 'Big wave', cheer: 'Cheer', laugh: 'Laug
 $('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRARY[m]).map(([m, name]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => perform(m) })));
 $('open-moves').onclick = () => { const open = $('moves').hidden; $('moves').hidden = !open; $('open-moves').setAttribute('aria-expanded', open); $('log').scrollTop = $('log').scrollHeight; aim(); };
 
+// ---- going out ----
+const cover = on => new Promise(r => { const c = $('cover'); if (on === c.classList.contains('on')) return r(); c.classList.toggle('on', on); setTimeout(r, on ? 520 : 60); });
+$('places').append(...Object.entries(OUT).map(([id, { name }]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, value: id, onclick: () => { showPlaces(false); goOut(id); } })));
+function showPlaces(open) { $('places').hidden = !open; $('open-places').setAttribute('aria-expanded', open); document.querySelectorAll('#places button').forEach(b => b.setAttribute('aria-pressed', b.value === place.id)); }
+$('open-places').onclick = () => showPlaces($('places').hidden);
+document.addEventListener('pointerdown', e => { if (!$('places').hidden && !e.target.closest('#places, #open-places')) showPlaces(false); });
+$('places').onkeydown = e => { if (e.key === 'Escape') { showPlaces(false); $('open-places').focus(); } };
+// Resolves to whether they got there. The scenery for each place is fetched the first time.
+async function goOut(id) {
+  if (!places || (id === place.id && !places.going)) return !!places;
+  mind.going = id; $('going').textContent = OUT[id].heading; const there = await places.goTo(id);
+  if (mind.going !== id) return there; // somewhere else was picked on the way
+  mind.going = null; $('going').textContent = ''; if (!there) add('note', `${OUT[id].name} couldn’t be loaded. Check your connection, then try again.`); return there;
+}
+onPlace(({ id }) => { mind.place = document.body.dataset.place = id; dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'place', id } })); });
+document.body.dataset.place = 'home';
+
 function perform(action, opts) {
   if (!body) return;
   if (action === 'STOP') body.stop(); else if (action === 'REST') body.relax(); else body.play(action, opts);
@@ -123,7 +143,7 @@ function perform(action, opts) {
 const wallet = new Wallet({ slotOf });
 // ---- blackjack ----
 table = new Table({
-  wallet, move: name => { if (body && !body.busy) perform(name); }, kept, name: () => mind.person.name,
+  wallet, goHome: () => goOut('home'), move: name => { if (body && !body.busy) perform(name); }, kept, name: () => mind.person.name,
   // Her calls at the table are heard but not kept as chat. She never talks over a reply.
   speak: text => { if (!voice || voice.state !== 'idle' || sending || mind.person.speaks === false || screen !== 'chat') return; const said = talk?.sent() ?? (() => {}); voice.say(text).finally(said); },
   remark: what => sending ? null : mind.remark(what),
@@ -136,7 +156,7 @@ const log = $('log');
 function add(cls, text) { const p = document.createElement('p'); p.className = cls; p.textContent = text; log.append(p); log.scrollTop = log.scrollHeight; return p; }
 
 // Splits streamed text into words to show and [[tags]] to act on, even when a tag arrives in pieces.
-const LONG_TAG = /^\[\[(be|name|remember|forget|done):/;
+const LONG_TAG = /^\[\[(be|name|remember|forget|done|go):/;
 function tagReader(onWords, onTag) {
   let buf = '';
   return (d, end) => {
@@ -197,11 +217,12 @@ async function send(spoken = false) {
   if (voice && voice.state !== 'idle') voice.stop();
   const answered = talk?.sent() ?? (() => {}); let speaking = null;
   if (table.hear(text)) { answered(); return; } // “hit me”, “stand”, “let’s play blackjack”
-  const quick = quickMatch(text);
+  const out = whereTo(text); if (out) goOut(out);
+  const quick = out ? null : quickMatch(text);
   if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
   sending = true; $('send').disabled = true; mind.aloud = !!speech;
-  const bubble = add('them waiting', '…'); let started = false, commanded = !!quick;
-  if (!quick) mind.readCommand(text, body?.describe()).then(c => {
+  const bubble = add('them waiting', '…'); let started = false, commanded = !!(quick || out);
+  if (!quick && !out) mind.readCommand(text, body?.describe()).then(c => {
     if (!c) return;
     commanded = true; perform(c.action === 'stop' ? 'STOP' : c.action === 'rest' ? 'REST' : c.move);
   });
@@ -213,6 +234,7 @@ async function send(spoken = false) {
   }, tag => {
     if (/^(remember|forget|done):/.test(tag)) return; // memory, which mind.reply() deals with
     if (/^(be|name):/.test(tag)) { changes.push(tag); return; } // applied once the whole reply has arrived
+    if (/^go:/.test(tag)) { const to = tag.slice(3).trim(); if (!out && OUT[to]) goOut(to); return; }
     if (tag === 'play') { table.start(); return; }
     if (LIBRARY[tag] && body && !commanded && !body.busy) perform(tag); // never cuts across something the user asked for
   });

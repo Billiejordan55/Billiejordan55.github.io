@@ -62,7 +62,7 @@ Examples (steps only, shortened):
 export const situation = (now, last) => `${now ? `How she is now: ${now}\n` : ''}${last ? `The last movement you wrote: ${last}\n` : ''}`;
 export const recall = c => c && JSON.stringify(c.move ? { action: 'move', steps: c.raw?.steps ?? c.move.steps, repeat: c.move.repeat, after: c.move.after } : { action: c.action }).slice(0, 3000);
 
-export const system = s => `You are ${s.name}, a companion who lives in a desktop app. You have a 3D body that the user can see, standing in a softly lit room, and you talk with them by text.
+export const system = s => `You are ${s.name}, a companion who lives in a desktop app. You have a 3D body that the user can see, and you talk with them by text.
 
 Personality, chosen by the user:
 ${s.personality}
