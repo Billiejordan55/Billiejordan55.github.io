@@ -37,7 +37,12 @@ export class Vault {
   at(path) { const [a, b] = path.split('/'); return b === undefined ? this.db.collection(this.home).doc(a) : this.db.collection(`${this.home}/lists/${a}`).doc(b); }
   // Busy and briefly unreachable are tried again; anything else is passed on.
   async try(go) { for (let n = 0; ; n++) try { return await go(); } catch (e) { if (n >= 4 || !['unavailable', 'resource_exhausted'].includes(e?.code)) throw e; await this.wait(400 * 2 ** n); } }
-  async each(items, go) { const left = [...items]; await Promise.all(Array.from({ length: 4 }, async () => { while (left.length) { const x = left.shift(); await this.try(() => go(x)); } })); }
+  // Four at a time. After a failure nothing new starts, and it only reports back once what was under way has ended.
+  async each(items, go) {
+    const left = [...items]; let failed = null;
+    await Promise.all(Array.from({ length: 4 }, async () => { while (left.length && !failed) { const x = left.shift(); try { await this.try(() => go(x)); } catch (e) { failed ??= { e }; } } }));
+    if (failed) throw failed.e;
+  }
   async all(coll) {
     const out = new Map();
     for (let q = coll.limit(1000), last = -Infinity; ;) {

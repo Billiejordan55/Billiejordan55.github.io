@@ -4,19 +4,23 @@ import { Body } from './renderer/body.js';
 import { dress, setTheScene, keepPace } from './renderer/look.js';
 import { Film } from './renderer/film.js';
 import { alsoHere } from './renderer/room.js';
+import { PLACE } from './renderer/cards.js';
 import { FollowCamera } from './renderer/camera.js';
 import { You, EMOTES, askedToWalk } from './renderer/you.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
+import { feeling } from './feeling.js';
 import { Mind, explain, opening, dayPart } from './mind.js';
 import { DEFAULTS } from './prompts.js';
 import { ROOMS, buildStore, paintRoom } from './shop.js';
 import { code, hearing } from './language.js';
+import { validDay, dayName } from './recall.js';
 import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
 import { Table } from './table.js';
 import { Wallet } from './wallet.js';
 import { slotOf } from './goods.js';
 import { Photo } from './photo.js';
+import { moodOf } from './delivery.js';
 import { Wiring } from './wiring.js';
 import { Music, musicCommand, musicPanel } from './music.js';
 import { Groove } from './renderer/groove.js';
@@ -62,7 +66,7 @@ function aim() {
   if (screen === 'welcome') { const b = $('welcome').firstElementChild.getBoundingClientRect(); if (upright.matches) bottom = b.top + 20; else left = Math.min(b.right, w * 0.6); }
   else {
     const b = box(SCREENS[screen]);
-    if (upright.matches) { top = screen === 'chat' ? box('views').bottom : 0; bottom = screen === 'chat' ? (folded ? box('form').top - 40 : b.top + 40) : b.top; if (screen === 'chat' && table?.open) bottom = box('table').top; }
+    if (upright.matches) { top = screen === 'chat' ? box('views').bottom : 0; bottom = screen === 'chat' ? (onCall ? b.top : folded ? box('form').top - 40 : b.top + 40) : b.top; if (screen === 'chat' && table?.open) bottom = box('table').top; }
     else { left = box('nav').right; if (screen !== 'chat' || !folded) right = b.left; if (screen === 'chat' && table?.open) bottom = box('table').top; }
   }
   if (follow) follow.inset = { left, top, right: w - right, bottom: h - bottom };
@@ -113,7 +117,8 @@ async function start3D() {
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual || wiring.skips(t)) return; timer.update(t); const dt = timer.getDelta(); frame(dt); wiring.drew(dt); });
 }
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; you.update(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.music = music.now(dt); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); follow.update(dt); draw(); }
+const STOOL = { ...PLACE.seat, z: PLACE.seat.z - 0.42, high: PLACE.seat.y, id: 'stool', by: 'at the card table' }; // where they stand before sitting down on it
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' && !talk.speaking || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; if (you.aside && table.cards?.shown > 0.98) you.sitAt(STOOL); you.update(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.music = music.now(dt); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); follow.update(dt); draw(); }
 const faceAt = new THREE.Vector3();
 function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, Math.max(faceAt.distanceTo(camera.position), you.body ? follow.now.zoom : 0)); photo?.drawn(); }
 photo = new Photo({ body: () => body, you: () => window.__test.you, follow: () => follow, film: () => film, renderer: () => renderer, camera: () => camera, draw, name: () => mind.person.name, reframe: aim });
@@ -125,7 +130,7 @@ const showRoom = buildStore($('shelves'), {
   onRoom: id => { mind.savePerson({ room: id }); if (scene) paintRoom(scene, id); showRoom(id); },
   onItem: (item, art) => { $('item-art').replaceChildren(art); $('item-name').textContent = item.name; $('item-about').textContent = item.about; $('item-buy').textContent = item.on ? 'Wearing now' : `Buy for ${item.price}`; $('item').showModal(); },
 });
-const MOVES = { wave: 'Wave', wave_big: 'Big wave', cheer: 'Cheer', laugh: 'Laugh', laugh_hard: 'Laugh hard', giggle: 'Giggle', face_smile: 'Smile', face_wink: 'Wink', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', hug: 'Hug', think: 'Think', tuck_hair: 'Tuck hair', look_around: 'Look around', stretch: 'Stretch', yawn: 'Yawn', roll_neck: 'Roll neck', act_annoyed: 'Annoyed', dance: 'Dance', dance_silly: 'Silly dance', dance_wild: 'Wild dance', spin: 'Spin', handstand: 'Handstand', cartwheel: 'Cartwheel', backflip: 'Backflip', splits: 'Splits', push_ups: 'Push-ups', bow: 'Bow', sit: 'Sit', crouch: 'Crouch', lie_down: 'Lie down', REST: 'Stand normally' };
+const MOVES = { wave: 'Wave', wave_big: 'Big wave', cheer: 'Cheer', laugh: 'Laugh', laugh_hard: 'Laugh hard', giggle: 'Giggle', face_smile: 'Smile', face_wink: 'Wink', wave_small: 'Little wave', wave_goodbye: 'Wave goodbye', roll_eyes: 'Roll eyes', gasp: 'Gasp', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', hug: 'Hug', think: 'Think', tuck_hair: 'Tuck hair', look_around: 'Look around', stretch: 'Stretch', yawn: 'Yawn', roll_neck: 'Roll neck', act_annoyed: 'Annoyed', dance: 'Dance', dance_silly: 'Silly dance', dance_wild: 'Wild dance', dance_slow: 'Slow dance', disco: 'Disco', robot: 'Robot', salsa: 'Salsa', waltz: 'Waltz', twist: 'Twist', macarena: 'Macarena', charleston: 'Charleston', ballet: 'Ballet', spin: 'Spin', handstand: 'Handstand', cartwheel: 'Cartwheel', backflip: 'Backflip', splits: 'Splits', push_ups: 'Push-ups', bow: 'Bow', sit: 'Sit', crouch: 'Crouch', lie_down: 'Lie down', REST: 'Stand normally' };
 $('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRARY[m]).map(([m, name]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => perform(m) })));
 $('open-moves').onclick = () => { const open = $('moves').hidden; $('moves').hidden = !open; $('open-moves').setAttribute('aria-expanded', open); $('log').scrollTop = $('log').scrollHeight; aim(); };
 
@@ -229,24 +234,27 @@ function change(to) {
   saved.then(ok => { if (!ok && b.isConnected) b.before('This couldn’t be saved for your next visit. '); });
 }
 
+let interrupted = ''; // said on a call while she was still working out her last answer
 async function send(spoken = false) {
   const text = $('input').value.trim();
+  if (text && sending && talk?.call) { interrupted = `${interrupted} ${text}`.trim(); $('input').value = ''; return; }
   if (!text && toWalking) canvas.focus({ preventScroll: true });
   if (!text || sending) return;
   if (toWalking) canvas.focus({ preventScroll: true });
   const emote = you?.body && text.match(/^\/(\w+)$/)?.[1].toLowerCase(); // "/wave", as in a game: a move of their own, not a message
   if (emote) { if (emote === 'sit' || emote === 'stand') you.sit(); else if (!you.emote(emote)) { note(`Try /${Object.keys(EMOTES).join(', /')} or /sit.`); return; } $('input').value = ''; grow(); note(''); return; }
-  $('input').value = ''; grow(); add('me', text); note(''); you?.say(text);
-  const speech = voice && mind.person.speaks !== false ? new Reply(voice) : null;
+  $('input').value = ''; grow(); add('me', text); note(''); you?.say(text); sense(text);
+  const speech = voice && (talk?.call || mind.person.speaks !== false) ? new Reply(voice, null, { least: talk?.call ? 4 : 12 }) : null;
   if (voice && voice.state !== 'idle') voice.stop();
   const answered = talk?.sent() ?? (() => {}); let speaking = null;
   if (wiring.hears(text, t => add('note', t))) { answered(); return; } // “open settings”, “reset everything”: opens the screen, nothing more
   if (table.hear(text)) { answered(); return; } // “hit me”, “stand”, “let’s play blackjack”
   const tune = musicCommand(text, music.on), quick = tune ? null : (you?.body && askedToWalk(text)) || quickMatch(text);
-  if (tune) { music.act(tune); if (tune.do === 'dance') { dance(); mind.lastMove = 'the ready-made move dance'; } }
+  if (tune) { const ready = tune.do === 'dance' && (music.playing || music.play('second-floor')); // she starts once the beat is there to follow, and stops with it
+    if (ready) { Promise.resolve(ready).then(() => { if (body) body.music = music.now(); dance(); }); mind.lastMove = 'the ready-made move dance'; } else music.act(tune); }
   if (quick === 'dance' && music.on) { dance(); mind.lastMove = 'the ready-made move dance'; }
   else if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
-  sending = true; $('send').disabled = true; mind.aloud = !!speech;
+  sending = true; $('send').disabled = true; mind.aloud = !!speech; mind.calling = !!talk?.call;
   const bubble = add('them waiting', '…'); let started = false, commanded = !!(quick || tune);
   if (!commanded) mind.readCommand(text, body && (you.body ? body.describe().replace(/(, )?body\.(x|z|turn) -?[\d.]+/g, '').replace(/^, /, '') || 'standing normally, facing the user' : body.describe())).then(c => {
     if (!c) return;
@@ -262,6 +270,8 @@ async function send(spoken = false) {
     if (/^language:/.test(tag)) return; // mind.reply() keeps it
     if (/^in:/.test(tag)) { const l = code(tag.slice(3)); if (l) { bubble.lang = l; if (speech) speech.language = l; } return; }
     if (/^(be|name):/.test(tag)) { changes.push(tag); return; } // applied once the whole reply has arrived
+    if (speech) speech.mood = moodOf(tag) ?? speech.mood;
+    if (/^face_/.test(tag) && body) { body.feel(tag.slice(5), 0.85, 30); return; } // her mood while she talks
     if (tag === 'play') { table.start(); return; }
     if (/^open:/.test(tag)) { wiring.open(tag.slice(5).trim()); return; }
     if (/^music:/.test(tag)) { if (!tune) music.tag(tag); return; } // what they asked for outright is already done
@@ -275,10 +285,15 @@ async function send(spoken = false) {
     bubble.remove(); talk?.off(); add('note', explain(e)); if (!$('input').value) { $('input').value = text; grow(); }
   }
   sending = false; $('send').disabled = false; Promise.resolve(speaking).then(answered);
-  if (document.activeElement === $('send') || document.activeElement === document.body) (you?.body ? canvas : $(spoken && !talk?.on ? 'mic' : 'input')).focus({ preventScroll: true });
+  if (interrupted) { $('input').value = interrupted; interrupted = ''; send(true); return; }
+  if (!talk?.call && (document.activeElement === $('send') || document.activeElement === document.body)) (you?.body ? canvas : $(spoken && !talk?.on ? 'mic' : 'input')).focus({ preventScroll: true });
 }
 function grow() { const i = $('input'); i.style.height = 'auto'; i.style.height = `${i.scrollHeight + 2}px`; }
-$('input').oninput = () => { grow(); talk?.typed(); };
+// Her face follows what they write or say while they are still at it.
+let senseSoon = 0;
+function sense(text) { clearTimeout(senseSoon); const f = feeling(text); if (f) body?.feel(f.look, f.strength); }
+function senseDraft(words = $('input').value) { clearTimeout(senseSoon); senseSoon = setTimeout(() => { const f = feeling(words); if (f) body?.feel(f.look, f.strength * 0.75, 12); }, 450); }
+$('input').oninput = () => { grow(); talk?.typed(); senseDraft(); };
 $('input').onkeydown = e => { if (wiring.sends(e)) { e.preventDefault(); send(); } };
 $('form').onsubmit = e => { e.preventDefault(); send(); };
 
@@ -286,6 +301,8 @@ $('form').onsubmit = e => { e.preventDefault(); send(); };
 const note = t => { $('voice-status').textContent = t; };
 function spoke(result, bubble) {
   if (result === true || result === 'stopped') return;
+  // Her voice won't start here while the microphone is open, so from now on they take turns.
+  if (result === 'busy' && talk?.call && talk.over) { talk.over = false; talk.ears.cancel().then(() => voice.say(bubble.textContent, false, bubble.lang || null)).then(r => spoke(r, bubble)).finally(() => talk.resume()); return; }
   if (result === 'not_granted' || result === 'unavailable') { add('note', 'Her voice isn’t available right now.'); return; }
   if (result === 'rate_limited') add('note', 'She has talked a lot. Her voice will be back in a while.');
   const text = bubble.textContent, b = Object.assign(document.createElement('button'), { className: 'replay', textContent: 'Hear it' });
@@ -298,7 +315,7 @@ async function startVoice() {
   use('tts')?.then(tts => {
     if (!tts) return;
     voice = new Voice(wiring.speech(tts)); if (mind.person.voice in VOICES) voice.voice = mind.person.voice;
-    voice.onState = s => { $('hush').hidden = s === 'idle'; showTalk(); if (s === 'idle') talk?.resume(); };
+    voice.onState = s => { $('hush').hidden = s === 'idle'; showTalk(); if (s === 'idle' || talk?.call) talk?.resume(); };
     $('set-voice').replaceChildren(...Object.entries(VOICES).map(([value, name]) => Object.assign(document.createElement('option'), { value, textContent: name })));
     $('set-voice').value = shownVoice = voice.voice; if (restoreVoice) $('set-voice').value = restoreVoice;
     showSpeaks(); showEdits(); $('speaks').hidden = $('voice').hidden = $('voice-settings').hidden = false; wiring.voice(voice, VOICES);
@@ -307,12 +324,12 @@ async function startVoice() {
   const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition, engines = [];
   const [d, allowed] = await Promise.all([use('dictation'), use('permissions')?.then(p => p?.state?.('speech')).catch(() => null)]);
   const listenIn = () => hearing(mind.language);
-  if (window.claude && Recognition && allowed !== 'unavailable') engines.push(new Ears(browserDictation(Recognition, navigator.language), { patience: 60000, language: listenIn }));
+  if (window.claude && Recognition && allowed !== 'unavailable') { const heard = browserDictation(Recognition, navigator.language); heard.saying = () => voice?.saying ?? null; engines.push(new Ears(heard, { patience: 60000, language: listenIn })); }
   if (d) engines.push(new Ears(d, { language: listenIn }));
   if (!engines.length) return;
   talk = new Talk(engines, {
-    voice: () => voice, blocked: () => sending || document.hidden || screen !== 'chat' || !!$('input').value.trim(),
-    draft: w => { $('input').value = w; grow(); }, send: w => { $('input').value = w; if (wiring.sendsSpeech) send(true); else { grow(); talk.off('Check it, then send.'); $('input').focus({ preventScroll: true }); } }, show: showTalk,
+    voice: () => voice, blocked: () => sending && !talk.call || document.hidden || screen !== 'chat' || !talk.call && !!$('input').value.trim(),
+    draft: w => { if (talk.call) $('call-heard').textContent = w; else { $('input').value = w; grow(); } senseDraft(w); }, send: w => { $('call-heard').textContent = ''; $('input').value = w; if (talk.call || wiring.sendsSpeech) send(true); else { grow(); talk.off('Check it, then send.'); $('input').focus({ preventScroll: true }); } }, show: showTalk, ended: callEnded,
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) talk.pause(); else talk.resume(); });
   $('voice').hidden = false; showTalk(); wiring.talk(talk);
@@ -320,7 +337,27 @@ async function startVoice() {
 function showTalk() {
   if (!talk) return;
   $('mic').hidden = !talk.ears; $('mic').setAttribute('aria-pressed', talk.on); $('mic-label').textContent = talk.on ? 'End talk' : 'Talk'; note(talk.status);
+  $('start-call').hidden = !talk.canCall; showCall();
 }
+// ---- calls ----
+// The chat folds away to its latest line, so a call is mostly her.
+let onCall = false, folded = false, ticking;
+const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function showCall() {
+  if (talk.call !== onCall) {
+    onCall = talk.call; $('call').hidden = !onCall; clearInterval(ticking);
+    if (onCall) { folded = document.body.classList.contains('folded'); ticking = setInterval(showCall, 1000); if (!you?.body) follow?.view('half'); $('hang-up').focus({ preventScroll: true }); }
+    document.body.classList.toggle('calling', onCall); document.body.classList.toggle('folded', onCall || folded); aim(); log.scrollTop = log.scrollHeight;
+  }
+  if (!onCall) return;
+  $('call-status').textContent = talk.status; $('call-time').textContent = talk.answered ? clock(Math.round((Date.now() - talk.startedAt) / 1000)) : '';
+  $('mute').setAttribute('aria-pressed', talk.muted); $('mute-label').textContent = talk.muted ? 'Unmute' : 'Mute';
+}
+function callEnded(seconds, why) { $('call-heard').textContent = ''; interrupted = ''; add('note', why || (seconds ? `Call ended, ${clock(seconds)}.` : 'Call ended.')); }
+const HELLO = ['Hey, you.', 'Hi! There you are.', 'Hello? Oh, hey.', 'Hey. I was hoping you’d call.'];
+$('start-call').onclick = () => { $('input').value = ''; grow(); talk.startCall(() => { if (/^en|^$/.test(mind.language ?? '')) voice.say(HELLO[Math.floor(Math.random() * HELLO.length)], false, 'en'); body?.play('face_smile'); }); };
+$('hang-up').onclick = () => talk.hangUp();
+$('mute').onclick = () => talk.mute(!talk.muted);
 $('mic').onclick = () => talk.press();
 $('hush').onclick = () => voice.stop();
 $('speaks').onclick = () => { const on = mind.person.speaks === false; if (!on) voice.stop(); mind.savePerson({ speaks: on }); showSpeaks(); };
@@ -332,21 +369,52 @@ $('try-voice').onclick = () => {
 
 // ---- memories and profile ----
 const longDate = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+// A day and month to choose from, with no year: these dates come round every year.
+function dayPicker(value = '') {
+  const month = make('select', { ariaLabel: 'Month' }, make('option', { value: '', textContent: 'Month' }), ...Array.from({ length: 12 }, (_, i) => make('option', { value: String(i + 1).padStart(2, '0'), textContent: new Date(2024, i, 1).toLocaleDateString(undefined, { month: 'long' }) })));
+  const day = make('select', { ariaLabel: 'Day' }, make('option', { value: '', textContent: 'Day' }), ...Array.from({ length: 31 }, (_, i) => make('option', { value: String(i + 1).padStart(2, '0'), textContent: i + 1 })));
+  [month.value, day.value] = value ? value.split('-') : ['', ''];
+  return { parts: [day, month], get value() { return `${month.value}-${day.value}`; }, clear() { month.value = day.value = ''; } };
+}
 function rows(id, items, none) {
-  $(id).replaceChildren(...(items.length ? items.map(({ text, small, forget, sure }) => {
-    const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button');
-    t.textContent = text; if (small) t.append(Object.assign(document.createElement('small'), { textContent: small }));
-    b.type = 'button'; b.textContent = 'Forget'; b.setAttribute('aria-label', `Forget: ${text}`);
+  if ($(id).querySelector('form')) return; // someone is typing in it; it is drawn again when they finish
+  $(id).replaceChildren(...(items.length ? items.map(({ text, small, day, forget, sure, edit }) => {
+    const li = make('li'), t = make('span', { textContent: text }); if (small) t.append(make('small', { textContent: small }));
+    const b = make('button', { type: 'button', textContent: 'Forget', ariaLabel: `Forget: ${text}` });
     b.onclick = () => { if (sure && b.textContent === 'Forget') { b.textContent = sure; b.setAttribute('aria-label', `${sure}: ${text}`); return; } forget(); };
-    li.append(t, b); return li;
-  }) : [Object.assign(document.createElement('li'), { className: 'none', textContent: none })]));
+    const change = make('button', { type: 'button', textContent: 'Edit', ariaLabel: `Edit: ${text}` });
+    change.onclick = () => {
+      const field = make('textarea', { value: text, rows: 2, maxLength: 600, ariaLabel: 'What she remembers' }), pick = day && dayPicker(day), wrong = make('small', { role: 'status' });
+      const cancel = make('button', { type: 'button', textContent: 'Cancel' }), form = make('form', {}, field, make('div', { className: 'row' }, ...(pick ? pick.parts : []), make('button', { className: 'primary', textContent: 'Save' }), cancel), wrong);
+      const done = () => { form.remove(); showMemories(); };
+      cancel.onclick = done;
+      form.onsubmit = async e => {
+        e.preventDefault(); if (!field.value.trim()) { wrong.textContent = 'Write something, or use Forget to remove it.'; return; }
+        if (pick && !validDay(pick.value)) { wrong.textContent = 'Choose a day and month that exist.'; return; }
+        if (await edit(field.value, pick?.value) || !mind.db) done(); else wrong.textContent = 'That couldn’t be saved. Try again.';
+      };
+      li.replaceChildren(form); field.focus();
+    };
+    li.append(t, change, b); return li;
+  }) : [make('li', { className: 'none', textContent: none })]));
 }
 function showMemories() {
-  rows('memory-list', [...mind.memory].reverse().map(m => ({ text: m.text, small: isNaN(new Date(m.at)) ? '' : longDate(m.at), forget: () => mind.forget(m.id) })), 'Nothing yet. Tell her about yourself, or add something here.');
-  rows('ahead-list', mind.coming.map(a => ({ text: a.text, small: a.on ? longDate(`${a.on}T00:00`) : '', forget: () => mind.drop('ahead', a.id) })), 'Nothing right now.');
-  rows('past-list', [...mind.past].reverse().map(p => ({ text: p.text, small: longDate(p.at), sure: 'Delete this chat?', forget: () => mind.forgetPast(p.id).then(drawLog) })), 'Nothing yet. She writes a short note once a chat is over.');
+  const editing = (name, id) => (text, day) => mind.edit(name, id, text, day), dates = mind.memory.filter(m => validDay(m.day)).sort((a, b) => a.day < b.day ? -1 : 1);
+  rows('memory-list', mind.memory.filter(m => !validDay(m.day)).reverse().map(m => ({ text: m.text, small: isNaN(new Date(m.at)) ? '' : longDate(m.at), edit: editing('memory', m.id), forget: () => mind.forget(m.id) })), 'Nothing yet. Tell her about yourself, or add something here.');
+  rows('date-list', dates.map(m => ({ text: m.text, small: `Every year on ${dayName(m.day)}`, day: m.day, edit: editing('memory', m.id), forget: () => mind.forget(m.id) })), 'None yet.');
+  rows('ahead-list', mind.coming.filter(a => !a.asked).map(a => ({ text: a.text, small: a.on ? longDate(`${a.on}T00:00`) : '', edit: editing('ahead', a.id), forget: () => mind.drop('ahead', a.id) })), 'Nothing right now.');
+  rows('past-list', [...mind.past].reverse().map(p => ({ text: p.text, small: longDate(p.at), sure: 'Delete this chat?', edit: editing('past', p.id), forget: () => mind.forgetPast(p.id).then(drawLog) })), 'Nothing yet. She writes a short note once a chat is over.');
   const on = mind.person.opens !== false; $('opens').setAttribute('aria-pressed', on); $('opens').textContent = on ? 'Speaks first: on' : 'Speaks first: off';
 }
+const newDay = dayPicker(); $('add-date').querySelector('button').before(...newDay.parts);
+$('add-date').onsubmit = async e => {
+  e.preventDefault(); const text = $('new-date').value.trim();
+  if (!text || !validDay(newDay.value)) { $('date-status').textContent = text ? 'Choose a day and month that exist.' : 'Say what the date is, such as “My birthday”.'; return; }
+  const how = await mind.learn(text, { typed: true, day: newDay.value });
+  if (how !== 'failed') { $('new-date').value = ''; newDay.clear(); }
+  $('date-status').textContent = { failed: 'That couldn’t be saved. Try again.', known: 'She already knows that.', visit: 'She’ll remember that for this visit only.' }[how] ?? 'She’ll remember that every year.';
+};
 $('opens').onclick = () => { mind.savePerson({ opens: mind.person.opens === false }); showMemories(); };
 $('add-memory').onsubmit = async e => {
   e.preventDefault(); const text = $('new-memory').value.trim(); if (!text) return;

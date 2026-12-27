@@ -63,7 +63,7 @@ export class Wiring {
     settings.watch('a11y.captions', on => { if (!on) this.say(''); });
     settings.watch('gfx.meter', on => { this.meter.hidden = !on; });
     const { mind } = this.app;
-    settings.watch('chat.manner', v => { mind.echo = v; }); settings.watch('chat.length', v => { mind.length = v; }); settings.watch('data.learn', v => { mind.learn = v; });
+    settings.watch('chat.manner', v => { mind.echo = v; }); settings.watch('chat.length', v => { mind.length = v; }); settings.watch('data.learn', v => { mind.keeps = v; });
     settings.bind('chat.opens', () => mind.person.opens !== false, v => { mind.savePerson({ opens: v }); this.app.refresh(); });
     settings.bind('lang.her', () => { const l = mind.person.language; if (l && !(l in this.languages())) this.languages()[l] = nameOf(l); return l ?? 'auto'; }, v => mind.savePerson({ language: v === 'auto' ? null : v }), this.languages());
   }
@@ -118,12 +118,13 @@ export class Wiring {
   say(text) { const on = !!text && settings.get('a11y.captions'); this.caption.textContent = on ? text : ''; this.caption.hidden = !on; }
   voice(voice, names) {
     settings.offer('voice'); const { mind } = this.app;
-    settings.watch('voice.rate', v => { voice.rate = v; });
+    settings.watch('voice.rate', v => { voice.speed = v; });
     settings.bind('voice.speaks', () => mind.person.speaks !== false, v => { if (v !== (mind.person.speaks !== false)) $('speaks').click(); });
     settings.bind('voice.voice', () => voice.voice, v => { voice.voice = v; mind.savePerson({ voice: v }); this.app.refresh(); }, names); this.options.draw();
   }
   talk(talk) {
-    settings.offer('mic'); settings.watch('mic.quiet', v => { for (const e of talk.engines) e.quiet = +v; }); settings.watch('mic.idle', v => { talk.quiet = +v; });
+    settings.offer('mic'); settings.watch('mic.quiet', v => { if (talk.call) talk.usualQuiet = +v; else for (const e of talk.engines) e.quiet = +v; }); // a call has its own, shorter pause
+    settings.watch('mic.idle', v => { talk.quietLimit = +v * 6e4; });
   }
   get sendsSpeech() { return settings.get('mic.send'); }
 
@@ -137,6 +138,7 @@ export class Wiring {
     [['chat', 'Chat'], ['store', 'Store'], ['memories', 'Memories'], ['profile', 'Profile'], ['options', 'Settings']].forEach(([s, name], i) => add(`go.${s}`, name, 'Screens', `Digit${i + 1}`, () => app.go(s)));
     add('go.keys', 'This list of shortcuts', 'Screens', 'Slash', () => this.open('shortcuts'));
     add('talk', 'Start or end talking', 'With her', 'KeyT', () => { if (!chat()) app.go('chat'); $('mic').click(); }, shown('mic'));
+    add('call', 'Call her, or hang up', 'With her', 'KeyC', () => { const on = !$('call').hidden; if (!chat()) app.go('chat'); $(on ? 'hang-up' : 'start-call').click(); }, () => !$('start-call').hidden || !$('call').hidden);
     add('speaks', 'Her voice on or off', 'With her', 'KeyM', () => $('speaks').click(), shown('speaks'));
     add('fold', 'Show or hide the chat', 'With her', 'KeyH', () => $('fold').click(), chat);
     add('blackjack', 'Play blackjack', 'With her', 'KeyB', () => $('play').click());
