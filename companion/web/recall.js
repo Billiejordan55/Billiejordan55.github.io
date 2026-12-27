@@ -1,10 +1,15 @@
 // Finding old chats again. Everything here runs on the page, so looking something up costs nothing.
+import { UNSPACED } from './language.js';
 const DAY = 864e5;
 const COMMON = new Set(`a about actually after again ago all also always am an and any anything are as ask at be because been before being big bit but by came can come could day did do does doing done dont each else even ever every everything few feel find first for from fun get getting give go going gonna good got great had has have having he hello help her here hers hey hi him his how i id if ill im in into is it its ive just kind know last later let like little long look lot made make many may maybe me mean might mind mine more most much must my myself need never new nice no not nothing now of off oh ok okay on once one only or other our out over own people please pretty put quite rather really recall remember right said same say saying says see she should so some someone something still stuff such sure take talk talked talking tell than thank thanks that thats the their them then there these they theyre thing things think this those though thought time to today told tomorrow tonight too try two up us use user very want wanted was way we well went were what whats when where which while who why will with without wont would wow yeah yes yesterday yet you your youre yours`.split(' '));
 
+const RUN = new RegExp(`^[${UNSPACED}\\p{M}]+$`, 'u'), PIECES = new RegExp(`[${UNSPACED}\\p{M}]+|[\\p{L}\\p{M}\\p{N}]+?(?=[${UNSPACED}]|[^\\p{L}\\p{M}\\p{N}]|$)`, 'gu');
+// Languages written without spaces are matched on neighbouring pairs of characters.
+const pairs = w => RUN.test(w) && w.length > 2 ? Array.from({ length: w.length - 1 }, (_, i) => w.slice(i, i + 2)) : [w];
+
 // Words worth matching on, cut back so that "hiking", "hiked" and "hikes" meet.
 export function words(text) {
-  return (String(text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g, '').match(/[\p{L}\p{N}]+/gu) ?? []).filter(w => w.length > 1 && !COMMON.has(w)).map(w => {
+  return (String(text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g, '').normalize('NFC').match(PIECES) ?? []).flatMap(pairs).filter(w => w.length > 1 && !COMMON.has(w)).map(w => {
     if (w.length < 4) return w;
     const cut = w.replace(/ies$/, 'y').replace(/(?<=..[^s])(ing|ed|es|s)$/, '');
     return cut === w ? w.replace(/(?<=...)e$/, '') : cut.replace(/([^aeiouls])\1$/, '$1').replace(/(?<=..)e$/, '');
@@ -47,3 +52,12 @@ export function away(t, now = Date.now()) {
   const [count, unit] = n < 14 ? [n, 'days'] : n < 60 ? [Math.round(n / 7), 'weeks'] : n < 700 ? [Math.round(n / 30.4), 'months'] : [Math.round(n / 365), 'years'];
   return d < 0 ? `${count} ${unit} ago` : `in ${count} ${unit}`;
 }
+
+// ---- dates that come round every year, kept as "MM-DD" ----
+export const validDay = d => { const [, m, n] = /^(\d\d)-(\d\d)$/.exec(d ?? '') ?? []; return !!m && +m >= 1 && +m <= 12 && +n >= 1 && +n <= new Date(2024, +m, 0).getDate(); };
+// The start of the nearest one, whether just gone or coming up. 29 February falls on the 28th in other years.
+export function nearest(day, now = Date.now()) {
+  const [m, d] = day.split('-').map(Number), y = new Date(now).getFullYear();
+  return [y - 1, y, y + 1].map(y => new Date(y, m - 1, Math.min(d, new Date(y, m, 0).getDate())).getTime()).sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0];
+}
+export const dayName = (day, locale) => new Date(2024, +day.slice(0, 2) - 1, +day.slice(3)).toLocaleDateString(locale, { day: 'numeric', month: 'long' });

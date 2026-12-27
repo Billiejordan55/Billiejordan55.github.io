@@ -1,5 +1,8 @@
 // Her voice and the viewer's microphone. The page never receives any sound: the platform speaks and listens,
 // so the mouth is timed from the words and from how much of each line has been heard.
+import { delivery } from './delivery.js';
+import { withoutEcho } from './echo.js';
+
 export const VOICES = { airy: 'Airy', buttery: 'Buttery', glassy: 'Glassy', rounded: 'Rounded' };
 
 // ---- words to mouth shapes ----
@@ -40,14 +43,17 @@ export function shapesAt(t, ms) {
 }
 
 // ---- text to lines ----
-export const speakable = t => t.replace(/\p{Extended_Pictographic}|\u200d|\ufe0f/gu, '').replace(/\s+/g, ' ').trim();
+// Emoji and typed faces are shown but never read out. One that ends a sentence leaves a full stop, so the next doesn't run on.
+const SILENT = '(?:\\p{Extended_Pictographic}|\\p{Emoji_Modifier}|[\\u{1f1e6}-\\u{1f1ff}\\u{e0020}-\\u{e007f}\\u200d\\ufe0f\\u20e3]|(?<=^|\\s)(?:[:;=][\'-]?[)(DPp]|<3|\\^\\^|[xX]D)(?=$|[\\s.!?,]))';
+const BETWEEN = new RegExp(`(?<=[\\p{L}\\p{N}])\\s*${SILENT}(?:\\s*${SILENT})*(?=\\s+\\p{Lu})`, 'gu'), ANY = new RegExp(SILENT, 'gu');
+export const speakable = t => t.replace(BETWEEN, '.').replace(ANY, '').replace(/\s+/g, ' ').replace(/ (?=[.!?,…])/g, '').trim();
 // Where the first full sentence ends, or 0 while it is still being written.
-export function firstSentence(t) { const m = /^[\s\S]{12,}?[.!?…]["”’)]*(?=\s)/.exec(t); return m ? m[0].length : 0; }
+export function firstSentence(t, least = 12) { const m = new RegExp(`^[\\s\\S]{${least},}?(?:[.!?…؟।]["”’»)]*(?=\\s)|[。！？]+[」』”）)]*)`).exec(t); return m ? m[0].length : 0; }
 // Whole sentences, grouped. Short lines keep the mouth in step, because each line starts afresh.
 export function lines(text, min = 70, max = 1500) {
   const out = []; let line = '';
-  for (const s of speakable(text).match(/[^.!?…]+[.!?…]*["”’)]*\s*|[.!?…]+\s*/g) ?? []) {
-    line += s; if (line.length >= min) { out.push(line); line = ''; }
+  for (const s of speakable(text).match(/[^.!?…؟।。！？]+[.!?…؟।。！？]*["”’»)」』）]*\s*|[.!?…؟।。！？]+\s*/g) ?? []) {
+    line += s; if (line.length >= min || (line.length >= 12 && /(?:…|\.\.\.)\s*$/.test(line))) { out.push(line); line = ''; }
   }
   if (line) out.length && line.length < 25 ? out[out.length - 1] += line : out.push(line);
   return out.flatMap(l => l.match(new RegExp(`[\\s\\S]{1,${max}}(?=\\s|$)|[\\s\\S]{1,${max}}`, 'g'))).map(l => l.trim()).filter(l => /[\p{L}\p{N}]/u.test(l));
@@ -57,9 +63,9 @@ export function lines(text, min = 70, max = 1500) {
 let lineId = 0;
 export class Voice {
   constructor(tts, now = () => performance.now()) {
-    this.tts = tts; this.now = now; this.state = 'idle'; this.voice = 'airy'; this.pace = 1; this.tracks = new Map(); this.at = null;
+    this.tts = tts; this.now = now; this.state = 'idle'; this.voice = 'airy'; this.pace = 1; this.speed = 1; this.tracks = new Map(); this.at = null; this.said = this.last = ''; this.quietAt = -Infinity;
     this.onState = () => {};
-    tts.onState(({ state, reason }) => { this.state = state; if (state === 'idle') { if (reason === 'completed' && this.at) this.learn(this.at); this.at = null; } this.onState(state, reason); });
+    tts.onState(({ state, reason }) => { this.state = state; if (state === 'idle') { if (reason === 'completed' && this.at) this.learn(this.at); this.at = null; this.quietAt = this.now(); } this.onState(state, reason); });
     tts.onPosition(({ ms, id }) => {
       if (this.at && this.at.id !== id) this.learn(this.at);
       this.at = { id, ms, when: this.now() };
@@ -68,42 +74,49 @@ export class Voice {
   // A finished line shows how fast this voice really talks.
   learn({ id, ms }) {
     const t = this.tracks.get(id); this.tracks.delete(id);
-    if (t?.total > 800 && ms > 500) this.pace += (Math.min(1.8, Math.max(0.55, ms / t.total)) - this.pace) * 0.5;
+    if (t?.total > 800 && ms > 500) this.pace += (Math.min(1.8, Math.max(0.55, ms * t.rate / t.total)) - this.pace) * 0.5;
   }
   // Hands over text: `more` continues what she is already saying. Resolves true once spoken, else gives the reason.
-  async say(text, more = false) {
-    const list = lines(text).map(l => { const id = `l${++lineId}`; this.tracks.set(id, track(l)); return { id, text: l, voice: this.voice }; });
-    if (!list.length) return true;
+  // `language` is the code of the text's language, when it is known. `mood` is how she feels about it, from delivery.js.
+  async say(text, more = false, language = null, mood = null) {
+    if (!more) this.said = this.last = '';
+    const list = lines(text).map(l => {
+      const id = `l${++lineId}`, how = delivery(l, { before: this.last, mood }); how.rate = Math.min(1.5, Math.max(0.7, how.rate * this.speed)); this.last = l;
+      this.tracks.set(id, Object.assign(track(l), { rate: how.rate })); return { id, text: l, voice: this.voice, ...how, ...(language && { language }) };
+    });
+    if (!list.length) return true; this.said += ` ${text}`;
     try {
       await this.tts[more ? 'add' : 'speak'](list);
       if (this.at?.id === list.at(-1).id) this.learn(this.at);
       return true;
     } catch (e) { return e?.code ?? 'upstream_error'; } finally { for (const l of list) this.tracks.delete(l.id); }
   }
+  // What she is saying, or has only just finished saying, which a microphone may still hear. Null once it is quiet.
+  get saying() { return this.said && (this.state !== 'idle' || this.now() - this.quietAt < 1200) ? this.said : null; }
   stop() { return this.tts.stop().catch(() => {}); }
   // The mouth right now, or null when she is silent.
   lips() {
     if (this.state !== 'speaking' || !this.at) return null;
     const t = this.tracks.get(this.at.id); if (!t) return {};
     // Position arrives about ten times a second, so run on between reports, slightly early because lips lead sound.
-    return shapesAt(t, (this.at.ms + Math.min(300, this.now() - this.at.when) + 60) / this.pace);
+    return shapesAt(t, (this.at.ms + Math.min(300, this.now() - this.at.when) + 60) * t.rate / this.pace);
   }
 }
 
 // Speaks a reply while it is still being written: the first sentence at once, the rest when it is complete.
 export class Reply {
-  constructor(voice) { this.voice = voice; this.text = ''; this.parts = []; }
+  constructor(voice, language = null, { least } = {}) { this.voice = voice; this.language = language; this.text = ''; this.parts = []; this.least = least; this.mood = null; } // least: the shortest first sentence worth saying by itself
   feed(words) {
     this.text += words;
     if (this.parts.length) return;
-    const n = firstSentence(this.text);
-    if (n) { this.parts.push(this.voice.say(this.text.slice(0, n))); this.text = this.text.slice(n); }
+    const n = firstSentence(this.text, this.least);
+    if (n) { this.parts.push(this.voice.say(this.text.slice(0, n), false, this.language, this.mood)); this.text = this.text.slice(n); }
   }
   // Resolves true, or the code of the first thing that went wrong.
   async end() {
     const began = this.parts.length > 0;
     if (began) { const early = await Promise.race([this.parts[0], Promise.resolve(null)]); if (early && early !== true) return early; }
-    this.parts.push(this.voice.say(this.text, began)); this.text = '';
+    this.parts.push(this.voice.say(this.text, began, this.language, this.mood)); this.text = '';
     return (await Promise.all(this.parts)).find(r => r !== true) ?? true;
   }
 }
@@ -113,21 +126,22 @@ export class Reply {
 // start again without a click, which is what lets a conversation keep going.
 export function browserDictation(Recognition, lang) {
   const on = { partial: () => {}, final: () => {}, state: () => {} };
+  let hers = []; // for each stretch of speech heard while she was talking, what she was saying
   let rec = null, ended = null, state = 'idle';
   const set = (s, reason) => { state = s; on.state({ state: s, reason }); };
-  return {
-    handsFree: true,
+  const self = {
+    handsFree: true, saying: () => null,
     onPartial: f => { on.partial = f; }, onFinal: f => { on.final = f; }, onState: f => { on.state = f; },
-    start() {
+    start({ language = lang } = {}) {
       if (state !== 'idle') return Promise.resolve();
-      rec = new Recognition(); Object.assign(rec, { continuous: true, interimResults: true, lang });
-      let reason = 'ended', finish; ended = new Promise(r => { finish = r; });
+      rec = new Recognition(); Object.assign(rec, { continuous: true, interimResults: true, lang: language });
+      let reason = 'ended', finish; hers = []; ended = new Promise(r => { finish = r; });
       set('starting');
       return new Promise((resolve, reject) => {
         rec.onstart = () => { if (state === 'starting') set('listening'); resolve(); };
         rec.onresult = e => {
           let guess = '';
-          for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i], text = r[0].transcript; if (r.isFinal) on.final({ text: ` ${text.trim()}` }); else guess += text; }
+          for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; hers[i] ??= self.saying(); const text = hers[i] ? withoutEcho(r[0].transcript, hers[i]) : r[0].transcript; if (r.isFinal) on.final({ text: ` ${text.trim()}` }); else guess += text; }
           on.partial({ text: guess });
         };
         rec.onerror = e => { reason = { 'no-speech': 'ended', aborted: 'stopped', 'not-allowed': 'not_granted', 'service-not-allowed': 'not_granted', 'language-not-supported': 'unavailable' }[e.error] ?? 'upstream_error'; };
@@ -137,16 +151,17 @@ export function browserDictation(Recognition, lang) {
     },
     async stop() { if (!rec) return; set('finishing'); rec.stop(); await Promise.race([ended, new Promise(r => setTimeout(r, 3000))]); if (rec && state === 'finishing') { rec.abort(); await ended; } },
   };
+  return self;
 }
 
 // Hears one turn: it ends by itself once the viewer has stopped talking.
 export class Ears {
-  constructor(dictation, { quiet = 1300, patience = 12000 } = {}) {
-    this.d = dictation; this.quiet = quiet; this.patience = patience; this.state = 'idle';
+  constructor(dictation, { quiet = 1300, patience = 12000, language = () => null } = {}) {
+    this.d = dictation; this.language = language; this.refused = new Set(); this.quiet = quiet; this.patience = patience; this.state = 'idle';
     this.onState = this.onWords = this.onDone = () => {};
     this.settled = this.guess = '';
     dictation.onPartial(({ text }) => { this.guess = text; if (text) this.heard(); });
-    dictation.onFinal(({ text }) => { this.settled += text; this.guess = ''; this.heard(); });
+    dictation.onFinal(({ text }) => { this.settled += text; this.guess = ''; if (text.trim()) this.heard(); });
     dictation.onState(({ state, reason }) => {
       this.state = state; if (state === 'listening') this.wait(this.patience);
       if (state === 'idle') clearTimeout(this.timer);
@@ -156,9 +171,10 @@ export class Ears {
   }
   get words() { return (this.settled + (this.guess && this.settled && !/^\s/.test(this.guess) ? ' ' : '') + this.guess).trim(); }
   wait(ms) { clearTimeout(this.timer); this.timer = setTimeout(() => this.finish(), ms); }
-  heard() { this.onWords(this.words); if (this.state === 'listening') this.wait(this.quiet); }
+  // Someone who stops on “and” or “um” hasn't finished.
+  heard() { this.onWords(this.words); if (this.state === 'listening') this.wait(this.quiet + (/\b(?:and|but|or|so|because|the|a|to|um|uh|like|my|i)[,…]?$/i.test(this.words) ? 900 : 0)); }
   // Must be called straight from a click. Rejects with {code}.
-  start() { this.settled = this.guess = ''; this.cancelled = false; return this.d.start(); }
+  start() { this.settled = this.guess = ''; this.cancelled = false; const l = this.language(); this.using = l && !this.refused.has(l) ? l : null; return this.d.start(this.using ? { language: this.using } : undefined); }
   // Ends the turn and hands over the words.
   async finish() {
     clearTimeout(this.timer); if (this.ending) return; this.ending = true;
