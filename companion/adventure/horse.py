@@ -166,7 +166,7 @@ def tack():
     best = np.argsort(-w, 1)[:, :4]; ww = np.take_along_axis(w, best, 1); ww /= ww.sum(1, keepdims=True); d = pack(p, n, np.zeros((len(p), 2)), best, ww, f); d['colour'] = b64(np.round(np.c_[np.array(T_.c), np.ones(len(p))] * 255).astype('u1')); return d
 gear = tack(); print('tack', len(T_.p), 'corners', len(T_.f), 'triangles')
 bones = [{'name': n, 'parent': I[parent[n]] if parent[n] else -1, 'at': at[n].round(5).tolist()} for n in names]
-for name, ratio, per in (('horse', 1, {'mane': (760, .011), 'tail': (300, .015), 'feather': (300, .006)}), ('horse-phone', .38, {'mane': (260, .019), 'tail': (110, .026), 'feather': (90, .010)})):
+for name, ratio, per in (('horse', 1, {'mane': (1500, .015), 'tail': (800, .017), 'feather': (420, .009)}), ('horse-phone', .38, {'mane': (420, .024), 'tail': (220, .030), 'feather': (120, .014)})):
     d = {'bones': bones, 'body': skin(ratio), 'hair': pack(*ribbons(per)), 'eye': {'r': .027, 'at': eye_at[0].round(4).tolist()}, 'tack': gear, 'bit': cheek[-1].round(4).tolist(), 'stirrup': stirrup.tolist()}; json.dump(d, open(OUT / f'{name}.json', 'w'), separators=(',', ':')); print(name, (OUT / f'{name}.json').stat().st_size // 1024, 'KB')
 
 # ---- pictures ----
@@ -175,11 +175,11 @@ g = open(SRC, 'rb').read(); n = struct.unpack('<I', g[12:16])[0]; j = json.loads
 def picture(i): v = j['bufferViews'][j['images'][j['textures'][i]['source']]['bufferView']]; o = start + v.get('byteOffset', 0); return Image.open(io.BytesIO(g[o:o + v['byteLength']])).convert('RGB')
 m = next(x for x in j['materials'] if x['name'] == 'BASE_BODY'); c, nm = picture(m['pbrMetallicRoughness']['baseColorTexture']['index']), picture(m['normalTexture']['index']); print(c.size)
 c.save(OUT / 'coat.webp', quality=84); nm.save(OUT / 'coat-normal.webp', quality=84)
-rng = np.random.default_rng(1); W, H = 256, 256; a = np.zeros((H, W), np.float32); y = np.arange(H) / H
-for i in range(4 * 26):
-    col = i % 4; x0 = rng.uniform(5, 59); bend = rng.uniform(-5, 5); end = rng.uniform(.55, 1.05); r = rng.uniform(.7, 1.5); x = col * 64 + np.clip(x0 + bend * y ** 1.5 + 2 * np.sin(y * rng.uniform(3, 9) + i), 3, 61)
+rng = np.random.default_rng(1); W, H = 512, 256; a = np.zeros((H, W), np.float32); y = np.arange(H) / H
+for i in range(4 * 70):
+    col = i % 4; x0 = rng.uniform(6, 122); bend = rng.uniform(-14, 14); end = rng.uniform(.6, 1.08); r = rng.uniform(.9, 1.9); x = col * 128 + np.clip(x0 + bend * y ** 1.5 + 2 * np.sin(y * rng.uniform(3, 9) + i), 4, 124)
     for yy in range(H):
         if y[yy] > end: break
-        q = np.arange(max(0, int(x[yy]) - 3), min(W, int(x[yy]) + 4)); a[yy, q] = np.maximum(a[yy, q], np.clip(1.2 - abs(q - x[yy]) / r, 0, 1) * rng.uniform(.75, 1) * min(1, (end - y[yy]) * 6))
+        q = np.arange(max(0, int(x[yy]) - 3), min(W, int(x[yy]) + 4)); a[yy, q] = np.maximum(a[yy, q], np.clip(1.2 - abs(q - x[yy]) / r, 0, 1) * (.62 + .38 * ((i * 7) % 11) / 10) * min(1, (end - y[yy]) * 6))
 Image.fromarray((np.clip(a, 0, 1) * 255).astype('u1')).convert('RGB').save(OUT / 'strands.webp', quality=88)
 for f in sorted(OUT.glob('*')): print(f.name, f.stat().st_size // 1024, 'KB')

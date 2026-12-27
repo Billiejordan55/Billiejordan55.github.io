@@ -33,7 +33,7 @@ import { React } from './react.js';
 import { Wallet } from './wallet.js';
 import { setUp as setUpAchievements } from './achievements.js';
 import { GOODS, slotOf, sceneNamed, surroundings } from './goods.js';
-import { clothesRules, hasOutfit, outfitNamed, outfitOf, putOn } from './clothes.js';
+import { clothesRules, hasOutfit, outfitNamed, outfitNow, outfitOf, packFor, putOn } from './clothes.js';
 import { Wardrobe } from './renderer/wardrobe.js';
 import { Stage } from './renderer/props.js';
 import { Photo } from './photo.js';
@@ -222,7 +222,7 @@ function wear(id) {
   wardrobe.wear(id).then(() => { if (dressing === id) { dressing = null; renderer.shadowMap.needsUpdate = true; } }).catch(e => { console.warn(e); if (dressing !== id) return; dressing = null; if (screen === 'store') store.tell('That outfit couldn’t be fetched. Try again.'); else add('note', 'Her clothes couldn’t be fetched, so she’s still in what she had on.'); });
 }
 // They asked her to change. False if it isn't theirs yet.
-function changeInto(id) { if (outfitOf(wallet.using) === id) return true; if (!putOn(wallet, id)) return false; dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'outfit', id } })); return true; }
+function changeInto(id) { if (outfitNow(wallet.using) === id) return true; if (!hasOutfit(wallet, id) || !wallet.ready) return false; packFor(null); if (!putOn(wallet, id)) return false; store.dress(); dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'outfit', id } })); return true; }
 
 let scenePlaying = null;
 function playScene(g) { if (!body) return; perform('REST'); scenePlaying = { ...g, left: [...g.moves] }; if (!g.late) stage.moment(g.effect, 12); }
@@ -251,7 +251,7 @@ async function goOut(id) {
   if (mind.going !== id) return there; // somewhere else was picked on the way
   mind.going = null; $('going').textContent = ''; if (!there) add('note', `${OUT[id].name} couldn’t be loaded. Check your connection, then try again.`); return there;
 }
-onPlace(({ id }) => { if (body) { body.seat = null; body.level = body.high = 0; } you?.arrive(); follow?.face(180); petting?.stop(); dog?.arrive(); music?.suggest(id === 'home' ? 'apartment' : id); mind.place = document.body.dataset.place = id; dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'place', id } })); });
+onPlace(({ id }) => { const kit = id === 'adventure' ? 'traveller' : null; packFor(kit, wallet.using); store.dress(); you?.dress(kit); if (body) { body.seat = null; body.level = body.high = 0; } you?.arrive(); follow?.face(180); petting?.stop(); dog?.arrive(); music?.suggest(id === 'home' ? 'apartment' : id); mind.place = document.body.dataset.place = id; dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'place', id } })); });
 document.body.dataset.place = 'home';
 // To another room of the apartment, on foot: she leads the way, and the user's own character comes too. The camera follows as always.
 async function visit(id) {

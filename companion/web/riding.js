@@ -89,7 +89,11 @@ export class Riding {
   }
   // Walks someone up to the left side of their horse and starts them up.
   approach(go, dt) {
-    if (!go || go.run !== this.run) return null; const { saddle: s } = go, h = s.horse, w = s.walker; go.t += dt; if (s.path.length && go.t < 14 || h.pace > 0.1) return go; s.path = []; s.called = false;
+    if (!go || go.run !== this.run) return null; const { saddle: s } = go, h = s.horse, w = s.walker; go.t += dt;
+    if (s.path.length) { // it comes as near as it can: somebody may be standing just where it was going
+      go.slow = h.pace < 0.4 && away(h, w) < 4 ? (go.slow ?? 0) + dt : 0; if (go.slow < 0.8 && go.t < 14) return go; s.path = []; h.want = 0;
+    }
+    if (h.pace > 0.1 && go.t < 16) return go; s.called = false;
     const sin = Math.sin(h.turn), cos = Math.cos(h.turn), spots = [1, -1].map(k => [h.x + cos * k * 0.92 + sin * 0.1, h.z - sin * k * 0.92 + cos * 0.1]), spot = spots.filter(([x, z]) => isFree(x, z, 0.24)).sort((a, b) => Math.hypot(a[0] - w.x, a[1] - w.z) - Math.hypot(b[0] - w.x, b[1] - w.z))[0] ?? spots[0];
     if (!s.body.busy || s.own) { if (!go.walks || !w.going && Math.hypot(w.x - spot[0], w.z - spot[1]) > 0.35) { go.walks = true; w.goTo(...spot, { face: h.turn / RAD, pace: 1.6 }); } }
     if (Math.hypot(w.x - spot[0], w.z - spot[1]) < 0.35 && w.up || go.t > 24) { if (go.t > 24) w.place(...spot, h.turn / RAD); if (s.own) this.you.saddle = s; else this.you.herSaddle = s; s.k = 1e-4; s.start(); if (s.own) this.follow.ride(true); this.changed(); return null; }

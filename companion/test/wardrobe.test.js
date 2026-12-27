@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Wallet } from '../web/wallet.js';
 import { GOODS, inKind, slotOf } from '../web/goods.js';
-import { clothesRules, hasOutfit, outfitNamed, outfitOf, putOn } from '../web/clothes.js';
+import { clothesRules, hasOutfit, outfitNamed, outfitNow, outfitOf, packFor, putOn } from '../web/clothes.js';
 
 const web = f => new URL(`../web/${f}`, import.meta.url), code = fs.readFileSync(web('renderer/wardrobe.js'), 'utf8');
 const outfits = Object.values(GOODS).filter(g => g.kind === 'outfit'), open = async () => { const w = new Wallet({ slotOf }); await w.open(null); return w; };
@@ -32,4 +32,14 @@ test('plain requests change her clothes and ordinary talk does not', () => {
 test('she knows what she has on and is only offered what is theirs', async () => {
   const w = await open(); let r = clothesRules(w); assert.match(r, /wearing your high-collared brocade/); assert.match(r, /\[crop_shorts\]/); assert.doesNotMatch(r, /\[dress\]/); assert.doesNotMatch(r, /neon stripes/);
   w.buy('emerald', 200); w.use('emerald'); assert.match(clothesRules(w), /emerald green/); putOn(w, 'crop_shorts'); r = clothesRules(w); assert.match(r, /wearing a cream crop top/); assert.doesNotMatch(r, /emerald/);
+});
+test('in Hollowmere she wears travelling clothes until something else is chosen, and nothing is saved', async () => {
+  const w = await open(); putOn(w, 'tee_jeans'); packFor('traveller', w.using); assert.equal(outfitNow(w.using), 'traveller'); assert.equal(outfitOf(w.using), 'tee_jeans'); assert.match(clothesRules(w), /wearing travelling clothes/);
+  putOn(w, 'crop_shorts'); assert.equal(outfitNow(w.using), 'crop_shorts'); packFor('traveller', w.using); packFor(null); assert.equal(outfitNow(w.using), 'crop_shorts');
+});
+test('the user’s characters have travelling clothes that fit over their own', () => {
+  for (const who of ['man', 'woman']) {
+    const j = JSON.parse(fs.readFileSync(web(`wardrobe/traveller-${who}.json`))), g = JSON.parse(fs.readFileSync(web(`you/${who}.json`))), body = g.meshes.flatMap(m => m.primitives).find(p => g.materials[p.material].name === 'body'), faces = g.accessors[body.indices].count / 3, bones = new Set(g.nodes.map(n => n.name));
+    assert.ok(j.covers.length > 500 && Math.max(...j.covers) < faces, who); assert.ok(j.bones.every(b => bones.has(b)), who); assert.deepEqual(j.parts.map(p => p.name), ['breeches', 'gaiters', 'tunic', 'jerkin', 'belt', 'cowl']);
+  }
 });

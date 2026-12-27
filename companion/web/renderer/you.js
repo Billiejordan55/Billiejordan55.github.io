@@ -1,3 +1,4 @@
+import { Wardrobe } from './wardrobe.js';
 import { Vector3 as V3, Raycaster, Vector2, Mesh, MeshBasicMaterial, RingGeometry, MathUtils, Group, PointLight } from 'three';
 import { Body } from './body.js';
 import { Clips } from './clips.js';
@@ -131,17 +132,19 @@ export class You {
   // kind: man, woman, or null for no body.
   async choose(kind) {
     if (!kind) kind = null; const turn = this.asked += 1; if (kind === this.kind) return true;
-    const was = this.spot; let group = null, body = null;
+    const was = this.spot; let group = null, body = null, wardrobe = null;
     if (kind) {
       const [model, file] = await Promise.all([this.load(kind), this.recordings(kind)]); if (turn !== this.asked) return false;
-      dressYou(model, this.renderer); group = new Group(); group.name = 'you'; group.add(model); this.scene.add(group);
+      dressYou(model, this.renderer); wardrobe = new Wardrobe(model, this.renderer, { you: kind }); group = new Group(); group.name = 'you'; group.add(model); this.scene.add(group);
       body = new YourBody(model); body.mood = 'warm'; body.learn(file);
     }
     if (this.group) { this.scene.remove(this.group); this.group.traverse(o => { if (o.isMesh) { o.geometry.dispose(); for (const k of ['map', 'normalMap']) o.material[k]?.dispose(); o.material.dispose(); } }); }
-    this.saddle?.drop(); this.kind = kind; this.group = group; this.body = body; this.seat = null; this.walker = body && new Walker(body); if (!body) this.follows = false;
+    this.saddle?.drop(); this.wardrobe = wardrobe; if (wardrobe) this.dress(this.outfit); this.kind = kind; this.group = group; this.body = body; this.seat = null; this.walker = body && new Walker(body); if (!body) this.follows = false;
     if (body) { const s = was ?? this.clear(START); this.walker.place(s.x, s.z, s.turn); body.update(0); }
     this.follow(); return true;
   }
+  // What the user's character wears over their own clothes: an outfit's id, or null for nothing. A fetch that fails leaves them as they are.
+  dress(id = null) { this.outfit = id; if (!this.wardrobe || this.wardrobe.wearing === id || !id && !this.wardrobe.wearing) return; this.wardrobe.wearing = id; this.wardrobe.wear(id).then(() => { this.renderer.shadowMap.needsUpdate = true; }, e => console.warn(e)); }
   clear(s) { const [x, z] = keepOut(s.x, s.z, ROUND, this.near()); return { ...s, x, z }; }
   near() { const h = this.them; return [{ x: h.x, z: h.z, r: 0.22 }, ...this.others]; }
   // Puts them somewhere at once.

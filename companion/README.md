@@ -79,6 +79,8 @@ The jacket is part of her model. Every other outfit is fetched when she first pu
 - A new colour of something that exists needs only an entry in `OUTFITS` (wardrobe.js), one in `goods.js`, and a picture at `web/shop/<id>.webp`.
 - A new shape is cut in `wardrobe/pieces.py`, then `python wardrobe/build.py <Rocketbox checkout> web/character.json web/wardrobe <name>`. It needs Blender from pip (`bpy`), numpy, scipy and pillow. It stops with an error if skin that should always be covered would show.
 - The clothes are cut to her body, joints and neck. After changing any of these, run build.py again with no names. They hide the meshes named `brocade`, `buttons`, `trousers` and `hands`, and hang on the skeleton of the one named `skin`, so keep those names.
+- **Travelling clothes** (`traveller`) go on by themselves in Hollowmere and come off on leaving, unless something else is chosen there: `packFor()` and `outfitNow()` in `web/clothes.js`. Nothing is saved.
+- The user's own characters get the same cut over what they already wear: `python wardrobe/build.py <Rocketbox checkout> web/you/man.json web/wardrobe`, and again with `woman.json`. Their clothes underneath are hidden by the `covers` list in the file. Run it again if man.json or woman.json changes. Colours are in `YOURS` in wardrobe.js.
 
 ## Her lips
 
