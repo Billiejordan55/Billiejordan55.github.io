@@ -4,6 +4,7 @@ import { Body } from './renderer/body.js';
 import { dress, setTheScene, keepPace } from './renderer/look.js';
 import { Film } from './renderer/film.js';
 import { alsoHere } from './renderer/room.js';
+import { PLACE } from './renderer/cards.js';
 import { FollowCamera } from './renderer/camera.js';
 import { You, EMOTES, askedToWalk } from './renderer/you.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
@@ -107,7 +108,8 @@ async function start3D() {
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; you.update(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.update(dt); table.after(dt); follow.update(dt); draw(); }
+const STOOL = { ...PLACE.seat, z: PLACE.seat.z - 0.42, high: PLACE.seat.y, id: 'stool', by: 'at the card table' }; // where they stand before sitting down on it
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; if (you.aside && table.cards?.shown > 0.98) you.sitAt(STOOL); you.update(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.update(dt); table.after(dt); follow.update(dt); draw(); }
 const faceAt = new THREE.Vector3();
 function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, Math.max(faceAt.distanceTo(camera.position), you.body ? follow.now.zoom : 0)); photo?.drawn(); }
 photo = new Photo({ body: () => body, you: () => window.__test.you, follow: () => follow, film: () => film, renderer: () => renderer, camera: () => camera, draw, name: () => mind.person.name, reframe: aim });
