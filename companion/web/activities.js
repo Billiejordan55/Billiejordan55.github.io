@@ -11,6 +11,7 @@ import { rack } from './pool.js';
 import { WAITS, startPool } from './poolgame.js';
 import { Dartboard } from './renderer/dartboard.js';
 import { THROWS_FROM, startDarts } from './dartsgame.js';
+import { AT_MACHINE, startDrift } from './arcadegame.js';
 
 const V = (x, y, z) => new Vector3(x, y, z), pick = l => l[Math.floor(Math.random() * l.length)], RAD = Math.PI / 180;
 const STOP = Symbol('stopped');
@@ -56,6 +57,8 @@ export const ACTIVITIES = {
     words: /^(play |have a (game|round) of |shoot )?(some |a game of )?(pool|billiards|eight ?ball|8 ?ball)$|^(play|shoot) (some |a game of )?(pool|billiards|eight ?ball|8 ?ball)\b/ },
   darts: { name: 'Play darts', says: 'playing darts with the user in the games room', at: THROWS_FROM, you: [4.75, 2.95, 20], view: null,
     words: /^(play |have a (game|round) of |throw |shoot )?(some |a game of )?darts\b(?! board)/ },
+  drift: { name: 'Play Star Drift', says: 'playing Star Drift, a space shooter, with the user on the red arcade machine in the games room', at: AT_MACHINE, you: [6.2, 3.75, 100], view: null,
+    words: /^(play |have a (game|round|go) (of|on|at) )(on )?(some |a game of |the |an? )?(star ?drift|(red )?arcade( games?| machines?)?|space shooter|video ?games?)\b|^star ?drift\b/ },
 };
 // “Let’s stop”, “that’s enough”, “stop the movie”: ends what is going on.
 export const STOPS = /^(ok(ay)? )?(done|(i'?m|we'?re|i am) (done|finished)|that'?s enough|enough|turn (it|the (film|movie)) off|turn off the (film|movie)|(can we |could we |let'?s |please )?(stop|finish|end|quit)( (this|here|now|it))?( (reading|drawing|cooking|watching|playing|stretching))?( ((the |this )?(film|movie|book|story|poem|drawing|game|tea|coffee)))?( (now|please))?)$/;
@@ -247,6 +250,7 @@ export class Activities {
 
   async pool() { await startPool(this); }
   async darts() { await startDarts(this); }
+  async drift() { await startDrift(this); }
   // In the middle of a game she walks to another place. Nobody waits for ever if the way is blocked.
   async stroll({ x, z, turn }) {
     const w = this.you.them, b = this.body; this.spot = null; if (!await this.until(() => !b.busy, 8)) b.interrupt(); let there = false; if (Math.hypot(w.x - x, w.z - z) > 0.12) { w.goTo(x, z, { then: () => { there = true; } }); await this.until(() => there || !w.going, 25); }
