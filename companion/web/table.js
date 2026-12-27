@@ -160,12 +160,12 @@ export class Table {
   fingers(side, out) {
     const b = this.body, S = side === 'left' ? 'Left' : 'Right', p = b.pos(`${S}HandIndex3`).add(b.pos(`${S}HandMiddle3`)).multiplyScalar(0.5); p.y = Math.max(TOP + 0.008, p.y - 0.016); p.z += 0.03; return out.copy(p);
   }
-  // Just before her body moves: put her hands where the game wants them. A gesture or a request from the player gets her hands back.
-  before(dt) {
+  // Just before her body moves: put her hands where the game wants them. A gesture, a request from the player or a pose for a photo gets her hands back.
+  before(dt, posing = false) {
     const b = this.body; if (!b) return;
     this.clock += dt; for (const w of [...this.waits]) if (this.clock >= w[0]) { this.waits.splice(this.waits.indexOf(w), 1); w[1](); }
     const sat = this.open && !!this.seated?.() && b.acting?.scene?.end !== 'stand'; if (this.cards.built && this.open && this.seated && !this.dealing && !this.busy) this.cards.show(sat);
-    const hers = sat && this.cards.shown > 0.6 && (this.dealing || !b.busy), near = r => 1 - Math.exp(-dt * r);
+    const hers = sat && !posing && this.cards.shown > 0.6 && (this.dealing || !b.busy), near = r => 1 - Math.exp(-dt * r);
     this.leanTo = hers ? (this.dealing ? 9 : 4) : 0;
     for (const a of Object.values(this.arms)) {
       a.t = Math.min(1, a.t + dt / a.seconds); const k = ease(a.t); a.now.lerpVectors(a.from, a.to, k); a.now.y += Math.sin(Math.PI * k) * Math.min(0.05, a.from.distanceTo(a.to) * 0.16);
