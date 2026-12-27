@@ -62,7 +62,7 @@ export class Options {
     }
     sync(); this.rows.set(o.id, sync);
     const label = el('label', { id: `${id}-label`, htmlFor: id, textContent: o.label });
-    return el('div', { className: `set-row ${o.type}` }, el('div', {}, label, help), el('div', { className: 'set-control' }, shown, input, o.button ? button(o.button, () => this.app.listen()) : null));
+    return el('div', { className: `set-row ${o.type}-row` }, el('div', {}, label, help), el('div', { className: 'set-control' }, shown, input, o.button ? button(o.button, () => this.app.listen()) : null));
   }
 
   // ---- keyboard ----

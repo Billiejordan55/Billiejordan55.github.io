@@ -93,7 +93,7 @@ export class Vault {
       chats: messages ? some(messages, 'message') : 'Nothing saved', memories: n('memory') || n('ahead') ? [n('memory') && some(n('memory'), 'memory', 'memories'), n('ahead') && some(n('ahead'), 'thing to ask', 'things to ask')].filter(Boolean).join(', ') : 'Nothing saved',
       her: PARTS.her.fields.some(k => k in person) ? `Now: ${person.name ?? 'Mira'}` : 'As she came',
       play: docs.wallet || docs.achievements ? [docs.wallet && some(docs.wallet.coins ?? 0, 'coin'), owned && some(owned, 'thing owned', 'things owned')].filter(Boolean).join(', ') || 'Achievements' : 'Nothing saved',
-      settings: docs.settings || Object.keys(person).some(k => !PARTS.her.fields.includes(k)) || this.local(['companion.settings'])['companion.settings'] ? 'Changed from the start' : 'As they came', other: others.length ? some(others.length, 'thing') : 'Nothing saved',
+      settings: docs.settings || Object.keys(person).some(k => !PARTS.her.fields.includes(k)) || this.local(['companion.settings'])['companion.settings'] ? 'Some saved' : 'As they came', other: others.length ? some(others.length, 'thing') : 'Nothing saved',
     };
   }
 

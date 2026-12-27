@@ -90,6 +90,6 @@ test('files that are not a backup, or reach outside, are refused', () => {
   for (const id of ['', null, undefined, '..', 'u1/x']) assert.throws(() => new Vault({ db: { collection: () => {} }, id }));
 });
 test('what is there is counted in words people know', async () => {
-  const { vault } = await make(), n = vault.count(await vault.collect()); assert.deepEqual(n, { chats: '4 messages', memories: '1 memory, 1 thing to ask', her: 'Now: Vera', play: '4,200 coins, 1 thing owned', settings: 'Changed from the start', other: '1 thing' });
+  const { vault } = await make(), n = vault.count(await vault.collect()); assert.deepEqual(n, { chats: '4 messages', memories: '1 memory, 1 thing to ask', her: 'Now: Vera', play: '4,200 coins, 1 thing owned', settings: 'Some saved', other: '1 thing' });
   const empty = await make({}, {}); assert.equal(empty.vault.count(await empty.vault.collect()).chats, 'Nothing saved'); assert.deepEqual(Object.keys(PARTS), EVERYTHING);
 });
