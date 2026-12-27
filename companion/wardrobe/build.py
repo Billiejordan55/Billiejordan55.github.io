@@ -91,6 +91,8 @@ bpy.ops.wm.read_factory_settings(use_empty=True); scene = bpy.context.scene
 MODEL = 'Sports_Female_01'  # the only one with bare arms, waist and legs at once
 base = person(MODEL); body_mat = next(i for i, m in enumerate(base.data.materials) if 'body' in m.name); refine(base)
 co, tri = arrays(base); BW = weights(base)
+sys.path.insert(0, os.path.join(HERE, '..', 'avatar')); from shape import slim_shape
+co = slim_shape(co, J)
 
 # Bend her neck to meet the neck of the head she has, and match its colour.
 face = BVHTree.FromPolygons([V3(p) for p in her.co], her.tri.tolist())
@@ -99,19 +101,17 @@ def fit_neck(co):
     edge = boundary_points(her)
     et = cKDTree(edge)
     for k, i in enumerate(near):
-        p, n, f, d = face.find_nearest(V3(co[i])); on = et.query(p[:])[0] > .004  # it lies under the head's skin rather than past its edge
-        move[k] = np.array(p - n * .0009) - co[i]; sure[k] = on
+        p, n, f, d = face.find_nearest(V3(co[i])); on = et.query(p[:])[0] > .003 and d < .025  # it lies under the head's skin rather than past its edge
+        move[k] = np.array(p + n * (.0009 - .0018 * float(smooth(.024, .032, et.query(p[:])[0])))) - co[i]; sure[k] = on  # over the painted collar shadow at the edge of her own neck, under it higher up
     on = near[sure > 0]; t = cKDTree(co[on]); shift = move[sure > 0]; out = co.copy()
     d, j = t.query(co, k=24); w = 1 / (d + 1e-4) ** 2; w /= w.sum(1, keepdims=True); fade = 1 - smooth(0, .07, d[:, 0]); out += (shift[j] * w[..., None]).sum(1) * fade[:, None]; return out, on
 def boundary_points(c):
     key = np.unique(np.round(c.co, 5), axis=0, return_inverse=True)[1].ravel(); t = key[c.tri]; e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1); u, n = np.unique(e, axis=0, return_counts=True)
-    first = np.zeros(key.max() + 1, int); first[key] = np.arange(len(key)); v = np.unique(u[n == 1]); P = c.co[first[v]]; return P[P[:, 2] < 1.52]
+    first = np.zeros(key.max() + 1, int); first[key] = np.arange(len(key)); q = c.co[first[u[n == 1]]]; P = np.concatenate([q[:, 0] * (1 - k) + q[:, 1] * k for k in np.linspace(0, 1, 9)]); return P[P[:, 2] < 1.52]
 co, under = fit_neck(co); base.data.vertices.foreach_set('co', co.ravel()); base.data.update()
 BODY = BVHTree.FromPolygons([V3(p) for p in co], tri.tolist()); BT = tri
 
-# What is never shown: everything that ordinary clothes always cover. Marked on the coarse regions of the body itself.
 print('neck fitted at', len(under), 'points; body', len(co))
-np.savez('/tmp/w/body.npz', co=co, tri=tri, W=BW, edge=boundary_points(her))
 
 # ---- the shape clothes are cut from ----
 ARM = {S: (V3(J[f'{S}Arm']), V3(J[f'{S}Hand'])) for S in ('Left', 'Right')}
@@ -119,7 +119,32 @@ LEG = {S: (V3(J[f'{S}UpLeg']), V3(J[f'{S}Leg']), V3(J[f'{S}Foot'])) for S in ('L
 sideof = lambda x: 'Left' if x > 0 else 'Right'
 def along_arm(P):  # 0 at the shoulder joint, 1 at the wrist
     P = np.asarray(P, float); a, b = (np.array(v) for v in ARM['Left']); d = b - a; return ((np.stack([np.abs(P[..., 0]), P[..., 1], P[..., 2]], -1) - a) @ d) / (d @ d)
-def in_arm(P): P = np.asarray(P); return (np.abs(P[..., 0]) - .155) + (1.42 - P[..., 2]) * .12 > 0
+def in_arm(P):
+    P = np.asarray(P, float); a, b = (np.array(v) for v in ARM['Left']); q = np.stack([np.abs(P[..., 0]), P[..., 1], P[..., 2]], -1); t = np.maximum(along_arm(P), -.3); off = np.linalg.norm(q - a - (b - a) * t[..., None], axis=-1)
+    return ((q[..., 0] - .155) + (1.42 - q[..., 2]) * .12 > 0) & (off < .125)
+def hull(p):
+    p = p[np.lexsort((p[:, 1], p[:, 0]))]; turn = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); r = []
+    for q in (p, p[::-1]):
+        h = []
+        for x in q:
+            while len(h) > 1 and turn(h[-2], h[-1], x) <= 0: h.pop()
+            h.append(x)
+        r += h[:-1]
+    return np.array(r)
+def span(bm, keep=.10):
+    """Cloth spans hollows instead of following them, so each level of the body, and of each leg, is rounded out."""
+    P = np.array([v.co for v in bm.verts]); arm = in_arm(P) & (along_arm(P) > -.06); out = P.copy()
+    for part in ('body', 'Left', 'Right'):
+        a = ~arm & (P[:, 2] > .835) & (P[:, 2] < 1.43) if part == 'body' else ~arm & (P[:, 2] <= .835) & (P[:, 2] > .12) & ((P[:, 0] > 0) == (part == 'Left'))
+        for z in np.arange(.12, 1.44, .006):
+            near = a & (np.abs(P[:, 2] - z) < .008); at = np.where(a & (np.abs(P[:, 2] - z) <= .003))[0]
+            if near.sum() < 8 or not len(at): continue
+            h = hull(P[near][:, :2]); c = h.mean(0); g = np.roll(h, -1, 0); ang = lambda q: np.arctan2(q[..., 1], q[..., 0])
+            for i in at:
+                d = P[i, :2] - c; r = np.linalg.norm(d); d /= max(r, 1e-9); e = g - h; den = d[0] * e[:, 1] - d[1] * e[:, 0]; w = h - c; t = (w[:, 0] * e[:, 1] - w[:, 1] * e[:, 0]) / np.where(np.abs(den) < 1e-12, 1e-12, den); u = (w[:, 0] * d[1] - w[:, 1] * d[0]) / np.where(np.abs(den) < 1e-12, 1e-12, den); ok = (t > 0) & (u >= -1e-6) & (u <= 1 + 1e-6)
+                if ok.any(): out[i, :2] = c + d * (r + (t[ok].min() - r) * (1 - keep))
+    for v, q in zip(bm.verts, out): v.co = V3(q)
+    for _ in range(18): bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
 form_cache = {}
 def form(voxel=.008, rounds=6, legs=False):
     """Her body as one smooth closed shape without small detail. Bikini, fingers and toes melt into it."""
@@ -129,7 +154,7 @@ def form(voxel=.008, rounds=6, legs=False):
         m = o.modifiers.new('r', 'REMESH'); m.mode = 'VOXEL'; m.voxel_size = voxel; bpy.ops.object.modifier_apply(modifier='r')
         bm = bmesh.new(); bm.from_mesh(o.data); parts = sorted(islands(bm), key=len); bmesh.ops.delete(bm, geom=[f for p in parts[:-1] for f in p], context='FACES')
         for _ in range(rounds): bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-        bm.to_mesh(o.data); bm.free(); form_cache[k] = o.data; bpy.data.objects.remove(o)
+        span(bm); bm.to_mesh(o.data); bm.free(); form_cache[k] = o.data; bpy.data.objects.remove(o)
     bm = bmesh.new(); bm.from_mesh(form_cache[k]); bm.normal_update(); return bm
 
 def cut(bm, point, normal, only=None):
@@ -146,7 +171,7 @@ def puff(bm, how, rounds=3):
     for v, x in zip(bm.verts, d): v.co += v.normal * float(x)
     inner = [v for v in bm.verts if not v.is_boundary]
     for _ in range(rounds): bmesh.ops.smooth_vert(bm, verts=inner, factor=.4, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-def neat_edges(bm, rounds=6):  # hems run smoothly instead of following the voxels
+def neat_edges(bm, rounds=14):  # hems run smoothly instead of following the voxels
     for _ in range(rounds):
         new = {v: sum((e.other_vert(v).co for e in v.link_edges if e.is_boundary), Vector()) / 2 for v in bm.verts if v.is_boundary and sum(e.is_boundary for e in v.link_edges) == 2}
         for v, c in new.items(): v.co = v.co.lerp(c, .5)
@@ -168,13 +193,20 @@ def bottoms(waist, hem, loose, rounds=5, voxel=.008):
     bm = form(voxel, rounds); cut(bm, (0, 0, waist), (0, 0, 1)); cut(bm, (0, 0, hem), (0, 0, -1), lambda c: abs(c.x) < .34)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if abs(v.co.x) > .30 or in_arm(np.array(v.co)) and v.co.z > .86 and abs(v.co.x) > .22], context='VERTS'); biggest(bm); puff(bm, loose); neat_edges(bm); return bm
 
-def drape(bm, frames=45, pin=None, stiff=8, heavy=.25, shrink=0., gap=.004):
+def skirt(bm, end, flare, rings=36):  # carries the open bottom edge down to `end`, wider as it goes
+    loop = [e for e in bm.edges if e.is_boundary and all(v.co.z < 1.1 for v in e.verts)]; z0 = np.mean([v.co.z for e in loop for v in e.verts]); start = {}
+    for k in range(1, rings + 1):
+        r = bmesh.ops.extrude_edge_only(bm, edges=loop)['geom']; loop = [g for g in r if isinstance(g, bmesh.types.BMEdge) and g.is_boundary]; u = k / rings
+        for v in {v for e in loop for v in e.verts}:
+            c = v.co; a = math.atan2(c.y - .02, c.x); c.z += (end - z0) / rings; g = flare / rings * (.4 + 1.2 * u) * (1 + .5 * u * math.sin(a * 9)); c.x += math.cos(a) * g; c.y += math.sin(a) * g
+    return bm
+def drape(bm, frames=32, pin=None, stiff=10, heavy=.2, shrink=0., gap=.004):
     """Lets the cloth fall on her, so its folds come from gravity and her shape."""
-    me = bpy.data.meshes.new('cloth'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('cloth', me); scene.collection.objects.link(o)
-    bme = bpy.data.meshes.new('body'); bme.from_pydata(co.tolist(), [], tri.tolist()); b = bpy.data.objects.new('body', bme); scene.collection.objects.link(b)
-    select(b); d = b.modifiers.new('d', 'DECIMATE'); d.ratio = .35; bpy.ops.object.modifier_apply(modifier='d'); b.modifiers.new('c', 'COLLISION'); b.collision.thickness_outer = gap; b.collision.cloth_friction = 12
-    select(o); m = o.modifiers.new('c', 'CLOTH'); s = m.settings; s.quality = 6; s.mass = heavy; s.tension_stiffness = s.compression_stiffness = 25; s.shear_stiffness = 12; s.bending_stiffness = stiff * .05; s.air_damping = 3; s.shrink_min = shrink
-    m.collision_settings.distance_min = gap; m.collision_settings.collision_quality = 3; m.collision_settings.use_self_collision = True; m.collision_settings.self_distance_min = .003
+    me = bpy.data.meshes.new('cloth'); bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('cloth', me); scene.collection.objects.link(o)
+    under = form(.010, 10); bme = bpy.data.meshes.new('body'); under.to_mesh(bme); under.free(); b = bpy.data.objects.new('body', bme); scene.collection.objects.link(b)
+    select(b); d = b.modifiers.new('d', 'DECIMATE'); d.ratio = .5; bpy.ops.object.modifier_apply(modifier='d'); b.modifiers.new('c', 'COLLISION'); b.collision.thickness_outer = gap; b.collision.cloth_friction = 12
+    select(o); m = o.modifiers.new('c', 'CLOTH'); s = m.settings; s.quality = 6; s.mass = heavy; s.tension_stiffness = s.compression_stiffness = 20; s.shear_stiffness = 12; s.bending_stiffness = stiff; s.air_damping = 3; s.shrink_min = shrink
+    m.collision_settings.distance_min = gap; m.collision_settings.collision_quality = 3; m.collision_settings.use_self_collision = False
     if pin is not None:
         g = o.vertex_groups.new(name='pin'); P = np.array([v.co for v in me.vertices])
         for i, x in enumerate(pin(P)):
@@ -182,7 +214,9 @@ def drape(bm, frames=45, pin=None, stiff=8, heavy=.25, shrink=0., gap=.004):
         s.vertex_group_mass = 'pin'; s.pin_stiffness = 1
     m.point_cache.frame_start = 1; m.point_cache.frame_end = frames
     for f in range(1, frames + 1): scene.frame_set(f)
-    e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); bm = bmesh.new(); bm.from_mesh(e.to_mesh()); bpy.data.objects.remove(o); bpy.data.objects.remove(b); scene.frame_set(1); return bm
+    e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); bm = bmesh.new(); bm.from_mesh(e.to_mesh()); bpy.data.objects.remove(o); bpy.data.objects.remove(b); scene.frame_set(1)
+    for _ in range(3): bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    return bm
 
 def clear_of(bm, gap, under=None):  # nothing pokes through: push any point that is too close to the body, or to the layer below it
     for t in [BODY] + ([under] if under else []):
@@ -215,14 +249,18 @@ def quad_uv(kind, c, P, a0=None):
         S = sideof(c[0]); h, k, f = LEG[S]; t = k if z < k.z else h; e = f if z < k.z else k; u = (t.z - z) / (t.z - e.z); m = t.lerp(e, u); ang = math.atan2(x - m.x, -(y - m.y)); ref = a0; rad, v = .085, z
     else: ang = math.atan2(x, -(y - .03)); ref = a0; rad, v = .145 if kind == 'body' else .19, z
     if ref is not None: ang += 2 * math.pi * round((ref - ang) / (2 * math.pi))
+    if kind == 'body' and z > 1.29:  # round the waist, then laid flat over the chest and back
+        front = math.cos(c_ang(c)) > 0; turn = 0 if front else math.copysign(math.pi, c_ang(c)); k = float(smooth(1.30, 1.40, z)); side = min(1, max(-1, x / .1)); deep = (y + .07) if front else (.12 - y); flat = (x + .7 * side * deep) * (1 if front else -1) + turn * rad
+        return ang, (ang * rad * (1 - k) + flat * k, v + .7 * k * deep)
     return ang, (ang * rad, v)
+c_ang = lambda c: math.atan2(c[0], -(c[1] - .03))
 def seam_of(kind, c, P):
     """Metres from the nearest place where two pieces of cloth are sewn together."""
     x, y, z = P; ang = quad_uv(kind, c, P)[0]
     if kind == 'arm': return min(abs(math.pi - abs(ang)) * .05, abs(float(along_arm(np.array(P))) - .02) * .29)
     if kind == 'leg': return min(abs(abs(ang) - math.pi / 2) * .08, .5)
     return abs(abs(ang) - math.pi / 2) * .15
-def sew(bm, name, fabric, uvkind, bands, target=9000, thick=.0022, turn=.012, even=6, hold=None, seams=True, gap=.003, under=None):
+def sew(bm, name, fabric, uvkind, bands, target=9000, thick=.0026, even=6, hold=None, seams=True, gap=.003, under=None):
     """bands: how wide the finished edge is at each opening, by name: neck, hem, sleeve, waist."""
     clear_of(bm, gap, under); me = bpy.data.meshes.new(name); bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new(name, me); scene.collection.objects.link(o)
     if len(me.polygons) > target: select(o); d = o.modifiers.new('d', 'DECIMATE'); d.ratio = target / len(me.polygons); bpy.ops.object.modifier_apply(modifier='d')
@@ -235,24 +273,24 @@ def sew(bm, name, fabric, uvkind, bands, target=9000, thick=.0022, turn=.012, ev
     dist = np.full(n, 9.)
     for k, vs in edges.items():
         near = cKDTree(np.concatenate([P[vs]] + [np.array([(a.co + b.co) / 2 for a, b in [x.verts for x in bm.edges if x.is_boundary] if opening(a.co, uvkind) == k])])); d = np.minimum(dijkstra(G, directed=False, indices=vs, min_only=True, limit=.12), 9.); straight = near.query(P)[0]; d = np.where(d < .12, np.maximum(straight, 0), 9.); dist = np.minimum(dist, d); trim = np.minimum(trim, d / bands.get(k, .02))
-    W = borrow(P, even, T, None if hold is None else hold(P)); part = Part(); part.name, part.fabric, part.edges = name, fabric, edges; part.P0, part.T0, part.dist = P, T, dist; no = np.array([v.normal for v in bm.verts])
+    W = borrow(P, even, T, None if hold is None else hold(P)); part = Part(); part.name, part.fabric, part.edges, part.skirt = name, fabric, edges, uvkind == 'skirt'; part.P0, part.T0, part.dist = P, T, dist; no = np.array([v.normal for v in bm.verts])
     # The cloth turns under at every opening, which gives it a thickness.
     P2, W2, N2, tr2, extra = [P], [W], [no], [trim], []; m = n; at = {}
-    for step, (inn, back) in enumerate(((thick * .55, 0), (thick, turn * .15), (thick, turn))):
-        ring = []
-        for v in bm.verts:
-            if not v.is_boundary: continue
-            into = sum(((x.other_vert(v).co - v.co).normalized() for x in v.link_edges if not x.is_boundary), Vector()); into = into - v.normal * into.dot(v.normal); into = into.normalized() if into.length > 1e-6 else into
-            at[(v.index, step)] = m; m += 1; ring.append(v); P2.append([np.array(v.co - v.normal * inn + into * back)]); W2.append(W[v.index:v.index + 1]); N2.append([np.array(-into if step == 0 else (-v.normal))]); tr2.append([0.])
+    rim = [v for v in bm.verts if v.is_boundary]; into = {}
+    for v in rim: d = sum(((x.other_vert(v).co - v.co).normalized() for x in v.link_edges if not x.is_boundary), Vector()); into[v] = d
+    for _ in range(6): into = {v: sum((into[x.other_vert(v)] for x in v.link_edges if x.is_boundary), into[v] * 1.0) for v in rim}; into = {v: d.normalized() if d.length > 1e-6 else -v.normal for v, d in into.items()}
+    for step, (inn, back) in enumerate(((thick * .6, 0), (thick, 0))):
+        for v in rim:
+            d = into[v] - v.normal * into[v].dot(v.normal); d = d.normalized() if d.length > 1e-6 else -v.normal; at[(v.index, step)] = m; m += 1; P2.append([np.array(v.co - v.normal * inn + d * back)]); W2.append(W[v.index:v.index + 1]); N2.append([np.array(-d if step == 0 else -v.normal)]); tr2.append([0.])
     for x in bm.edges:
         if not x.is_boundary: continue
         l = x.link_loops[0]; a, b = l.vert.index, l.link_loop_next.vert.index; pa, pb = a, b
-        for step in range(3): qa, qb = at[(a, step)], at[(b, step)]; extra += [(pb, pa, qa), (pb, qa, qb)]; pa, pb = qa, qb
+        for step in range(2): qa, qb = at[(a, step)], at[(b, step)]; extra += [(pb, pa, qa), (pb, qa, qb)]; pa, pb = qa, qb
     P, W, no, trim = np.concatenate(P2), np.concatenate(W2), np.concatenate(N2), np.concatenate(tr2); T = np.concatenate([T, np.array(extra, int).reshape(-1, 3)]); bm.free()
     # Points on a texture seam are doubled, one for each side.
     ids, V, F = {}, [], []
     for t in T:
-        c = P[t].mean(0); kind = 'arm' if uvkind == 'top' and in_arm(c) and along_arm(c) > .02 else 'leg' if uvkind == 'legs' and c[2] < .90 else 'skirt' if uvkind == 'skirt' and c[2] < .98 else 'body'; a0 = quad_uv(kind, c, c)[0]; f = []
+        c = P[t].mean(0); kind = 'arm' if uvkind in ('top', 'skirt') and in_arm(c) and along_arm(c) > .02 else 'leg' if uvkind == 'legs' and c[2] < .90 else 'skirt' if uvkind == 'skirt' and c[2] < .98 else 'body'; a0 = quad_uv(kind, c, c)[0]; f = []
         for i in t:
             _, uv = quad_uv(kind, c, P[i], a0); s = seam_of(kind, c, P[i]) if seams else 1.; k = (int(i), kind, round(uv[0], 3), round(uv[1], 3)); f.append(ids.setdefault(k, len(V)))
             if f[-1] == len(V): V.append((i, uv[0], uv[1], s))
@@ -260,13 +298,14 @@ def sew(bm, name, fabric, uvkind, bands, target=9000, thick=.0022, turn=.012, ev
     V = np.array(V); i = V[:, 0].astype(int); part.P, part.N, part.W, part.trim, part.uv, part.seam, part.T = P[i], no[i], W[i], trim[i], V[:, 1:3], V[:, 3], np.array(F); part.color = None
     part.tree = BVHTree.FromPolygons([V3(p) for p in part.P0], part.T0.tolist()); print(f'  {name}: {len(part.P)} points, {len(F)} faces, openings', {k: len(v) for k, v in edges.items()}, flush=True); return part
 def opening(c, uvkind):
-    if uvkind == 'top': return 'sleeve' if in_arm(np.array(c)) and abs(c.x) > .19 else 'neck' if c.z > 1.27 else 'hem'
-    if uvkind == 'skirt': return ('sleeve' if abs(c.x) > .125 and c.z > 1.2 else 'neck') if c.z > 1.15 else 'hem'
+    if uvkind == 'top': return 'sleeve' if in_arm(np.array(c)) and abs(c.x) > .15 else 'neck' if c.z > 1.27 else 'hem'
+    if uvkind == 'skirt': return ('sleeve' if abs(c.x) > .135 and c.z > 1.2 else 'neck') if c.z > 1.15 else 'hem'
     return 'waist' if c.z > .88 else 'hem'
 
 # ---- shoes ----
-def shoes(name, who, below, grey=0., gain=1., lift=0., rough=.6):
+def shoes(name, who, below, tone=lambda c: c, rough=.6, only=None):
     o = person(who); ok = [i for i, m in enumerate(o.data.materials) if 'body' in m.name]; keep_faces(o, lambda f: f.material_index in ok and f.calc_center_median().z < below)
+    if only: bm = bmesh.new(); bm.from_mesh(o.data); u = bm.loops.layers.uv.active; bmesh.ops.delete(bm, geom=[f for f in bm.faces if not only(sum((l[u].uv for l in f.loops), Vector((0, 0))) / len(f.loops), f.calc_center_median().z)], context='FACES'); bm.to_mesh(o.data); bm.free()
     refine(o); me = o.data; me.calc_loop_triangles(); uvl = me.uv_layers[0].data; P = np.array([v.co for v in me.vertices]); N = np.array([v.normal for v in me.vertices]); W = weights(o)
     ids, V, F = {}, [], []
     for t in me.loop_triangles:
@@ -278,22 +317,27 @@ def shoes(name, who, below, grey=0., gain=1., lift=0., rough=.6):
     for s, side in enumerate((p.P[:, 0] > 0, p.P[:, 0] <= 0)):
         lo, hi = uv[side].min(0) - .004, uv[side].max(0) + .004; lo, hi = np.clip(lo, 0, 1), np.clip(hi, 0, 1); q = (uv[side] - lo) / (hi - lo); uv[side] = np.c_[(q[:, 0] + s) / 2, q[:, 1]]
         for k, a in pics.items(): h, w = a.shape[:2]; tiles[k].append(np.asarray(Image.fromarray((a[int(lo[1] * h):int(hi[1] * h), int(lo[0] * w):int(hi[0] * w)] * 255).astype(np.uint8)).resize((512, 1024), Image.LANCZOS)))
-    c = np.concatenate(tiles['body_color'], 1).astype(np.float32) / 255; g = (c @ np.array([.3, .59, .11], np.float32))[..., None]; c = np.clip((c * (1 - grey) + g * grey) * gain + lift, 0, 1); p.uv = uv; p.pics = {'map': c, 'normal': np.concatenate(tiles['body_normal'], 1) / 255.}
+    c = np.concatenate(tiles['body_color'], 1).astype(np.float32) / 255; c = np.clip(tone(c), 0, 1); p.uv = uv; p.pics = {'map': c, 'normal': np.concatenate(tiles['body_normal'], 1) / 255.}
     p.tree = BVHTree.FromPolygons([V3(q) for q in P], [t.vertices[:] for t in me.loop_triangles]); bpy.data.objects.remove(o); print(f'  {name}: {len(p.P)} points'); return p
 
 # ---- her own skin where clothes leave it bare ----
+def filled(pic, edge=3):  # colour runs on past the edge of each painted area, so no black creeps in
+    from scipy.ndimage import distance_transform_edt, binary_erosion
+    a = np.asarray(pic, np.float32) / 255; ok = binary_erosion(a.sum(2) > .25, iterations=edge); i = distance_transform_edt(~ok, return_distances=False, return_indices=True); r = a[i[0], i[1]]
+    if edge > 3: from scipy.ndimage import gaussian_filter; soft = gaussian_filter(r, (6, 6, 0)); r = np.where(ok[..., None], r, soft)
+    return r
 def lose_straps():
     """The model wears painted swimwear with raised ties. Where a neckline could show the ties, turn them back into skin."""
     global co
     uvl = base.data.uv_layers[0].data; tie = [p for p in base.data.polygons if p.material_index == body_mat and all(.27 < uvl[l].uv.x < .73 and uvl[l].uv.y < .24 for l in p.loop_indices)]
-    vs = np.array(sorted({v for p in tie for v in p.vertices})); rest = [p for p in base.data.polygons if p.material_index == body_mat and p.index not in {q.index for q in tie}]
-    at = {}; [at.setdefault(v, uvl[l].uv[:]) for p in rest for v, l in zip(p.vertices, p.loop_indices)]; own = np.array([v for v in at if v not in set(vs.tolist())]); t = cKDTree(co[own])
-    for p in tie:
-        j = own[t.query(co[list(p.vertices)].mean(0))[1]]; u = at[j]
-        for k, l in enumerate(p.loop_indices): uvl[l].uv = (u[0] + .002 * (k % 2), u[1] + .002 * (k // 2))
+    vs = np.array(sorted({v for p in tie for v in p.vertices})); low = [p for p in base.data.polygons if p.material_index != body_mat and p.center.z < 1.47]  # and the part of the neck picture with a painted collar shadow
+    for p in low: p.material_index = body_mat
+    tie += low
+    for p in tie:  # a clean stretch of back stands in for the skin under them
+        for v, l in zip(p.vertices, p.loop_indices): q = co[v]; uvl[l].uv = (.5 + .55 * q[0], .80 + .5 * (q[2] - 1.42) + .5 * (q[1] - .05) * (1 if q[1] > .05 else -1))
     hold = np.zeros(len(co)); hold[vs] = 1; hold = lap(len(co), tri, 2, hold[:, None])[:, 0] * 1.6; hold = np.clip(hold, 0, 1) * (co[:, 2] > 1.30); co = lap(len(co), tri, 14, co, hold); base.data.vertices.foreach_set('co', co.ravel()); base.data.update(); return {p.index for p in tie}
-lose_straps(); BODY = BVHTree.FromPolygons([V3(p) for p in co], tri.tolist())
-me = base.data; me.calc_loop_triangles(); uvl = me.uv_layers[0].data; bodypic = np.asarray(picture(MODEL, 'body_color'), np.float32) / 255; TRI, TUV, TMAT = tri, np.array([[uvl[l].uv[:] for l in t.loops] for t in me.loop_triangles]), np.array([t.material_index for t in me.loop_triangles])
+TIES = lose_straps(); BODY = BVHTree.FromPolygons([V3(p) for p in co], tri.tolist())
+me = base.data; me.calc_loop_triangles(); uvl = me.uv_layers[0].data; bodypic = filled(picture(MODEL, 'body_color')); TRI, TUV, TMAT, TPOLY = tri, np.array([[uvl[l].uv[:] for l in t.loops] for t in me.loop_triangles]), np.array([t.material_index for t in me.loop_triangles]), np.array([t.polygon_index for t in me.loop_triangles])
 TC = co[TRI].mean(1); TN = np.cross(co[TRI[:, 1]] - co[TRI[:, 0]], co[TRI[:, 2]] - co[TRI[:, 0]]); TN /= np.maximum(np.linalg.norm(TN, axis=1, keepdims=True), 1e-12)
 _c = bodypic[np.clip(((1 - TUV.mean(1)[:, 1]) * 2048).astype(int), 0, 2047), np.clip((TUV.mean(1)[:, 0] * 2048).astype(int), 0, 2047)]
 swim = _c[:, 0] - _c[:, 1] > .30; swim &= (_c[:, 2] > _c[:, 1]) & (TMAT == body_mat)  # the painted swimsuit
@@ -304,38 +348,51 @@ def bare(parts, shoes_):
     hidden = np.zeros(len(TRI), bool)
     for i, (c, n) in enumerate(zip(TC, TN)):
         for p in parts:
-            hit = p.tree.ray_cast(V3(c - n * .002), V3(n), .30 if p.fabric == 'satin' else .11)
-            if hit[0] is None: near = p.tree.find_nearest(V3(c)); hit = near if near[0] is not None and near[3] < (.030 if NEVER[i] else .012) else (None,)
+            if p.skirt and c[2] < .97: continue  # a skirt moves away from the legs, so it hides nothing
+            hit = p.tree.ray_cast(V3(c - n * .002), V3(n), .11)
+            if hit[0] is None: near = p.tree.find_nearest(V3(c)); hit = near if near[0] is not None and near[3] < (.075 if NEVER[i] else .012) else (None,)
             if hit[0] is not None and p.dist[p.T0[hit[2]]].mean() > (.012 if NEVER[i] else .03): hidden[i] = True; break
     for p in shoes_: z = p.P[:, 2].max(); hidden |= (TC[:, 2] < z - .035)
-    show = ~hidden & (TMAT == body_mat) & (TC[:, 2] < 1.52); bad = show & NEVER
+    show = ~hidden & (TC[:, 2] < 1.52); bad = show & NEVER
     if os.environ.get('DBG'): np.savez('/tmp/w/bad.npz', c=TC[bad], col=_c[bad], uv=TUV.mean(1)[bad], swim=swim[bad]); print(TC[bad][:400:20].round(3), _c[bad][:400:20].round(2), TUV.mean(1)[bad][:400:20].round(3))
     if bad.sum(): raise SystemExit(f'{bad.sum()} faces would be bare that must be covered, near {TC[bad].mean(0).round(3)}, from {TC[bad].min(0).round(3)} to {TC[bad].max(0).round(3)}')
     return show & (face_out(TC))
+def tuck(parts):
+    """Skin that runs on under an edge sinks a little, so it never shows through the cloth above it."""
+    out = co.copy()
+    for i in np.unique(TRI[TC[:, 2] < 1.52]):
+        for p in parts:
+            hit = p.tree.ray_cast(V3(co[i] - VN[i] * .014), V3(VN[i]), .05)
+            if hit[0] is not None: out[i] = co[i] + VN[i] * min(0., hit[3] - .014 - .0035) * float(smooth(.0, .008, p.dist[p.T0[hit[2]]].mean())); break
+    return out
 def face_out(P):  # leave out what lies well under the skin of her own head and neck
     r = np.ones(len(P), bool)
     for i in np.where(P[:, 2] > 1.38)[0]:
-        q, n, f, d = face.find_nearest(V3(P[i])); r[i] = d > .006 or ET.query(np.array(q))[0] < .016
+        q, n, f, d = face.find_nearest(V3(P[i])); r[i] = d > .006 or ET.query(np.array(q))[0] < .040
     return r
 ET = cKDTree(boundary_points(her)); VN = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('normal', VN); VN = VN.reshape(-1, 3)
-UVAT = np.zeros((len(co), 2)); UVAT[TRI.ravel()] = TUV.reshape(-1, 2); UVAT[:, 1] = 1 - UVAT[:, 1]
+neckpic = filled(picture(MODEL, 'head_color'), 30)  # its edge has a painted shadow
 def colours():
-    """How to tint the body's picture so that it carries on from the colour of her neck."""
-    own = sample(bodypic, UVAT); near = [face.find_nearest(V3(co[i])) for i in under]; h = []
-    for p, n, f, d in near:
-        a, b, c = her.tri[f]; w = 1 / (np.linalg.norm(her.co[[a, b, c]] - np.array(p), axis=1) + 1e-5); w /= w.sum(); h.append((her.uv[[a, b, c]] * w[:, None]).sum(0))
-    ratio = sample(her.map, np.array(h)) / np.maximum(own[under], .01); mid = np.median(ratio, 0); ratio = np.clip(ratio, mid * .75, mid * 1.3); d, j = cKDTree(co[under]).query(co, k=30); w = 1 / (d + .003) ** 2; w /= w.sum(1, keepdims=True); f = np.exp(-(d[:, 0] / .05) ** 2)[:, None]
-    print('skin tint', mid.round(3)); return (ratio[j] * w[..., None]).sum(1) * f + mid * (1 - f)
-TINT = colours()
+    """How to tint the model's two pictures, neck and body, so that the colour carries on from her own neck and from one to the other."""
+    own, has = {}, {}
+    for m, pic in ((0, bodypic), (1, neckpic)): f = np.where((TMAT == body_mat) == (m == 0))[0]; f = f[np.argsort(np.isin(TPOLY[f], list(TIES)), kind='stable')]; at = np.zeros((len(co), 2)); at[TRI[f].ravel()] = TUV[f].reshape(-1, 2); at[:, 1] = 1 - at[:, 1]; own[m] = np.maximum(sample(pic, at), .01); has[m] = np.zeros(len(co), bool); has[m][TRI[f].ravel()] = True
+    def spread(at, ratio, reach):
+        mid = np.median(ratio, 0); ratio = np.clip(ratio, mid * .7, mid * 1.4); d, j = cKDTree(co[at]).query(co, k=30); w = 1 / (d + .003) ** 2; w /= w.sum(1, keepdims=True); f = np.exp(-(d[:, 0] / reach) ** 2)[:, None]; return (ratio[j] * w[..., None]).sum(1) * f + mid * (1 - f)
+    at = np.array([i for i in under if ET.query(np.array(face.find_nearest(V3(co[i]))[0]))[0] > .024]); h = []
+    for i in at:
+        p, n, f, d = face.find_nearest(V3(co[i])); a, b, c = her.tri[f]; w = 1 / (np.linalg.norm(her.co[[a, b, c]] - np.array(p), axis=1) + 1e-5); w /= w.sum(); h.append((her.uv[[a, b, c]] * w[:, None]).sum(0))
+    goal = sample(her.map, np.array(h)); neck, body = (spread(at[has[m][at]], (goal / own[m][at])[has[m][at]], .09) for m in (1, 0)); print('skin tint', body.mean(0).round(3), neck[at].mean(0).round(3)); return body, neck
+TINTS = colours()
 for i in under:  # light has to carry on across the join too
     p, n, f, d = face.find_nearest(V3(co[i])); VN[i] = np.array(n)
-def skin_part(show):
+def skin_part(show, tucked, neck=False):
+    show = show & ((TMAT == body_mat) != neck); TINT = TINTS[int(neck)]
     ids, V, F = {}, [], []
     for t, u in zip(TRI[show], TUV[show]):
         f = []
         for i, q in zip(t, u): k = (i, round(q[0], 5), round(q[1], 5)); f.append(ids.setdefault(k, len(V))); len(V) == f[-1] and V.append((i, q[0], 1 - q[1]))
         F.append(f)
-    V = np.array(V); i = V[:, 0].astype(int); p = Part(); p.name, p.fabric, p.P, p.N, p.W, p.uv, p.T, p.color, p.trim, p.seam = 'skin', 'skin', co[i], VN[i], BW[i], V[:, 1:], np.array(F), TINT[i], None, None; return p
+    V = np.array(V); i = V[:, 0].astype(int); p = Part(); p.name, p.fabric, p.P, p.N, p.W, p.uv, p.T, p.color, p.trim, p.seam = 'neck' if neck else 'skin', 'skin', tucked[i], VN[i], BW[i], V[:, 1:], np.array(F), TINT[i], None, None; return p
 
 # ---- writing it down ----
 def pack(parts, file, **about):
@@ -355,5 +412,6 @@ def save_pic(a, name, size, q=86): im = Image.fromarray((np.clip(a, 0, 1) * 255)
 def body_pictures():  # the parts always under clothes are painted over in grey
     from scipy.ndimage import binary_dilation, zoom
     a = bodypic.copy(); m = (a[..., 0] - a[..., 1] > .28) & (a[..., 2] > a[..., 1]); a[binary_dilation(m, iterations=6)] = (.5, .45, .42); save_pic(a, 'skin', (2048, 2048), 84); save_pic(np.asarray(picture(MODEL, 'body_normal'), np.float32) / 255, 'skin_normal', (1024, 1024), 84)
+    for k, n in (('head_color', 'neck'), ('head_normal', 'neck_normal')): save_pic(neckpic if n == 'neck' else np.asarray(picture(MODEL, k), np.float32) / 255, n, (1024, 1024), 84)
 
 exec(compile(open(os.path.join(HERE, 'pieces.py')).read(), 'pieces.py', 'exec'))
