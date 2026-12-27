@@ -7,6 +7,7 @@ import { alsoHere } from './renderer/room.js';
 import { FollowCamera } from './renderer/camera.js';
 import { You, EMOTES, askedToWalk } from './renderer/you.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
+import { feeling } from './feeling.js';
 import { Mind, explain, opening, dayPart } from './mind.js';
 import { DEFAULTS } from './prompts.js';
 import { ROOMS, buildStore, paintRoom } from './shop.js';
@@ -124,7 +125,7 @@ const showRoom = buildStore($('shelves'), {
   onRoom: id => { mind.savePerson({ room: id }); if (scene) paintRoom(scene, id); showRoom(id); },
   onItem: (item, art) => { $('item-art').replaceChildren(art); $('item-name').textContent = item.name; $('item-about').textContent = item.about; $('item-buy').textContent = item.on ? 'Wearing now' : `Buy for ${item.price}`; $('item').showModal(); },
 });
-const MOVES = { wave: 'Wave', wave_big: 'Big wave', cheer: 'Cheer', laugh: 'Laugh', laugh_hard: 'Laugh hard', giggle: 'Giggle', face_smile: 'Smile', face_wink: 'Wink', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', hug: 'Hug', think: 'Think', tuck_hair: 'Tuck hair', look_around: 'Look around', stretch: 'Stretch', yawn: 'Yawn', roll_neck: 'Roll neck', act_annoyed: 'Annoyed', dance: 'Dance', dance_silly: 'Silly dance', dance_wild: 'Wild dance', spin: 'Spin', handstand: 'Handstand', cartwheel: 'Cartwheel', backflip: 'Backflip', splits: 'Splits', push_ups: 'Push-ups', bow: 'Bow', sit: 'Sit', crouch: 'Crouch', lie_down: 'Lie down', REST: 'Stand normally' };
+const MOVES = { wave: 'Wave', wave_big: 'Big wave', cheer: 'Cheer', laugh: 'Laugh', laugh_hard: 'Laugh hard', giggle: 'Giggle', face_smile: 'Smile', face_wink: 'Wink', wave_small: 'Little wave', wave_goodbye: 'Wave goodbye', roll_eyes: 'Roll eyes', gasp: 'Gasp', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', hug: 'Hug', think: 'Think', tuck_hair: 'Tuck hair', look_around: 'Look around', stretch: 'Stretch', yawn: 'Yawn', roll_neck: 'Roll neck', act_annoyed: 'Annoyed', dance: 'Dance', dance_silly: 'Silly dance', dance_wild: 'Wild dance', dance_slow: 'Slow dance', disco: 'Disco', robot: 'Robot', salsa: 'Salsa', waltz: 'Waltz', twist: 'Twist', macarena: 'Macarena', charleston: 'Charleston', ballet: 'Ballet', spin: 'Spin', handstand: 'Handstand', cartwheel: 'Cartwheel', backflip: 'Backflip', splits: 'Splits', push_ups: 'Push-ups', bow: 'Bow', sit: 'Sit', crouch: 'Crouch', lie_down: 'Lie down', REST: 'Stand normally' };
 $('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRARY[m]).map(([m, name]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => perform(m) })));
 $('open-moves').onclick = () => { const open = $('moves').hidden; $('moves').hidden = !open; $('open-moves').setAttribute('aria-expanded', open); $('log').scrollTop = $('log').scrollHeight; aim(); };
 
@@ -242,7 +243,7 @@ async function send(spoken = false) {
   if (toWalking) canvas.focus({ preventScroll: true });
   const emote = you?.body && text.match(/^\/(\w+)$/)?.[1].toLowerCase(); // "/wave", as in a game: a move of their own, not a message
   if (emote) { if (emote === 'sit' || emote === 'stand') you.sit(); else if (!you.emote(emote)) { note(`Try /${Object.keys(EMOTES).join(', /')} or /sit.`); return; } $('input').value = ''; grow(); note(''); return; }
-  $('input').value = ''; grow(); add('me', text); note(''); you?.say(text);
+  $('input').value = ''; grow(); add('me', text); note(''); you?.say(text); sense(text);
   const speech = voice && (talk?.call || mind.person.speaks !== false) ? new Reply(voice, null, { least: talk?.call ? 4 : 12 }) : null;
   if (voice && voice.state !== 'idle') voice.stop();
   const answered = talk?.sent() ?? (() => {}); let speaking = null;
@@ -267,9 +268,10 @@ async function send(spoken = false) {
     if (/^language:/.test(tag)) return; // mind.reply() keeps it
     if (/^in:/.test(tag)) { const l = code(tag.slice(3)); if (l) { bubble.lang = l; if (speech) speech.language = l; } return; }
     if (/^(be|name):/.test(tag)) { changes.push(tag); return; } // applied once the whole reply has arrived
+    if (speech) speech.mood = moodOf(tag) ?? speech.mood;
+    if (/^face_/.test(tag) && body) { body.feel(tag.slice(5), 0.85, 30); return; } // her mood while she talks
     if (tag === 'play') { table.start(); return; }
     if (/^music:/.test(tag)) { if (!tune) music.tag(tag); return; } // what they asked for outright is already done
-    if (speech) speech.mood = moodOf(tag) ?? speech.mood;
     if (LIBRARY[tag] && body && !commanded && !body.busy) perform(tag); // never cuts across something the user asked for
   });
   try {
@@ -284,7 +286,11 @@ async function send(spoken = false) {
   if (!talk?.call && (document.activeElement === $('send') || document.activeElement === document.body)) (you?.body ? canvas : $(spoken && !talk?.on ? 'mic' : 'input')).focus({ preventScroll: true });
 }
 function grow() { const i = $('input'); i.style.height = 'auto'; i.style.height = `${i.scrollHeight + 2}px`; }
-$('input').oninput = () => { grow(); talk?.typed(); };
+// Her face follows what they write or say while they are still at it.
+let senseSoon = 0;
+function sense(text) { clearTimeout(senseSoon); const f = feeling(text); if (f) body?.feel(f.look, f.strength); }
+function senseDraft(words = $('input').value) { clearTimeout(senseSoon); senseSoon = setTimeout(() => { const f = feeling(words); if (f) body?.feel(f.look, f.strength * 0.75, 12); }, 450); }
+$('input').oninput = () => { grow(); talk?.typed(); senseDraft(); };
 $('input').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
 $('form').onsubmit = e => { e.preventDefault(); send(); };
 
@@ -320,7 +326,7 @@ async function startVoice() {
   if (!engines.length) return;
   talk = new Talk(engines, {
     voice: () => voice, blocked: () => sending && !talk.call || document.hidden || screen !== 'chat' || !talk.call && !!$('input').value.trim(),
-    draft: w => { if (talk.call) $('call-heard').textContent = w; else { $('input').value = w; grow(); } }, send: w => { $('call-heard').textContent = ''; $('input').value = w; send(true); }, show: showTalk, ended: callEnded,
+    draft: w => { if (talk.call) $('call-heard').textContent = w; else { $('input').value = w; grow(); } senseDraft(w); }, send: w => { $('call-heard').textContent = ''; $('input').value = w; send(true); }, show: showTalk, ended: callEnded,
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) talk.pause(); else talk.resume(); });
   $('voice').hidden = false; showTalk();
