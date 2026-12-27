@@ -465,7 +465,7 @@ export class Body {
     const upright = clamp(v['torso.bend'], -10, 10) * 0.5;
     const turn = v['head.turn'] + S.lookYaw.x + w(6, 0.5) * 1.6 + clamp(rate * 0.11, -28, 28) - (counterTwist + arms * 12) * 0.8 - S.beatTwist.x * 0.6;
     const nod = v['head.nod'] - S.lookPitch.x + breath * 0.55 + w(7, 0.43) * 1.1 + S.beatNod.x - upright - talk * 0.6, tilt = v['head.tilt'] - shift * 1.6 - counterLean * 0.6 + w(8, 0.33) * 1.5 + S.beatTilt.x;
-    const neck = chain(rot(Y, turn * 0.42), rot(X, nod * 0.4), rot(Z, -tilt * 0.5), W ? part(C.Neck, W) : ONE); this.set('Neck', neck); this.set('Head', chain(rot(Y, turn * 0.58), rot(X, nod * 0.6), rot(Z, -tilt * 0.5), W ? part(C.Head, W) : ONE));
+    const neck = chain(rot(Y, turn * 0.42), rot(X, nod * 0.4), rot(Z, -tilt * 0.5), W ? part(C.Neck, W) : ONE); this.set('Neck', neck); this.set('Head', chain(rot(Y, turn * 0.58), rot(X, nod * 0.6 + (this.natural ? CHIN * (1 - smooth(20, 60, over)) : 0)), rot(Z, -tilt * 0.5), W ? part(C.Head, W) : ONE));
     if (this.natural && this.speaking > 0.01 && Math.abs(v['head.tilt']) < 4 && over < 30) this.steady(this.speaking); // recorded talkers tip their heads further than suits a close-up
 
     const lift = breath * 0.8, armW = { left: 0, right: 0 }; for (const side of SIDES) armW[side] = S.clips.x * S[`${side}Free`].x * (1 - smooth(20, 60, over));
@@ -721,6 +721,8 @@ export class Body {
     for (const m of this.meshes) for (const [n, i] of Object.entries(m.morphTargetDictionary)) m.morphTargetInfluences[i] = clamp(out[n] ?? 0, /^mouth(Stretch|Dimple)/.test(n) ? -1 : 0, 1) * this.gain(n);
   }
 }
+// A MetaHuman head at rest holds its chin high, which widens the jaw to anyone at eye level. This many degrees down looks straight ahead.
+const CHIN = 10;
 // A natural face already rests in a slight smile, so its everyday looks add little to it.
 const NATURAL = { neutral: {}, warm: { mouthSmileLeft: 0.18, mouthSmileRight: 0.18, browInnerUp: 0.05 } };
 // This face's shapes are gentle, so some are pushed past their usual limit, and her lips rest just closed.
