@@ -1,4 +1,4 @@
-# Paints the pictures the creator's faces share: skin.webp (how skin colour varies over a face, around plain skin = 0.5), marks.webp (lips, brows, freckles),
+# Paints the pictures the creator's faces share: maker/skin.webp (how skin colour varies over a face, around plain skin = 0.5), marks.webp (lips, brows, freckles),
 # and fine.webp (pores and creases: bumps in red and green, shine in blue). Colours are chosen on the page, so one set of pictures serves everybody.
 #   python maker/skin.py /tmp/raw.npy web/maker      (raw.npy: an average of nine photographed faces laid out for this head, from women.py)
 import sys  # run from companion/
@@ -49,7 +49,7 @@ lid = both(.355, .735, .062, .020); r = r * (1 - lid[..., None] * np.array([.03,
 nose = spot(.5, .60, .055, .045); cheeks = both(.27, .60, .085, .07); r *= 1 - (cheeks * .8 + nose * .45)[..., None] * np.array([-.01, .055, .045]); ear = both(.06, .60, .09, .16); r *= 1 - ear[..., None] * np.array([.0, .13, .12])
 def noise(s): q = gaussian_filter(rng.standard_normal((N, N)).astype(np.float32), s); return q / q.std()
 r *= 1 + .016 * noise(3)[..., None] * np.array([.5, 1, 1.1]) + .020 * noise(14)[..., None] * np.array([.4, 1, 1.1])
-Image.fromarray(np.uint8(np.clip(r * .5, 0, 1) ** (1 / 2.2) * 255 + .5)).save(f'{OUT}/skin.webp', quality=90, method=6)
+Image.fromarray(np.uint8(np.clip(r * .5, 0, 1) ** (1 / 2.2) * 255 + .5)).save(f'{os.path.dirname(os.path.abspath(__file__))}/skin.webp', quality=90, method=6)
 
 # ---- freckles ----
 fr = np.zeros((N, N), np.float32); where = np.clip(cheeks * 1.1 + spot(.5, .62, .10, .05) + .30 * spot(.5, .86, .22, .07) + .2 * inside, 0, 1) * inside

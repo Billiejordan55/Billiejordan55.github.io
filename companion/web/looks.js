@@ -11,13 +11,13 @@ export const SLIDERS = {
 };
 export const SKINS = { porcelain: '#e3bda7', fair: '#dcb094', light: '#d3a081', warm: '#cc9672', olive: '#bd8d6c', tan: '#a87350', bronze: '#8f5d3e', brown: '#734830', deep: '#5d3a26', ebony: '#472c1f' };
 export const HAIRS = { black: '#14110f', espresso: '#251a14', brown: '#3b291e', chestnut: '#50301f', auburn: '#5e2d1c', copper: '#86471f', honey: '#8a6a45', blonde: '#b39a70', ash: '#9a907d', silver: '#b4b5b6', white: '#dcdad4', rose: '#a86572', violet: '#4d3666', blue: '#27456f' };
-export const EYES = { hazel: null, brown: '#4d2c17', amber: '#8a5a24', green: '#55784a', teal: '#3b7f7c', blue: '#4f7ea6', grey: '#7d8a92', violet: '#6b5f9c' };
+export const EYES = { hazel: null, brown: '#4d2c17', amber: '#8a5a24', green: '#61765a', teal: '#3b7f7c', blue: '#4f7ea6', grey: '#7d8a92', violet: '#6b5f9c' };
 export const LIPS = { natural: null, rose: '#b4525a', nude: '#a8705a', coral: '#cf5a48', red: '#a3121d', berry: '#741d3a', plum: '#4f1c34', brown: '#6a3527' };
 export const STYLES = { long: 'Long waves', fringe: 'Long with fringe', shoulder: 'Shoulder length', bob: 'Bob', tail: 'Low ponytail', knot: 'Loose knot' };
 export const START = { start: 0, skin: 'light', hair: 'brown', style: 'long', eyes: 'hazel', lips: 'natural', brows: null, outfit: 'tee_jeans' };
 export const ALL = Object.values(SLIDERS).flat().map(([id, name, from = -1]) => ({ id, name, from }));
 // The faces to begin with. Each comes with colours and hair of its own, and all of it can be changed.
-export const FACES = [{ skin: 'light', hair: 'brown', style: 'long', eyes: 'hazel' }, { skin: 'brown', hair: 'black', style: 'shoulder', eyes: 'brown' }, { skin: 'porcelain', hair: 'auburn', style: 'long', eyes: 'green' }, { skin: 'warm', hair: 'black', style: 'bob', eyes: 'brown' }, { skin: 'olive', hair: 'espresso', style: 'tail', eyes: 'amber' },
+export const FACES = [{ skin: 'light', hair: 'brown', style: 'long', eyes: 'hazel' }, { skin: 'brown', hair: 'black', style: 'shoulder', eyes: 'brown' }, { skin: 'porcelain', hair: 'auburn', style: 'long', eyes: 'green', browThick: -.5, browArch: .5 }, { skin: 'warm', hair: 'black', style: 'bob', eyes: 'brown' }, { skin: 'olive', hair: 'espresso', style: 'tail', eyes: 'amber' },
   { skin: 'fair', hair: 'honey', style: 'shoulder', eyes: 'blue' }, { skin: 'deep', hair: 'black', style: 'knot', eyes: 'brown' }, { skin: 'tan', hair: 'chestnut', style: 'fringe', eyes: 'brown' }, { skin: 'fair', hair: 'ash', style: 'bob', eyes: 'grey' }];
 export const STARTS = FACES.length;
 

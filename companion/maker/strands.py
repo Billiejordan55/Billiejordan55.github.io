@@ -150,6 +150,11 @@ def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11, ti
                 if depth < gap: p = p + n * (gap - depth)
         return p
     bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap'); col = bm.loops.layers.color.new('Color')
+    def finer(pts, k=2):  # the same path with more points, rounded through the old ones
+        P = [np.array(p) for p in pts]; P = [2 * P[0] - P[1]] + P + [2 * P[-1] - P[-2]]; out = []
+        for a, b, c, d in zip(P, P[1:], P[2:], P[3:]):
+            for j in range(k): t = j / k; out.append(Vector(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)))
+        return out + [Vector(P[-2])]
     def strip(pts, width, lock, normal, taper, tone, root=.6, soft=3):
         if record is not None: record.append((group[0], list(pts), [normal(p) for p in pts], width, lock))
         if cut is not None:  # cut to a length: each strip ends where it first passes below the line, a few hairs shorter or longer
@@ -178,8 +183,8 @@ def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11, ti
         for i in range(1, rows + 1):
             t = i / rows; w = .35 + .65 * t; ang = ph + 2 * math.pi * length * t / .125
             p = p + Vector((0, 0, -step)) + out * step * (.16 - .50 * t) + Vector((0, fore * step * .42 * smooth(.15, .5, t) * smooth(1, .6, t), 0))
-            q = p + out * (math.cos(ang) * .0085 * w) + Vector((-out.y, out.x, 0)) * (math.sin(ang) * .0105 * w + swing * t); pts.append(clear(q, .0035 + lift * .8))
-        for _ in range(1): pts[9:-1] = [(pts[i - 1] + pts[i] * 2 + pts[i + 1]) / 4 for i in range(9, len(pts) - 1)]
+            q = p + out * (math.cos(ang) * .0110 * w) + Vector((-out.y, out.x, 0)) * (math.sin(ang) * .0130 * w + swing * t); pts.append(clear(q, .0035 + lift * .8))
+        for _ in range(2): pts[9:-1] = [(pts[i - 1] + pts[i] * 2 + pts[i + 1]) / 4 for i in range(9, len(pts) - 1)]
         return pts
     def bez(P, n):
         r = []
@@ -259,17 +264,18 @@ def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11, ti
                 e = line(side * a) + .10; r = skin(Vector((side * math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))), .0015); l *= U(.88, 1.12); out = Vector((side, -.35, 0)).normalized(); sway *= U(.8, 1.2); y = U(-.012, .012)
                 wisp(bez([r, r + out * .014 + Vector((0, y * .5, -l * .16)), r + out * (.014 + sway) + Vector((0, y, -l * .42)), r + out * (.002 - sway) + Vector((0, -y, -l * .72)), r + out * (.010 + sway * 1.3) + Vector((0, -y, -l * .88)), r + out * (.022 - sway * .4) + Vector((0, 0, -l))], 22), count, .0022, .0036, [4, 5, 5, 6, 7], .52 + .10 * rnd.random(), .55, .006)
         group[0] = 'flyaways'
-        for i in range(230):  # single hairs that lift off the outline and curl over
-            a = U(-3, 3); e = math.asin(U(math.sin(line(a) + .15), .97)); d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))); p = skin(d, .010); n = (p - mid).normalized(); l = U(.025, .085); w = (n.cross(Vector((0, 0, 1))) * U(-1, 1) + Vector((0, .7, -.1))).normalized(); up = U(.06, .30)
+        for i in range(80):  # single hairs that lift off the outline and curl over
+            a = U(-3, 3); e = math.asin(U(math.sin(line(a) + .15), .97)); d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))); p = skin(d, .010); n = (p - mid).normalized(); l = U(.018, .045); w = (n.cross(Vector((0, 0, 1))) * U(-1, 1) + Vector((0, .7, -.1))).normalized(); up = U(.06, .30)
             strip(bez([p, p + w * l * .3 + n * l * up, p + w * l * .7 + n * l * up * 1.5, p + w * l * 1.1 + n * l * up * .6, p + w * l * 1.2 + n * l * U(-.2, .1) + Vector((0, 0, -l * .15))], 12), U(.0010, .0017), rnd.choice((3, 4, 5)), around, .3, .55)
     else:
-        clumps = [((j + U(.1, .9)) / 34, side, U(0, 6.3), U(-.012, .012), U(-.03, .03)) for side in (1, -1) for j in range(34)]
-        for layer, (count, wide, lift, locks, tone) in enumerate([(230, .0210, .0030, (0, 1), .56), (300, .0145, .0085, (0, 1, 2), .66), (520, .0085, .0125, (2, 3, 3, 4), .71), (620, .0045, .0150, (4, 4, 5, 5, 6), .78)]):
+        roll = lambda u, side: 3 + 2.2 * math.sin(u * 6 + side * 1.3) + side  # neighbours wave together, so that locks lie side by side instead of crossing
+        clumps = [(q, side, roll(q, side) + N(0, .25), U(-.008, .008), U(-.03, .03)) for side in (1, -1) for j in range(34) for q in [(j + U(.1, .9)) / 34]]
+        for layer, (count, wide, lift, locks, tone) in enumerate([(230, .0210, .0030, (0, 1), .60), (300, .0145, .0085, (0, 1, 2), .67), (560, .0070, .0125, (3, 3, 4, 4), .70), (760, .0036, .0150, (4, 5, 5, 6, 6), .71)]):
             for i in range(count):
-                if layer and rnd.random() < .6: u, side, ph, sw, dl = rnd.choice(clumps); u += N(0, .020); ph += N(0, .55); sw += N(0, .004)
-                else: side = 1 if i % 2 else -1; u, ph, sw, dl = (i // 2 + rnd.random()) / (count / 2), U(0, 6.3), 0, 0
+                if layer and rnd.random() < .6: u, side, ph, sw, dl = rnd.choice(clumps); u += N(0, .020); ph += N(0, .12); sw += N(0, .004)
+                else: side = 1 if i % 2 else -1; u = (i // 2 + rnd.random()) / (count / 2); ph, sw, dl = roll(u, side) + N(0, .12), 0, 0
                 u = min(1, max(0, u)); pts = lock_path(u, side, U(0, .45) if layer < 2 else U(0, .12), lift + U(0, .004), lerp(.255, .300, u) + dl + (U(-.03, .012) if layer < 2 else .02 - .11 * rnd.random() ** 1.8), ph, sw, 13)
-                strip(pts, wide * U(.8, 1.2), rnd.choice(locks), around, .05 if layer else .5, tone + (.10 if layer < 2 else .16) * rnd.random(), soft=1.7 if layer > 1 else 3)
+                strip(finer(pts) if layer > 1 else pts, wide * U(.8, 1.2), rnd.choice(locks), around, .05 if layer else .5, tone + .05 * math.sin(ph * 3) + .05 * rnd.random(), soft=1.7 if layer > 1 else 3)
         for i in range(110):  # the crown, where hair from both sides crosses over
             side = 1 if i % 2 else -1; strip(lock_path(U(.55, .92), side, 0, .015 + U(0, .005), .30 + U(-.04, .01), U(0, 6.3), U(-.01, .01), 13, U(140, 196)), .0135 * U(.8, 1.2), rnd.choice((0, 1, 2, 2)), around, .1, .68 + .2 * rnd.random())
         # Curtain fringe: thick at the parting, opening over the brows and falling into the hair beside the face.

@@ -1,8 +1,9 @@
 # Two things the character creator's face starts from, both measured on sixteen women of the Microsoft Rocketbox library (MIT):
 #   women.npy  the mean of the ICT Face Model's shapes that fits them best, one row of 100 numbers (kept here, because face.py needs it)
 #   raw.npy    an average of nine of their photographed faces, laid out for that model (skin.py paints from it; about 50 MB, so it isn't kept)
+#   photo-N.png  the same for each of the sixteen alone; the starting faces wear these
 #   pip install bpy numpy pillow scipy
-#   python maker/women.py <ICT-FaceKit checkout> <Rocketbox checkout> <folder for raw.npy>
+#   python maker/women.py <ICT-FaceKit checkout> <Rocketbox checkout> <folder for raw.npy> [photos]
 import glob, os, sys
 import bpy
 import numpy as np
@@ -65,6 +66,9 @@ for q_v,q_t in zip(fv[:9230],ft[:9230]):
 m=A.mean(0); m=(m+m[:, np.clip(2*C-np.arange(1080),0,1079)])/2
 o=np.stack([map_coordinates(m[...,c],[W[1],W[0]],order=3,mode='nearest') for c in range(3)],-1).clip(0,255)
 os.makedirs(OUT, exist_ok=True); np.save(f'{OUT}/raw.npy', o.astype(np.float32))
+for i in range(len(heads)):  # and each of them alone
+    a = np.asarray(Image.open(heads[i]).convert('RGB').crop((480, 180, 1560, 1160))).astype(np.float32); Image.fromarray(np.uint8(np.stack([map_coordinates(a[..., c], [W[1], W[0]], order=3, mode='nearest') for c in range(3)], -1).clip(0, 255) + .5)).save(f'{OUT}/photo-{i}.png', compress_level=1)
+if len(sys.argv) > 4: sys.exit()  # 'photos': the pictures only
 # dense correspondence to every woman's head
 r={}
 for n in range(1,18):

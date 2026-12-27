@@ -22,10 +22,10 @@ let kit = null; const styles = new Map();
 export function openKit(renderer, base = 'maker/', small = false) {
   return kit ??= (async () => {
     const pic = (n, colour) => new THREE.TextureLoader().loadAsync(`${base}${n}${small ? '-phone' : ''}.webp`).then(t => { if (colour) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t; });
-    const [face, skin, marks, fine, strands, eye] = await Promise.all([open(`${base}face.json`), pic('skin', true), pic('marks'), pic('fine'), pic('strands', true), pic('iris', true)]);
+    const [face, marks, fine, strands, eye] = await Promise.all([open(`${base}face.json`), pic('marks'), pic('fine'), pic('strands', true), pic('iris', true)]);
     strands.flipY = false; strands.wrapS = THREE.RepeatWrapping; fine.wrapS = fine.wrapT = THREE.RepeatWrapping;
     for (const p of Object.values(face.pieces)) { for (const k of ['shape', 'moves']) for (const n in p[k]) p[k][n] = movement(face, p[k][n]); }
-    return { base, face, skin, marks, fine, strands, eye };
+    return { base, small, face, marks, fine, strands, eye };
   })().catch(e => { kit = null; throw e; });
 }
 const style = (base, name) => { if (!styles.has(name)) styles.set(name, open(`${base}hair-${name}.json`).catch(e => { styles.delete(name); throw e; })); return styles.get(name); };
@@ -33,6 +33,7 @@ const style = (base, name) => { if (!styles.has(name)) styles.set(name, open(`${
 // These shapes come from people pulling the strongest face they could, and body.js asks for more than a face like that needs (its GAIN).
 // How much of each is used, so that an ordinary smile looks like one.
 const EASE = { mouthSmile: .45, cheekSquint: .35, eyeSquint: .15, browInnerUp: .6, browDown: .5, browOuterUp: .55, mouthFrown: .45, mouthDimple: .5, noseSneer: .5, mouthPucker: .6, mouthStretch: .75, eyeWide: .6, mouthShrugLower: .75 };
+const DARK = new Set([EYES.brown]);
 const AWAKE = .32; // the scanned faces rest with heavy lids, so these start a little more open
 // ---- one character ----
 const V3 = THREE.Vector3, linear = c => new THREE.Color(c), clamp = THREE.MathUtils.clamp;
@@ -45,9 +46,10 @@ export class Made {
     const eyes = []; let hands = null; model.traverse(o => { if (!o.isSkinnedMesh) return; if (o.material.name === 'eyes') eyes.push(o); if (o.material.name === 'hands') hands = o; });
     this.eyes = eyes; this.skeleton = hands.skeleton; this.bind = hands.bindMatrix; this.root = hands.parent; const bones = this.skeleton.bones;
     this.bone = n => bones.find(b => b.name === n); this.rest = Object.fromEntries(bones.map((b, i) => [b.name, new V3().setFromMatrixPosition(this.skeleton.boneInverses[i].clone().invert())]));
-    this.colours = { tone: { value: linear('#d9a686') }, lipTone: { value: linear('#a05a50') }, browTone: { value: linear('#2c1c13') }, lidTone: { value: new THREE.Color(1, 1, 1) }, cheekTone: { value: new THREE.Color(1, 1, 1) }, browShape: { value: new THREE.Vector4(0, 0, 1, .9) }, freckles: { value: 0 }, gloss: { value: 0 }, liner: { value: 0 }, contrast: { value: 1 }, tied: { value: 0 } };
+    this.colours = { tone: { value: linear('#d9a686') }, lipTone: { value: linear('#a05a50') }, browTone: { value: linear('#2c1c13') }, lidTone: { value: new THREE.Color(1, 1, 1) }, cheekTone: { value: new THREE.Color(1, 1, 1) }, browShape: { value: new THREE.Vector4(0, 0, 1, .9) }, freckles: { value: 0 }, gloss: { value: 0 }, liner: { value: 0 }, contrast: { value: 1 }, tied: { value: 0 }, lipstick: { value: 0 } };
     const at = kit.face.bones.map(n => bones.findIndex(b => b.name === n)), mine = (m, name) => { m.name = name; m.userData.made = true; return m; };
-    const skin = mine(madeSkin({ map: kit.skin, marks: kit.marks, fine: kit.fine }, this.colours), 'skin'), head = bones.findIndex(b => b.name === 'Head');
+    const plain = new THREE.DataTexture(new Uint8Array([188, 188, 188, 255]), 1, 1); plain.colorSpace = THREE.SRGBColorSpace; plain.needsUpdate = true; // until the photograph arrives
+    const skin = mine(madeSkin({ map: plain, marks: kit.marks, fine: kit.fine }, this.colours), 'skin'), head = bones.findIndex(b => b.name === 'Head');
     const MATERIAL = { face: skin, neck: skin, mouth: mine(new THREE.MeshStandardMaterial({ color: '#4a1715', roughness: 0.45, side: THREE.DoubleSide }), 'inside'), sockets: mine(new THREE.MeshPhysicalMaterial({ color: '#b5675c', side: THREE.DoubleSide, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.2 }), 'inside'), gums: mine(new THREE.MeshPhysicalMaterial({ color: '#8f3d3b', roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.25, envMapIntensity: 0.25 }), 'inside'),
       teeth: mine(new THREE.MeshPhysicalMaterial({ color: '#cfc4b0', roughness: 0.32, clearcoat: 0.4, clearcoatRoughness: 0.2, envMapIntensity: 0.3 }), 'inside'), lashes: mine(new THREE.MeshStandardMaterial({ map: lashPicture(), color: '#0c0807', roughness: 0.9, side: THREE.DoubleSide, transparent: true, depthWrite: false, alphaTest: 0.02 }), 'lashes') };
     this.parts = {};
@@ -110,6 +112,7 @@ export class Made {
     for (const e of this.eyeRest) {
       const c = centre[e.side], k = eyes.size / e.size * 0.985, p = e.mesh.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, (e.base[i * 3] - e.c.x) * k + c.x, (e.base[i * 3 + 1] - e.c.y) * k + c.y, (e.base[i * 3 + 2] - e.c.z) * k + c.z - .0003); p.needsUpdate = true;
       const lid = this.kit.face.lids[e.side].map(i => (this.face.geometry.attributes.position.array[i * 3 + 1] - c.y) / (e.size * k)); e.mesh.material.userData.lids?.eyeLids.value.set((lid[0] + lid[1]) / 2 + .24, (lid[2] + lid[3]) / 2 - .12); // where the shade of the lids falls
+      if (e.mesh.material.userData.lids) e.mesh.material.userData.lids.eyeTear.value = .35 * e.size * k; // a thin tear line: any more and it reads as black liner
       const b = this.bone(e.side ? 'RightEye' : 'LeftEye'), i = this.skeleton.bones.indexOf(b), j = this.skeleton.bones.indexOf(b.parent), rest = this.skeleton.boneInverses[i].clone().invert().setPosition(c); this.skeleton.boneInverses[i].copy(rest).invert(); b.position.setFromMatrixPosition(rest.premultiply(this.skeleton.boneInverses[j]));
     }
   }
@@ -117,8 +120,8 @@ export class Made {
     const C = this.colours, tone = linear(SKINS[look.skin]), light = tone.r * .3 + tone.g * .6 + tone.b * .1; C.tone.value.copy(tone);
     C.lipTone.value.copy(look.lips !== 'natural' ? linear(LIPS[look.lips]) : new THREE.Color(tone.r * .72, tone.g * .39, tone.b * .46)); if (look.lips !== 'natural') C.lipTone.value.lerp(tone, .12);
     const hair = linear(HAIRS[look.hair]), brow = linear(HAIRS[look.brows ?? (['rose', 'violet', 'blue', 'white', 'silver'].includes(look.hair) ? 'espresso' : look.hair)]); C.browTone.value.copy(brow).multiplyScalar(.85);
-    const n = k => look[k] ?? 0; C.browShape.value.set(n('browHeight') * .010, n('browArch') * .008, 1 + n('browThick') * (n('browThick') > 0 ? .55 : .4), 1.0 + n('browDense') * .45);
-    C.tied.value = look.style === 'knot' ? 1 : 0; C.freckles.value = n('freckles') * (light < .12 ? .7 : 1); C.gloss.value = n('gloss'); C.liner.value = n('liner'); C.contrast.value = light < .12 ? 1.25 : 1;
+    const n = k => look[k] ?? 0; C.browShape.value.set(n('browHeight') * .010, n('browArch') * .008, 0.80 + n('browThick') * (n('browThick') > 0 ? .55 : .4), 1.0 + n('browDense') * .45);
+    C.lipstick.value = look.lips === 'natural' ? .25 : .85; C.tied.value = look.style === 'knot' ? 1 : 0; C.freckles.value = n('freckles') * (light < .12 ? .7 : 1); C.gloss.value = n('gloss'); C.liner.value = n('liner'); C.contrast.value = light < .12 ? 1.25 : 1;
     C.cheekTone.value.setRGB(1 + .02 * n('blush'), 1 - .30 * n('blush'), 1 - .24 * n('blush')); C.lidTone.value.setRGB(1 - .42 * n('shadow'), 1 - .56 * n('shadow'), 1 - .54 * n('shadow'));
     const plain = linear('#d3a083'); this.tint = new THREE.Color(tone.r / plain.r, tone.g / plain.g, tone.b / plain.b); // hands and the skin that comes with some clothes are photographs of this colour
     this.model.traverse(o => { if (o.isMesh && (o.material.name === 'hands' || /^worn-(skin|neck)$/.test(o.name))) this.tan(o.material); });
@@ -126,10 +129,16 @@ export class Made {
     for (const { mesh } of this.eyeRest) if (mesh.material.map !== this.iris) { mesh.material.map = this.iris ??= new THREE.CanvasTexture(document.createElement('canvas')); }
     this.paintEye(EYES[look.eyes]);
   }
+  // The photograph whose skin, brows and lips this face wears. One at a time is kept.
+  async photo(i) {
+    const { base, small } = this.kit, t = await new THREE.TextureLoader().loadAsync(`${base}face-${i}${small ? '-phone' : ''}.webp`); if (this.look.start !== i) return t.dispose();
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy()); const m = this.face.material, was = m.map; m.map = t; if (was !== t) was?.dispose();
+  }
   tan(m) { m.userData.own ??= m.color.clone(); m.color.copy(m.userData.own).multiply(this.tint); }
   paintEye(colour) { // the one picture of an eye, its iris tinted
     const pic = this.kit.eye.image, c = this.iris.image, n = Math.min(1024, pic.width); if (this.eyeColour === colour && c.width === n) return; this.eyeColour = colour; c.width = c.height = n; const x = c.getContext('2d'); x.drawImage(pic, 0, 0, n, n);
-    if (colour) { x.save(); x.beginPath(); x.arc(n / 2, n / 2, n * .080, 0, 7); x.arc(n / 2, n / 2, n * .030, 0, 7, true); x.clip(); x.globalCompositeOperation = 'color'; x.globalAlpha = .6; x.fillStyle = colour; x.fillRect(0, 0, n, n); x.restore(); }
+    if (colour) { x.save(); x.beginPath(); x.arc(n / 2, n / 2, n * .080, 0, 7); x.arc(n / 2, n / 2, n * .030, 0, 7, true); x.clip(); x.globalCompositeOperation = 'color'; x.globalAlpha = .5; x.fillStyle = colour; x.fillRect(0, 0, n, n); x.restore(); }
+    x.save(); x.beginPath(); x.arc(n / 2, n / 2, n * .080, 0, 7); x.clip(); x.globalCompositeOperation = 'multiply'; x.fillStyle = DARK.has(colour) ? '#8f8a86' : '#c8c4c0'; x.fillRect(0, 0, n, n); x.restore(); // the lamps lift an iris
     Object.assign(this.iris, { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: 8, needsUpdate: true });
   }
   async hair(name) {
@@ -138,7 +147,7 @@ export class Made {
     const N = h.get(h.normal), nor = new Float32Array(n * 3), c = h.get(h.color), col = new Float32Array(n * 3), J = new Uint16Array(n * 4), W = new Float32Array(n * 4), chest = h.get(h.chest), a = this.skeleton.bones.findIndex(b => b.name === 'Head'), b = this.skeleton.bones.findIndex(b => b.name === 'Spine2');
     for (let i = 0; i < n * 3; i++) { nor[i] = N[i] / 127; col[i] = c[i] / 255; } for (let i = 0; i < n; i++) { J[i * 4] = a; J[i * 4 + 1] = b; W[i * 4 + 1] = chest[i] / 255; W[i * 4] = 1 - W[i * 4 + 1]; }
     for (const [k, v, s, norm] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['uv', h.get(h.uv), 2, true], ['skinIndex', J, 4], ['skinWeight', W, 4]]) g.setAttribute(k, new THREE.BufferAttribute(v, s, !!norm)); g.setIndex(new THREE.BufferAttribute(h.get(h.index), 1));
-    g.userData.locks = 0.45; combStrands(g); const m = hairMaterial({ map: this.kit.strands, fine: true }); m.name = 'hair'; m.userData.made = true; const mesh = new THREE.SkinnedMesh(g, m); mesh.name = 'hair'; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
+    g.userData.locks = 0.16; combStrands(g); const m = hairMaterial({ map: this.kit.strands, fine: true }); m.name = 'hair'; m.userData.made = true; const mesh = new THREE.SkinnedMesh(g, m); mesh.name = 'hair'; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
     if (this.locks) for (const o of [this.locks.mesh, ...this.locks.layers]) { o.removeFromParent(); o.material.dispose(); o.geometry.dispose(); }
     this.root.add(mesh); mesh.bind(this.skeleton, this.bind); this.locks = { name, mesh, layers: layerHair(mesh) }; return true;
   }
@@ -186,7 +195,7 @@ export class Made {
     const was = this.look; this.look = grown(tidy(look)); const L = this.look, moved = k => !was || was[k] !== L[k];
     if (moved('start') || settle || Object.keys(this.kit.face.sliders).some(moved)) this.shape(L, settle);
     if (['build', 'hips', 'shoulders'].some(moved)) this.body();
-    const swapped = await this.hair(L.style); this.colour(L); return swapped;
+    const swapped = await this.hair(L.style); if (moved('start')) await this.photo(L.start); this.colour(L); return swapped;
   }
 }
 

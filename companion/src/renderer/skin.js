@@ -53,25 +53,23 @@ export function madeSkin(o, colours) {
     s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nvarying vec3 vRest;'), '#include <uv_vertex>', '#include <uv_vertex>\nvRest = position;');
     let f = s.fragmentShader;
     f = swap(f, '#include <common>', `#include <common>
-      uniform sampler2D poreMap, marks; uniform vec3 tone, lipTone, browTone, lidTone, cheekTone; uniform vec4 browShape; uniform float freckles, gloss, liner, contrast, tied; varying vec3 vRest;
+      uniform sampler2D poreMap, marks; uniform vec3 tone, lipTone, browTone, lidTone, cheekTone; uniform vec4 browShape; uniform float freckles, gloss, liner, contrast, tied, lipstick; varying vec3 vRest;
       vec3 skinSmooth; vec3 skinFine; const float skinInside = 0.0; float lipsHere;
       float dab( vec2 p, vec2 c, vec2 r ) { p.x = abs( p.x - 0.5 ); vec2 d = ( p - vec2( 0.5 - c.x, c.y ) ) / r; return exp( - dot( d, d ) ); }`);
     f = swap(f, '#include <map_fragment>', `
       vec2 at = vMapUv; float onFace = step( at.x, 1.0 ) * step( at.y, 1.0 ) * step( 0.0, at.y );
-      vec3 vary = mix( vec3( 1.0 ), texture2D( map, at ).rgb * 2.0, onFace ); vary = 1.0 + ( vary - 1.0 ) * contrast;
-      vary = mix( vary, max( vary, vec3( 1.0, 0.95, 0.93 ) ), 0.85 * onFace * dab( at, vec2( 0.385, 0.765 ), vec2( 0.115, 0.042 ) ) );
-      vary = max( vary, vec3( 0.40, 0.25, 0.20 ) ); // nor are nostrils black // the photographs behind this picture have shaded eyelids; the page's own light does that
-      // Brows: x lifts them, y arches them, z thickens, w is how dense they are.
-      float bx = clamp( ( abs( at.x - 0.5 ) - 0.038 ) / 0.235, 0.0, 1.0 );
-      float mid = 0.800 + 0.0135 * smoothstep( 0.0, 0.7, bx ) - 0.006 * smoothstep( 0.75, 1.0, bx ); vec2 b = at; b.y -= browShape.x + browShape.y * ( 1.0 - pow( ( bx - 0.55 ) / 0.55, 2.0 ) ); b.y = mid + ( b.y - mid ) / browShape.z;
-      vec3 mark = texture2D( marks, at ).rgb * onFace; float brow = texture2D( marks, b ).g * onFace * step( 0.76, at.y ) * step( at.y, 0.87 ); lipsHere = mark.r;
+      // Brows, in the photograph itself: x lifts them, y arches them, z thickens, w is how dense they are. The picture is read from a little further down or up.
+      float bx = clamp( ( abs( at.x - 0.5 ) - 0.038 ) / 0.265, 0.0, 1.0 ), browZone = smoothstep( 0.755, 0.785, at.y ) * smoothstep( 0.865, 0.830, at.y ) * smoothstep( 0.335, 0.295, abs( at.x - 0.5 ) );
+      float mid = 0.800 + 0.008 * smoothstep( 0.0, 0.7, bx ); vec2 b = at; b.y += browZone * ( 0.0085 * ( 1.0 - smoothstep( 0.0, 0.45, bx ) ) - 0.004 * smoothstep( 0.55, 1.0, bx ) ); b.y -= browZone * ( browShape.x + browShape.y * ( 1.0 - pow( ( bx - 0.55 ) / 0.55, 2.0 ) ) ); b.y = mix( b.y, mid + ( b.y - mid ) / browShape.z, browZone );
+      vec3 vary = mix( vec3( 1.0 ), texture2D( map, b ).rgb * 2.0, onFace ); float shade = dot( vary, vec3( 0.35, 0.5, 0.15 ) );
+      vec3 mark = texture2D( marks, at ).rgb * onFace; lipsHere = mark.r; float brow = browZone * smoothstep( 0.62, 0.22, shade ); vary = mix( vary, 1.0 + ( vary - 1.0 ) * contrast, 1.0 - max( brow, lipsHere ) );
       vec3 c = tone * vary;
       c *= mix( vec3( 1.0 ), vec3( 0.62, 0.43, 0.33 ), mark.b * freckles );
       c = mix( c, c * cheekTone, 0.9 * onFace * dab( at, vec2( 0.265, 0.625 ), vec2( 0.10, 0.075 ) ) );
       float lid = dab( at, vec2( 0.352, 0.738 ), vec2( 0.075, 0.026 ) ) * onFace; c = mix( c, c * lidTone, lid );
       float edge = onFace * dab( at, vec2( 0.350, 0.7205 ), vec2( 0.064, 0.0065 ) ); c *= 1.0 - liner * 0.85 * smoothstep( 0.25, 0.75, edge );
-      c = mix( c, lipTone * ( 0.80 + 0.20 * vary ), lipsHere * 0.92 );
-      c = mix( c, browTone, clamp( brow * browShape.w, 0.0, 0.96 ) );
+      c = mix( c, lipTone * mix( 1.0, min( shade * 1.5, 1.35 ), 0.75 ), lipsHere * lipstick );
+      c = mix( c, mix( tone, browTone, clamp( browShape.w, 0.0, 1.0 ) ) * ( 0.55 + 1.2 * shade ), brow * 0.6 );
       // Under the hair the scalp takes the hair's colour, so that a parting doesn't look bald. The line runs as in maker/strands.py.
       vec3 up = normalize( vRest - vec3( 0.0, 1.615, -0.055 ) ); float turn = atan( abs( up.x ), up.z ) / 3.14159;
       float line = turn < 0.34 ? mix( 0.74, 0.46, smoothstep( 0.10, 0.34, turn ) ) : turn < 0.5 ? mix( 0.46, 0.05, ( turn - 0.34 ) / 0.16 ) : mix( 0.05, -0.62, smoothstep( 0.5, 0.85, turn ) ); line -= tied * 0.16 * smoothstep( 0.10, 0.20, turn ) * smoothstep( 0.48, 0.36, turn );
@@ -108,11 +106,11 @@ function poreTexture() {
 // The iris sits behind a clear dome, so it shifts as you look round her. The lids shade the white, and a line of moisture lies along the lower one.
 export function eyes(o) {
   const m = new THREE.MeshPhysicalMaterial({ map: o.map, roughness: 0.42, specularIntensity: 0.5, clearcoat: 1, clearcoatRoughness: 0.035, color: '#e2dcd8', envMapIntensity: 0.55 });
-  m.userData.lids = { eyeTurn: { value: new THREE.Matrix3() }, eyeAt: { value: new THREE.Vector3() }, eyeShut: { value: 0 }, eyeLids: { value: new THREE.Vector2(0.46, -0.40) } };
+  m.userData.lids = { eyeTurn: { value: new THREE.Matrix3() }, eyeAt: { value: new THREE.Vector3() }, eyeShut: { value: 0 }, eyeLids: { value: new THREE.Vector2(0.46, -0.40) }, eyeTear: { value: 0.9 } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, m.userData.lids);
     let f = s.fragmentShader;
-    f = swap(f, '#include <common>', '#include <common>\nuniform mat3 eyeTurn; uniform vec3 eyeAt; uniform float eyeShut; uniform vec2 eyeLids; float eyeShade; float eyeWet; float eyeIris;');
+    f = swap(f, '#include <common>', '#include <common>\nuniform mat3 eyeTurn; uniform vec3 eyeAt; uniform float eyeShut; uniform vec2 eyeLids; uniform float eyeTear; float eyeShade; float eyeWet; float eyeIris;');
     f = swap(f, '#include <map_fragment>', `
       vec3 eyeP = - vViewPosition, eX = dFdx( eyeP ), eY = dFdy( eyeP ); vec2 uX = dFdx( vMapUv ), uY = dFdy( vMapUv ); vec3 eyeN = normalize( vNormal );
       vec3 pX = cross( eyeN, eX ), pY = cross( eY, eyeN ); vec3 eT = pY * uX.x + pX * uY.x, eB = pY * uX.y + pX * uY.y; float eS = inversesqrt( max( max( dot( eT, eT ), dot( eB, eB ) ), 1e-20 ) );
@@ -128,7 +126,7 @@ export function eyes(o) {
       eyeShade *= 1.0 - 0.60 * smoothstep( 0.42, 0.86, abs( place.x ) );
       eyeWet = smoothstep( low + 0.075, low + 0.02, place.y ) * smoothstep( low - 0.12, low - 0.03, place.y );
       diffuseColor.rgb *= mix( vec3( 1.0, 0.86, 0.80 ), vec3( 1.0 ), eyeShade ) * mix( 0.45, 1.0, eyeShade );`);
-    f = swap(f, '#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\nclearcoatNormal = normalize( clearcoatNormal + transpose( eyeTurn )[ 1 ] * 0.9 * eyeWet );');
+    f = swap(f, '#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\nclearcoatNormal = normalize( clearcoatNormal + transpose( eyeTurn )[ 1 ] * eyeTear * eyeWet );');
     f = swap(f, '#include <lights_fragment_end>', `#include <lights_fragment_end>
       reflectedLight.indirectDiffuse *= eyeShade; reflectedLight.directDiffuse *= mix( 0.55, 1.0, eyeShade ) * mix( 1.0, 1.35, eyeIris ); clearcoatSpecularIndirect *= mix( 0.12, 1.0, eyeShade * eyeShade ) * ( 1.0 - eyeWet );`);
     s.fragmentShader = f;
@@ -139,7 +137,7 @@ export function eyes(o) {
 export function watchLids(mesh, face) {
   const side = mesh.geometry.attributes.position; let x = 0; for (let i = 0; i < side.count; i++) x += side.getX(i); const S = x > 0 ? 'Left' : 'Right';
   mesh.geometry.computeBoundingBox(); const size = mesh.geometry.boundingBox.getSize(new THREE.Vector3()).x / 2;
-  const own = mesh.material = mesh.material.clone(), lids = own.userData.lids = { eyeTurn: { value: new THREE.Matrix3() }, eyeAt: { value: new THREE.Vector3() }, eyeShut: { value: 0 }, eyeLids: { value: new THREE.Vector2(0.46, -0.40) } };
+  const own = mesh.material = mesh.material.clone(), lids = own.userData.lids = { eyeTurn: { value: new THREE.Matrix3() }, eyeAt: { value: new THREE.Vector3() }, eyeShut: { value: 0 }, eyeLids: { value: new THREE.Vector2(0.46, -0.40) }, eyeTear: { value: 0.9 } };
   own.onBeforeCompile = eyes({ map: null }).onBeforeCompile; own.customProgramCacheKey = () => 'eyes';
   const inner = own.onBeforeCompile; own.onBeforeCompile = s => { inner(s); Object.assign(s.uniforms, lids); };
   const eye = mesh.skeleton.bones.find(b => b.name === `${S}Eye`), head = mesh.skeleton.bones.find(b => b.name === 'Head'), a = new THREE.Matrix4(), rest = new THREE.Matrix4();
