@@ -23,7 +23,7 @@ def sample(V, F, n, rng):
 TIED = dict(push=.80, sides=.0075, top=.0060, back=.0030, cap=(.007, .0045), part=.006, fringe=None, face=None, lift=.0045, short=330,
     tail=((-.4, -1.8, .2), (-2, -3, -2.5), (-6.8, -2.6, -6), (-8.6, -3, -12), (-7.4, -5, -18), (-6.4, -6.5, -25)), spread=1.0)
 # Swept back softly from the forehead with hardly a parting, more height on top, long thin wisps beside the face, and a full, loose tail behind her right shoulder.
-SOFT = dict(push=.80, dome=.30, sides=.0025, top=.0210, back=.0170, cap=(.024, .008), part=.001, fringe=(), lift=.0110, short=520, spread=1.75,
+SOFT = dict(drape=.72, push=.80, dome=.30, sides=.0025, top=.0210, back=.0170, cap=(.024, .008), part=.001, fringe=(), lift=.0110, short=520, spread=1.75,
     face=((1, 1.02, .016, -.004, -.150, 34, .0016, .0), (1, 1.18, .030, .004, -.185, 40, .0018, 2.0), (1, 1.36, .012, .010, -.120, 26, .0014, 1.0), (-1, 1.00, .010, -.004, -.135, 30, .0016, 1.0), (-1, 1.16, .022, .004, -.165, 38, .0018, 3.0), (-1, 1.34, .014, .010, -.110, 24, .0014, .5)),
     tail=((-1.2, -1.6, .1), (-3.6, -2.6, -2.2), (-8.2, -2.2, -4.6), (-10.6, -1.4, -10), (-9.8, -2.4, -16), (-8.6, -3.4, -23)))
 
@@ -52,6 +52,7 @@ def style(V, F, bvh, L, lists, count, points, seed=5, look=TIED):
         """The path each root's hair takes over the skull, as directions from the middle of the head."""
         d0 = unit(R - mid); x = d0[:, 0] - PART / .1; s = np.sign(x) * smooth(0, 1, np.abs(x) / (.06 + .60 * smooth(-.72, -.25, d0[:, 1])) + .25 * smooth(-.45, -.75, d0[:, 1])); front = smooth(.55, -.75, d0[:, 1]); c = d0 + back
         c[:, 0] += s * look['push'] * front ** 1.3 * (1 - .55 * np.abs(d0[:, 0])); edge_ = smooth(.016, .002, depth(R)) * smooth(-.55, -.80, d0[:, 1]); c[:, 0] *= 1 - .45 * edge_; c[:, 2] += .30 * edge_ + .10 * front - .34 * front * smooth(.3, .8, np.abs(d0[:, 0])); t = np.linspace(0, 1, n)[None, :, None]
+        if 'drape' in look: w = (look['drape'] * smooth(-.30, -.72, d0[:, 1]) * smooth(1.0, .55, np.abs(d0[:, 0])))[:, None]; c = c * (1 - w) + np.stack([np.where(x < 0, -.95, .95), np.full(len(x), -.38), .30 + .35 * smooth(-.75, -.2, d0[:, 1])], 1) * w  # falls away from the parting, over the temple, and only then runs back
         return unit(d0[:, None] * (1 - t) ** 2 + 2 * t * (1 - t) * c[:, None] * .75 + back * t * t)
     def shell(D): return look['sides'] + look['top'] * smooth(look.get('dome', .25), .95 + .05 * ('dome' in look), D[..., 2]) + look['back'] * smooth(.0, .8, D[..., 1])  # how thick the hair is: close at the sides, fuller at the crown and back
     def lay(R, high, wave, n=40):
