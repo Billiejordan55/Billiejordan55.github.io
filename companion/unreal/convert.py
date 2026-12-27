@@ -260,7 +260,7 @@ def whole(out, a, names, rigs, spec, kinds, joints, report):
     # For the page's shading inside the mouth and under the lids: the head file's space as a matrix (columns first), the middle of each lip and upper lid, and the middle of each eye
     F = np.eye(4); F[:3, :3] = turn[names.index('Head')] * .01; F[:3, 3] = at[names.index('Head')] - turn[names.index('Head')] @ have[names.index('Head')]; v = get(mbuf, mm['head']['v'], 'u4').ravel(); first = lambda i: int(np.where(v == i)[0][0])
     guide = {'space': F.T.ravel().round(7).tolist(), 'lips': [first(12415), first(12742)], 'lids': [first(9124), first(15104)], 'eyes': [mm['eyes'][k]['c'] for k in ('Left', 'Right')]}
-    near, how, out_ = np.concatenate(near), np.concatenate(how), np.concatenate(out_); tree = cKDTree(near); H = names.index('Head'); cut = spec.get('cut', {})
+    near, how, out_ = np.concatenate(near), np.concatenate(how), np.concatenate(out_); tree = cKDTree(near); H = names.index('Head'); cut = spec.get('cut', {}); below = lambda p: p[..., 1] < cut.get('base', 137.5) + (4.5 - p[..., 2].clip(-5.5, 4.5)) * cut.get('tilt', .85)  # under the neckline, which rises toward the back
     def add(name, kind, P, N, UV, tri, W, moves, extra=None, color=None):
         top = np.argsort(-W, 1)[:, :4]; tw = np.take_along_axis(W, top, 1); tw = tw / tw.sum(1, keepdims=True); spin = lambda v: np.einsum('vk,vkij,vj->vi', tw, turn[top], v)
         Y = np.einsum('vk,vkij,vkj->vi', tw, turn[top], (P * .01)[:, None] - have[top]) + np.einsum('vk,vki->vi', tw, at[top]); f = lambda x, k: out.acc(np.ascontiguousarray(x).astype('f4'), k, 34962)
@@ -288,7 +288,7 @@ def whole(out, a, names, rigs, spec, kinds, joints, report):
                 v = x.astype(float)
                 for _ in range(rounds): n = np.maximum(np.bincount(weld[tri].ravel()), 1); v = (np.bincount(weld[tri].ravel(), np.repeat(v, 3)) / n)[weld[tri]].mean(1)
                 return v > .5
-            skin, cloth = even(skin), even(cloth); rim = np.interp(at_[:, 1], *zip(*cut.get('rim', [[138, 5.6], [143, 6.3], [147, 7.5]]))); flare = (at_[:, 1] < 147) & (np.hypot(at_[:, 0], at_[:, 2] + 1) > rim) & (skin | cloth | ((c.min(1) > .33) & (at_[:, 1] < 145))); gone = flare | ((at_[:, 1] < cut.get('hair', 0)) & ~skin) | (low & ~skin & (cloth | (at_[:, 2] > -2))) | (at_[:, 1] < cut.get('to', 137)) & (skin | cloth | (at_[:, 2] > -4)) | (low & (np.abs(at_[:, 0]) > cut.get('wide', 6.5)) & (skin | cloth)); tri = tri[~gone]
+            skin, cloth = even(skin), even(cloth); rim = np.interp(at_[:, 1], *zip(*cut.get('rim', [[138, 5.6], [143, 6.3], [147, 7.5]]))); flare = (at_[:, 1] < 147) & (np.hypot(at_[:, 0], at_[:, 2] + 1) > rim) & (skin | cloth | ((c.min(1) > .33) & (at_[:, 1] < 145))); gone = flare | (below(at_) & (skin | cloth)) | ((at_[:, 1] < cut.get('hair', 0)) & ~skin) | (low & ~skin & (cloth | (at_[:, 2] > -2))) | (at_[:, 1] < cut.get('to', 137)) & (skin | cloth | (at_[:, 2] > -4)) | (low & (np.abs(at_[:, 0]) > cut.get('wide', 6.5)) & (skin | cloth)); tri = tri[~gone]
             from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
             t = weld[tri]; one = connected_components(coo_matrix((np.ones(len(t) * 2), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), (weld.max() + 1,) * 2), directed=False)[1][t[:, 0]]; stay = np.bincount(one)[one] > 60; tri, skin = tri[stay], skin[~gone][stay]
             neck = c[~gone][stay][skin & (at_[~gone][stay][:, 1] < 146) & (np.abs(at_[~gone][stay][:, 0]) < 4)]; report.append(f'neck colour {(np.median(neck, 0) * 255).round().astype(int).tolist()}')
@@ -311,12 +311,12 @@ def whole(out, a, names, rigs, spec, kinds, joints, report):
             keep_ = np.unique(tri); new = np.full(len(P), -1); new[keep_] = np.arange(len(keep_)); P, N, UV, W, tri = P[keep_], N[keep_], UV[keep_], W[keep_], new[tri]; moves = {k: (d[keep_], n[keep_]) for k, (d, n) in moves.items()}
         add(name, kind, P, N, UV, tri, W, moves, color=color)
     if os.path.exists(path('backing.npz')):  # a smooth surface under new hair, skin-coloured where the neck shows
-        z = np.load(path('backing.npz')); P, N, C, tri = z['position'].astype(float), z['normal'].astype(float), z['color'], z['index']; light = (C[:, 0] > .11) & (C[:, 0] > 3 * C[:, 2]) & (P[:, 1] < 151); tri = tri[(C[tri].min(2) < .15).all(1) & ~((C[tri][:, :, 0] > .11) & ~light[tri] & (P[tri][:, :, 1] < 145)).any(1)]  # without what is left of the shirt
+        z = np.load(path('backing.npz')); P, N, C, tri = z['position'].astype(float), z['normal'].astype(float), z['color'], z['index']; light = (C[:, 0] > .11) & (C[:, 0] > 3 * C[:, 2]) & (P[:, 1] < 151); tri = tri[(C[tri].min(2) < .15).all(1) & ~((C[tri][:, :, 0] > .11) & ~light[tri] & (P[tri][:, :, 1] < 145)).any(1) & ~(below(P[tri]) & light[tri]).any(1)]  # without what is left of the shirt
         far, i = tree.query(P); W = how[i].copy(); W[:, [k for k, n in enumerate(names) if n.endswith('Eye')]] = 0; W[W.sum(1) == 0, H] = 1; W /= W.sum(1, keepdims=True); W[~light] = 0; W[~light, H] = 1
         P, N = settle(P, N, np.flatnonzero(light)); add('backing', 'backing', P, N, np.zeros((len(P), 2)), tri, W, {}, color=C)
     # Under the scan's neck, a little inside it: Epic's own neck in the same colour, for where the scan stops
     fold = folded(rigs['head'], names); m, n, _ = next(x for x in rigs['head'].meshes(1) if x[2] == 'skin'); P, UV, lp, lt, tri, J, w = rigs['head'].mesh(m); W = np.zeros((len(P), len(names))); np.add.at(W, (np.repeat(np.arange(len(P)), J.shape[1]), fold[J].ravel()), w.ravel())
-    N = normals(P, lp[tri]); tri = tri[((P[lp[tri]][:, :, 1] < cut.get('under', 144)) & (np.hypot(P[lp[tri]][:, :, 0], P[lp[tri]][:, :, 2] + 1) < cut.get('round', 7))).all(1)]; use = np.unique(tri); new = np.full(len(lp), -1); new[use] = np.arange(len(use)); i = lp[use]
+    N = normals(P, lp[tri]); tri = tri[((P[lp[tri]][:, :, 1] < cut.get('under', 144)) & (np.hypot(P[lp[tri]][:, :, 0], P[lp[tri]][:, :, 2] + 1) < cut.get('round', 7)) & ~below(P[lp[tri]])).all(1)]; use = np.unique(tri); new = np.full(len(lp), -1); new[use] = np.arange(len(use)); i = lp[use]
     add('neck', 'neck', (P - N * cut.get('in', .35))[i], N[i], UV[lt[use]], new[tri], W[i], {}); g['materials'][kinds.index('neck')]['pbrMetallicRoughness'] |= {'baseColorFactor': [*(np.median(neck, 0) ** 2.2).tolist(), 1], 'roughnessFactor': .55}
 
 def main():
