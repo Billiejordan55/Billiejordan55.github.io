@@ -25,7 +25,9 @@ def thin(g, data):
         for p in m['primitives']:
             if p.get('material') != mat or mat is None or p.get('targets'): continue
             get = lambda a: np.frombuffer(data[a['bufferView']], DT[a['componentType']])[:a['count'] * COLS[a['type']]].reshape(a['count'], -1)
-            ia = g['accessors'][p['indices']]; tri = get(ia).reshape(-1, 3).astype(np.int64); n = g['accessors'][p['attributes']['POSITION']]['count']; root = np.arange(n)
+            ia = g['accessors'][p['indices']]; tri = get(ia).reshape(-1, 3).astype(np.int64); n = g['accessors'][p['attributes']['POSITION']]['count']
+            if len(tri) < 30000: continue  # already a light version
+            root = np.arange(n)
             while True: # every corner takes the lowest number it is joined to
                 low = root[tri].min(1); new = root.copy(); np.minimum.at(new, tri.reshape(-1), np.repeat(low, 3)); new = new[new]
                 if (new == root).all(): break
@@ -45,7 +47,7 @@ def pack(path):
     thin(g, data)
     morphs = {a for m in g['meshes'] for p in m['primitives'] for t in p.get('targets', []) for a in t.values()}
     for im in g['images']:
-        i = im['bufferView']; p = Image.open(io.BytesIO(data[i])); most = SMALL.get(im['name'], MOST)
+        i = im['bufferView']; p = Image.open(io.BytesIO(data[i])); most = SMALL.get(im.get('name'), MOST)
         if p.width > most: p = p.resize((most, round(most * p.height / p.width)), Image.LANCZOS)
         o = io.BytesIO(); p.save(o, 'WEBP', quality=84, method=6, exact=True, alpha_quality=88); im['mimeType'] = 'image/webp'
         if len(o.getvalue()) < len(data[i]) or p.width == most: data[i] = o.getvalue()
