@@ -29,7 +29,7 @@ const POSES = {
 for (const k in POSES) POSES[k] = { ...POSES.stand, ...POSES[k] };
 
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
-const fine = matchMedia('(prefers-reduced-motion: reduce)');
+const fine = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? {};
 
 // ---- how she looks ----
 const FURS = 12, FUR = 0.0065; // layers of fur, and the longest hair in metres
@@ -83,7 +83,7 @@ const TRICKS = [
   ['here', /\b(come|here|c'?mere)\b/], ['sleep', /\b(sleep|nap|bed(time)?|night)\b/], ['paw', /\b(paw|shake hands?|high five|give me five)\b/], ['bow', /\b(play ?bow|bow|stretch|play)\b/], ['shake', /\bshake\b/], ['spin', /\b(spin|twirl|turn around|chase your tail)\b/],
   ['lie', /\b(lie|lay|down|settle)\b/], ['sit', /\bsit\b/], ['stay', /\b(stay|wait)\b/], ['free', /\b(go on|off you go|free|up you get|get up|stand|up|walk|explore)\b/],
 ];
-const CALLED = /\b(ruby|rubes|doggy|doggie|pup(py)?|good girl|the dog|here girl|come here girl)\b/i, PETS = /\b(pet|pat|stroke|cuddle|scratch|hug|fuss)\b/;
+const CALLED = /\b(ruby|rubes|doggy|doggie|pup(py)?|the dog|here girl|come here girl)\b/i, PETS = /\b(pet|pat|stroke|cuddle|scratch|hug|fuss)\b/;
 // What a message asks of the dog, if it is an instruction to her or to Mira about her. Conversation about her is left to Mira.
 export function askOfDog(text) {
   const t = text.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim(); if (!CALLED.test(t) || t.split(' ').length > 9 || /^(what|who|why|how|when|where|is|was|does|did|do you|are|has|have)\b|\b(yesterday|used to|she's|she is|he|my friend|don'?t|not)\b/.test(t)) return null;
@@ -103,11 +103,11 @@ export class Dog {
     this.shared = { blink: { value: 0 }, breath: { value: 0 }, lidSize: { value: d.lidSize } };
     if (coat) this.dress(d, coat);
     this.setup(d);
-    this.x = 2.2; this.z = 1.6; this.turn = -2.4; this.pace = 0; this.want = 0; this.stride = 0; this.path = []; this.others = [];
-    this.pose = 'stand'; this.p = Object.fromEntries(Object.keys(POSES.stand).map(k => [k, new Spring(0)])); this.quick = 4.5;
+    this.x = 0.82; this.z = 0.2; this.turn = 0; this.pace = 0; this.want = 0; this.stride = 0; this.path = []; this.others = [];
+    this.pose = 'sit'; this.p = Object.fromEntries(Object.keys(POSES.stand).map(k => [k, new Spring(POSES.sit[k])])); this.quick = 4.5;
     this.s = Object.fromEntries(['lookYaw', 'lookPitch', 'cock', 'jaw', 'wag', 'tailUp', 'earL', 'earR', 'earOut', 'bend', 'turnRate', 'pant', 'paw', 'lean', 'sniff', 'low'].map(k => [k, new Spring()]));
     this.feet = Object.fromEntries(Object.keys(LEGS).map(k => [k, { ...this.homeOf(k), lift: 0, going: null }]));
-    this.wagAt = 0; this.happy = 0; this.mode = 'free'; this.plan = []; this.until = 3; this.blinkAt = 2; this.shut = 0; this.look = null; this.lookAt = null; this.glanceAt = 0; this.act = null; this.breathAt = 0; this.tired = 0; this.shakeT = 9; this.petted = 0; this.stay = false;
+    this.wagAt = 0; this.happy = 0; this.plan = []; this.until = 14; this.facing = null; this.blinkAt = 2; this.shut = 0; this.look = null; this.lookAt = null; this.glanceAt = 0; this.act = null; this.breathAt = 0; this.tired = 0; this.shakeT = 9; this.petted = 0; this.stay = false;
     this.pets = null; this.update(0.001, {});
   }
   dress(d, coat) {
@@ -150,7 +150,6 @@ export class Dog {
 
   // ---- being told things ----
   do(what) {
-    if (what === 'pet') { this.pets = 'wanted'; return; }
     this.stay = false; this.path = []; this.act = null; this.lookAt = 'caller'; this.glanceAt = this.time + 3;
     if (what === 'look') { this.happy = Math.max(this.happy, 0.6); this.until = Math.max(this.until, this.time + 2); return; }
     if (what === 'praise') { this.happy = 1; if (this.pose === 'sleep') this.pose = 'lie'; return; }
@@ -159,6 +158,8 @@ export class Dog {
     const go = { here: ['come:caller', 'sit', 'wait:14'], mira: ['come:mira', 'sit', 'wait:12'], sit: ['sit', 'wait:25'], lie: ['lie', 'wait:40'], sleep: ['lie', 'wait:2.5', 'sleep', 'wait:70'], paw: ['near:caller', 'sit', 'wait:0.6', 'paw', 'wait:8'], bow: ['stand', 'bow', 'wait:2.6', 'stand', 'wait:2'], shake: ['stand', 'wait:0.4', 'shake', 'wait:2'], spin: ['stand', 'spin', 'wait:2'] }[what]; if (!go) return;
     this.plan = [...go]; this.until = 0; this.happy = Math.max(this.happy, what === 'sleep' ? 0.1 : 0.8);
   }
+  // Puts her beside Mira, for when they arrive somewhere new.
+  arrive() { const p = this.beside('mira', 0.9); this.path = []; this.plan = ['sit', 'wait:8']; this.act = null; this.until = 0; if (p) { [this.x, this.z] = p; for (const k in this.feet) Object.assign(this.feet[k], this.homeOf(k), { going: null }); } }
   // What Mira is told about her.
   describe() {
     const at = this.pets === 'on' ? 'being petted by you' : this.pace > 0.15 ? (this.want > 1 ? 'trotting over' : 'wandering round the room') : { stand: 'standing', sit: 'sitting', lie: 'lying down', sleep: 'asleep on the floor', bow: 'stretching' }[this.pose];
@@ -168,7 +169,7 @@ export class Dog {
   // ---- deciding what to do ----
   // A clear spot in front of someone, facing them.
   beside(who, far = 0.95) {
-    const w = this.world[who] ?? this.world.caller; if (!w) return null; const others = this.others, tries = [];
+    const w = this.world[who] ?? this.world.caller; if (!w) return null; if (w.spot) return keepOut(...w.spot, WIDE, this.others); const others = this.others, tries = [];
     const base = w.turn !== undefined ? w.turn : Math.atan2(this.x - w.x, this.z - w.z);
     for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4, 3.1]) { const a = base + off, p = [w.x + Math.sin(a) * far, w.z + Math.cos(a) * far]; if (isFree(...p, WIDE) && !others.some(o => Math.hypot(o.x - p[0], o.z - p[1]) < o.r + WIDE - 0.06)) tries.push([p, Math.abs(off) + 0.35 * Math.hypot(p[0] - this.x, p[1] - this.z)]); }
     return tries.length ? tries.reduce((a, b) => a[1] < b[1] ? a : b)[0] : keepOut(w.x + Math.sin(base) * far, w.z + Math.cos(base) * far, WIDE, others);
@@ -181,7 +182,7 @@ export class Dog {
     if (step) {
       const [what, arg] = step.split(':');
       if (what === 'wait') this.until = T + +arg;
-      else if (what === 'come' || what === 'near') { const w = this.world[arg] ?? this.world.caller; if (w && !(what === 'near' && Math.hypot(w.x - this.x, w.z - this.z) < 1.4)) { this.walkTo(this.beside(arg), Math.hypot(w.x - this.x, w.z - this.z) > 1.8 ? 1.65 : 0.85); } this.facing = arg; this.lookAt = arg; }
+      else if (what === 'come' || what === 'near') { const w = this.world[arg] ?? this.world.caller, p = w && this.beside(arg), far = p && Math.hypot(p[0] - this.x, p[1] - this.z); if (p && far > (what === 'near' ? 0.6 : 0.15)) this.walkTo(p, far > 1.4 ? 1.65 : 0.85); this.facing = arg; this.lookAt = arg; }
       else if (what === 'paw') { this.act = { name: 'paw', t: 0, long: 2.8 }; this.happy = 1; }
       else if (what === 'shake') { this.act = { name: 'shake', t: 0, long: 1.5 }; }
       else if (what === 'spin') { this.act = { name: 'spin', t: 0, long: 2.6, from: this.turn, dir: this.rand() < 0.5 ? 1 : -1 }; }
@@ -316,6 +317,39 @@ export class Dog {
     if (this.eyes) for (const e of this.eyes) { const q = new Q4().setFromUnitVectors(Z, e.userData.face); e.quaternion.copy(q).premultiply(about(Y, clamp((this.lookYawGoal ?? 0) - yaw, -12, 12) + w(20, 0.5) * 3)); }
   }
   pelvisPitch() { const f = Z.clone().applyQuaternion(this.w.pelvis.q); return Math.asin(clamp(-f.y, -1, 1)) / RAD; }
+}
+
+// Mira petting her: Ruby comes over, Mira turns to her and crouches (or stays on the sofa), strokes her head, and gets up again.
+const step = (seconds, joints, poses = {}, hold = 0) => ({ seconds, hold, joints: Object.entries(joints).map(([joint, value]) => ({ joint, value })), poses: Object.entries(poses).map(([slot, value]) => ({ slot, value })) });
+export class Petting {
+  constructor(dog, body) { this.dog = dog; this.body = body; this.phase = null; this.t = 0; }
+  get on() { return !!this.phase; }
+  start() { this.dog.do('praise'); this.dog.plan = ['come:mira']; this.dog.until = 0; this.go('call'); }
+  go(phase) { this.phase = phase; this.t = 0; }
+  // Lets go without moving Mira, for when she has been asked to do something else.
+  stop() { if (!this.phase) return; this.phase = null; this.dog.pets = null; this.dog.plan = ['sit', 'wait:9']; this.dog.until = this.dog.time + 0.8; }
+  // Where her hand belongs, in the terms her body uses for reaching.
+  reach() {
+    const b = this.body, d = this.dog, slide = 0.5 - 0.5 * Math.cos(this.t * 2.1); d.root.updateMatrixWorld(true);
+    const p = new V3(0, 0.098 - 0.02 * slide, 0.035 - 0.13 * slide).applyMatrix4(d.bones.skull.matrixWorld).sub(b.pos('Spine2')).applyQuaternion(b.dChest.clone().invert()).add(b.rest.Spine2.pos);
+    return { 'rightReach.out': clamp(-p.x - 0.02, -0.4, 0.75), 'rightReach.up': clamp(p.y - 1.38, -0.75, 0.65), 'rightReach.front': clamp(p.z - 0.02, -0.3, 0.6) };
+  }
+  update(dt) {
+    if (!this.phase) return; const { dog, body } = this; this.t += dt;
+    if (this.phase === 'call') {
+      if (this.t > 16) return this.stop();
+      if (dog.path.length || dog.plan.length || dog.facing || dog.pace > 0.02 || this.t < 0.3) return;
+      dog.pets = 'on'; dog.lookAt = 'mira'; dog.glanceAt = Infinity; const steps = [];
+      if (body.acting?.posture !== 'sit') { const now = body.base['body.turn'], want = Math.atan2(dog.x - body.base['body.x'], dog.z - body.base['body.z']) / RAD; steps.push(step(0.6, { 'body.turn': now + near((want - now) * RAD) / RAD }), { clip: 'crouch', pace: 1, seconds: 0.4, hold: 0, joints: [], poses: [] }); }
+      steps.push(step(0.3, {}, { expression: 'warm' })); body.play({ steps, repeat: 1, after: 'hold' }); this.go('down');
+    } else if (this.phase === 'down') {
+      if (body.busy && this.t < 9) return;
+      body.play({ steps: [step(0.9, { ...this.reach(), 'torso.bend': body.acting?.posture === 'sit' ? 26 : 12 }, { rightHand: 'open', expression: 'warm' }, 8)], repeat: 1, after: 'hold' }); this.go('stroke');
+    } else if (this.phase === 'stroke') {
+      const a = body.active; if (a && 'rightReach.out' in a.to) Object.assign(a.to, this.reach());
+      if (this.t > 7.5 || !a && this.t > 0.5) { this.stop(); dog.glanceAt = 0; body.relax(); }
+    }
+  }
 }
 
 export async function loadDog(scene, renderer, base = 'dog/') {

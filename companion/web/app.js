@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Body } from './renderer/body.js';
 import { dress, setTheScene, keepPace } from './renderer/look.js';
 import { Film } from './renderer/film.js';
+import { loadDog, Petting, askOfDog, DOG_ACTS } from './renderer/dog.js';
+import { touchRoom } from './renderer/room.js';
 import { FollowCamera } from './renderer/camera.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
 import { Mind, explain, opening, dayPart } from './mind.js';
@@ -90,18 +92,36 @@ async function start3D() {
   scene.add(model); body = new Body(model); body.mood = 'warm'; follow.body = body;
   // Her recorded movement arrives after she does. Until then she moves with computed motion.
   fetch('motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
+  loadDog(scene, renderer).then(d => { dog = d; petting = new Petting(d, body); $('see-dog').hidden = false; }).catch(e => console.warn('Ruby could not be loaded.', e));
   $('loading').hidden = true;
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); aim(); follow.resize(w, h); };
   new ResizeObserver(size).observe(canvas); size();
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; body.viewer = camera.position; photo?.ready(); body.update(dt); follow.update(dt); draw(); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; body.viewer = camera.position; if (dog) dogFrame(dt); photo?.ready(); body.update(dt); follow.update(dt); draw(); }
+// Ruby, her dog. She arrives after everything else, and the page works without her.
+let dog = null, petting = null, glance = { at: 9, until: 0 }; const PAWS = [['finger_L', 0.07], ['finger_R', 0.07], ['toe_L', 0.07], ['toe_R', 0.07], ['torso', 0.17]], spotAt = new THREE.Vector3();
+function dogWorld() {
+  const hips = body.bones.Hips.getWorldPosition(new THREE.Vector3()), eyes = camera.position, dx = eyes.x - hips.x, dz = eyes.z - hips.z, far = Math.hypot(dx, dz) || 1, u = [dx / far, dz / far];
+  const mira = { x: hips.x, z: hips.z, y: body.bones.Head.getWorldPosition(spotAt).y, turn: body.v['body.turn'] * Math.PI / 180 };
+  // Someone without a body here is looking in through the camera, so "come here" means beside Mira, where they can see her.
+  const beside = s => [hips.x + u[0] * 0.4 + u[1] * 0.68 * s, hips.z + u[1] * 0.4 - u[0] * 0.68 * s], side = dog.x * u[1] - dog.z * u[0] >= hips.x * u[1] - hips.z * u[0] ? 1 : -1;
+  return { mira, caller: { x: eyes.x, z: eyes.z, y: eyes.y, spot: beside(side) } };
+}
+function dogFrame(dt) {
+  dog.update(dt, dogWorld()); petting.update(dt); touchRoom(PAWS.map(([n, r]) => { dog.bones[n].getWorldPosition(spotAt); return [spotAt.x, spotAt.y, spotAt.z, r]; }));
+  // Mira looks at her now and then, and all the while she pets her.
+  const near = Math.hypot(dog.x - body.v['body.x'], dog.z - body.v['body.z']) < 2.2; glance.at -= dt; glance.until -= dt; if (glance.at < 0) { glance.at = 14 + Math.random() * 20; if (near && !voice?.lips()) glance.until = 2.2; }
+  if (petting.on || glance.until > 0) body.viewer = dog.headAt();
+}
+function tellDog(what) { if (!dog) return; if (what === 'pet') { if (!petting.on) petting.start(); } else { petting.stop(); dog.do(what); } }
 const faceAt = new THREE.Vector3();
 function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, faceAt.distanceTo(camera.position)); photo?.drawn(); }
 photo = new Photo({ body: () => body, you: () => window.__test.you, follow: () => follow, film: () => film, renderer: () => renderer, camera: () => camera, draw, name: () => mind.person.name, reframe: aim });
 $('open-photo').onclick = () => { if (talk?.on) talk.press(); photo.open(); };
-window.__test = { photo, frame, draw, film: () => film, go, fold, get body() { return body; }, get voice() { return voice; }, get talk() { return talk; }, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform };
+window.__test = { photo, get dog() { return dog; }, get petting() { return petting; }, tellDog, frame, draw, film: () => film, go, fold, get body() { return body; }, get voice() { return voice; }, get talk() { return talk; }, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform };
+$('see-dog').onclick = () => follow?.watch(() => dog.headAt().lerp(spotAt.set(dog.x, 0.3, dog.z), 0.55));
 $('reset-view').onclick = () => follow?.view('half');
 const showRoom = buildStore($('shelves'), {
   onRoom: id => { mind.savePerson({ room: id }); if (scene) paintRoom(scene, id); showRoom(id); },
@@ -112,7 +132,7 @@ $('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRA
 $('open-moves').onclick = () => { const open = $('moves').hidden; $('moves').hidden = !open; $('open-moves').setAttribute('aria-expanded', open); $('log').scrollTop = $('log').scrollHeight; aim(); };
 
 function perform(action, opts) {
-  if (!body) return;
+  if (!body) return; petting?.stop();
   if (action === 'STOP') body.stop(); else if (action === 'REST') body.relax(); else body.play(action, opts);
 }
 
@@ -181,11 +201,12 @@ async function send(spoken = false) {
   const speech = voice && mind.person.speaks !== false ? new Reply(voice) : null;
   if (voice && voice.state !== 'idle') voice.stop();
   const answered = talk?.sent() ?? (() => {}); let speaking = null;
-  const quick = quickMatch(text);
+  const toDog = dog && askOfDog(text), quick = toDog ? null : quickMatch(text); mind.dog = dog?.describe() ?? null;
+  if (toDog) tellDog(toDog); else if (dog && /\bruby\b/i.test(text)) dog.do('look');
   if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
   sending = true; $('send').disabled = true; mind.aloud = !!speech;
-  const bubble = add('them waiting', '…'); let started = false, commanded = !!quick;
-  if (!quick) mind.readCommand(text, body?.describe()).then(c => {
+  const bubble = add('them waiting', '…'); let started = false, commanded = !!quick || !!toDog;
+  if (!quick && !toDog) mind.readCommand(text, body?.describe()).then(c => {
     if (!c) return;
     commanded = true; perform(c.action === 'stop' ? 'STOP' : c.action === 'rest' ? 'REST' : c.move);
   });
@@ -197,6 +218,7 @@ async function send(spoken = false) {
   }, tag => {
     if (/^(remember|forget|done):/.test(tag)) return; // memory, which mind.reply() deals with
     if (/^(be|name):/.test(tag)) { changes.push(tag); return; } // applied once the whole reply has arrived
+    if (/^ruby:/.test(tag)) { const what = tag.slice(5).trim(); if (!toDog && DOG_ACTS.includes(what)) tellDog(what); return; }
     if (LIBRARY[tag] && body && !commanded && !body.busy) perform(tag); // never cuts across something the user asked for
   });
   try {

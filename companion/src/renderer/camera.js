@@ -39,8 +39,10 @@ export class FollowCamera {
   }
   view(name) {
     this.goal = { yaw: Math.round(this.goal.yaw / TURN) * TURN, pitch: HOME.pitch, zoom: VIEWS[name] ?? HOME.zoom };
-    this.slide.set(0, 0, 0); this.held = null;
+    this.slide.set(0, 0, 0); this.held = null; this.other = null;
   }
+  // Looks at something else in the room. at: gives its place each frame.
+  watch(at, zoom = 2.5, pitch = 0.22) { this.view('half'); this.other = at; Object.assign(this.goal, { zoom, pitch }); }
   listen() {
     const c = this.canvas, held = new Map(); let gap = 0;
     c.style.touchAction = 'none'; c.style.cursor = 'grab'; c.tabIndex = 0;
@@ -90,6 +92,7 @@ export class FollowCamera {
     if (first) this.focus = want.clone(); else this.focus.lerp(want, near(5));
     this.slid.lerp(this.slide, near(14));
     const at = this.tmp[1].copy(this.focus).add(this.slid); at.x += this.walked?.x ?? 0; at.z += this.walked?.z ?? 0;
+    this.aside = (this.aside ?? 0) + ((this.other ? 1 : 0) - (this.aside ?? 0)) * near(4); if (this.other) this.seen = this.other().clone(); if (this.seen && this.aside > 1e-3) at.lerp(this.tmp[3].copy(this.seen).add(this.slid), this.aside);
 
     this.frame(near(9));
     const flat = Math.cos(now.pitch), dir = this.tmp[2].set(Math.sin(now.yaw) * flat, Math.sin(now.pitch), Math.cos(now.yaw) * flat);
