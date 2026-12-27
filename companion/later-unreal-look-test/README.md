@@ -1,8 +1,30 @@
 # Companion look test
 
-Tests how one MetaHuman looks and runs on a GTX 1080. Needs Unreal Engine 5.8.
-These settings have not been run on a PC yet.
+Shows one MetaHuman, styled as Mira, on a GTX 1080 and measures how she runs. Needs Unreal Engine 5.8 with the
+**MetaHuman Creator Core Data** option. The scripts were written without Unreal at hand, so expect to fix small things on the first run.
 
-Pass: 30 frames a second at 1080p, under 7 GB of graphics memory, and Jordan likes how it looks.
+**Pass:** 30 frames a second at 1080p, under 7 GB of graphics memory, and Jordan likes how it looks.
 
-To measure while running, open the console and enter `stat unit`, `stat gpu` and `stat rhi`.
+## Steps
+
+1. `Scripts/check_pc.ps1` reports the card, memory, disk space and Unreal install. Read-only.
+2. Copy this folder to the PC and open `CompanionLookTest.uproject`. The first start compiles shaders and can take a long time.
+3. In the editor's console, `py "<project>/Scripts/make_mira.py" list`. Choose a preset, fill in `Scripts/mira.json`, then run `create`.
+4. Style her in MetaHuman Creator (below), save and close it, then run `cloud` and `build`. `cloud` needs Jordan to sign in to Epic.
+5. Put the assembled blueprint in `mira.json`, and an idle animation if one is installed, then run `Scripts/build_scene.py`.
+6. Close the editor and run `Scripts/measure.ps1`. Pictures and `results.csv` land in `Saved/LookTest`.
+
+Epic's own examples for each call are in `Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Python/examples/`. They win over these scripts where the two differ.
+
+## Mira
+
+- Early 20s and clearly adult, with an original face. Start from a preset, change it, and don't match any real person. The film still Jordan shared is for style and mood only.
+- Hazel eyes. Natural skin with visible pores, faint freckles and little makeup.
+- Dark brown hair, loosely tied up, with a wispy fringe and loose strands. Use the closest hair in the wardrobe.
+- High-collared gold, black and red brocade jacket. The wardrobe is unlikely to have one, so this test uses the closest dark, high-necked top.
+- Dim, cool light with a warm rim (`Scripts/build_scene.py`).
+
+## If it's too slow
+
+Change one thing at a time and measure again: hair cards instead of strands, `build_quality` to `MEDIUM`, fewer shadow-casting lamps,
+then `r.ScreenPercentage` 75. If graphics memory is the limit, lower `r.Streaming.PoolSize`.
