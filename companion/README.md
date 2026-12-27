@@ -93,6 +93,10 @@ Everything in it is made here, with no outside models or pictures. `room/city.py
 
 `web/renderer/hands.js` puts her hands and eyes where the work is, `things.js` makes the objects, and `pictures.js` has the drawings and the three short silent films, all made here. The reading texts are in the public domain. If you move furniture, check the places to stand in `ACTIVITIES`; the tests check them against the floor plan with everything from the store out.
 
+## Achievements
+
+`web/achievements.js` holds the list, what counts towards each, and its reward: play coins, or something from `goods.js`. Any part of the page reports what was done with `dispatchEvent(new CustomEvent('companion:did', { detail: { what, id } }))`. To add one, add a line to `ACHIEVEMENTS`. A reward that isn't in `goods.js` yet is remembered and handed over once it is. They are only for trying things: never for hours, days in a row or spending.
+
 ## Going out
 
 "Go out" on the page, or asking her in chat, takes the two of you to a beach at sunset or a rooftop café at dusk. Everything there is made here, with no outside models or pictures.

@@ -97,9 +97,10 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 export function setUp($, wallet) {
   let timer = 0; const box = $('achievements'), list = $('achievement-list'), toast = $('achieved'), waiting = [];
   const next = () => {
-    const a = waiting[0]; if (!a) { toast.hidden = true; return; }
-    if (document.hidden || document.body.dataset.view === 'welcome' || document.body.classList.contains('shooting')) { timer = setTimeout(next, 600); return; } // shown once they are back
-    waiting.shift(); toast.replaceChildren(el('b', { textContent: a.name }), el('span', { textContent: a.soon ? `${a.prize}, coming soon` : `You got: ${a.prize}` })); toast.hidden = false; timer = setTimeout(() => { timer = 0; toast.hidden = true; if (waiting.length) timer = setTimeout(next, 250); }, 4500);
+    if (!waiting.length) { timer = 0; toast.hidden = true; return; }
+    if (document.hidden || document.body.dataset.view === 'welcome' || document.body.classList.contains('shooting') || document.querySelector('dialog[open]')) { timer = setTimeout(next, 600); return; } // shown once they are back
+    const several = waiting.length > 1, [a] = waiting.splice(0), more = several ? { name: 'New achievements', line: 'They’re in your profile' } : { name: a.name, line: a.soon ? `${a.prize}, coming soon` : `You got: ${a.prize}` };
+    toast.replaceChildren(el('b', { textContent: more.name }), el('span', { textContent: more.line })); toast.hidden = false; timer = setTimeout(() => { timer = 0; toast.hidden = true; if (waiting.length) timer = setTimeout(next, 250); }, 4500);
   };
   const all = new Achievements({ wallet, earned: l => { waiting.push(...l); if (!timer) next(); }, changed: () => draw() });
   function draw() {
@@ -114,6 +115,6 @@ export function setUp($, wallet) {
   }
   addEventListener('companion:did', e => all.did(e.detail?.what, e.detail?.id));
   // Called when a screen opens. What they haven't seen yet is unfolded for them.
-  all.opened = screen => { if (screen !== 'profile') return; if (all.news) { box.open = true; all.look(); } draw(); };
+  all.opened = screen => { if (screen !== 'profile') return; waiting.length = 0; if (all.news) { box.open = true; all.look(); } draw(); };
   draw(); return all;
 }
