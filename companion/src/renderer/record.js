@@ -1,7 +1,7 @@
 // The record turning on the player beside the slatted wall. The player itself, and a still record, are part of the room (room/build.py).
 import { CanvasTexture, CircleGeometry, Mesh, MeshStandardMaterial, SRGBColorSpace } from 'three';
 
-const AT = [-3.67, 0.694, -1.75], RADIUS = 0.15, SPEED = 33.3 / 60 * 2 * Math.PI;
+const AT = [-3.67, 0.7055, -1.75], RADIUS = 0.15, SPEED = 33.3 / 60 * 2 * Math.PI;
 const LABELS = { calm: '#3f7f8c', warm: '#c98a3c', bright: '#b3262e' }; // the label's colour goes with the track's mood
 
 export class Record {

@@ -1,4 +1,5 @@
 /* The music panel, which opens from the buttons over the 3D view. */
+#views:has(#music-panel:not([hidden])) { z-index: 5; }
 #open-music { display: inline-flex; align-items: center; gap: 8px; }
 #open-music.playing { color: var(--gold); } #open-music.playing::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
 #views #music-panel { position: fixed; z-index: 3; width: min(340px, calc(100vw - 24px)); padding: 20px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
@@ -9,3 +10,5 @@
 #music-panel ul { list-style: none; margin: 14px 0 0; padding: 0; }
 #views #music-panel li button { display: block; width: 100%; padding: 8px 12px; border-radius: 12px; background: none; text-align: start; } #views #music-panel li button:hover { background: var(--raised); }
 #music-panel li small { display: block; color: var(--quiet); font-size: 13px; font-weight: 400; } #views #music-panel li [aria-pressed=true] { color: var(--gold); }
+/* On a phone the buttons share the top edge with "Voice on" and "Hide chat", so they wrap. */
+@media (max-width: 640px) { #views, .folded #views { flex-wrap: wrap; max-width: calc(100vw - 212px); border-radius: 23px; } }

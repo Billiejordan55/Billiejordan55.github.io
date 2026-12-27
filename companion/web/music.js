@@ -4,6 +4,7 @@ import { TRACKS } from './tracks.js';
 
 const byId = Object.fromEntries(TRACKS.map(t => [t.id, t]));
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const sentence = s => s[0].toUpperCase() + s.slice(1);
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // Words people use for each track, besides its title.
@@ -40,7 +41,7 @@ export class Music {
   // audio: an <audio> element. load(id): resolves to an address it can play. busy(): 'speaking', 'listening', 'heard' or null.
   constructor(audio, { load = fetchTrack, busy = () => null, kept = null, hour = () => new Date().getHours() } = {}) {
     Object.assign(this, { audio, load, busy, kept, hour }); this.watchers = new Set();
-    this.id = null; this.state = 'off'; this.message = ''; this.level = 1; this.t = 0; this.asked = 0; this.news = null; this.waiting = null; this.urls = new Map();
+    this.id = null; this.state = 'off'; this.message = ''; this.level = this.master = 1; this.t = 0; this.asked = 0; this.news = null; this.waiting = null; this.urls = new Map();
     const v = parseFloat(kept?.get('music-volume') ?? ''); this.volume = v >= 0 && v <= 1 ? v : 0.6;
     audio.preload = 'auto'; audio.addEventListener('ended', () => this.ended());
     // Something else stopped it, such as a keyboard's pause key or the system.
@@ -93,6 +94,8 @@ export class Music {
   suggest(place) { const id = PLACES[place]; if (id && this.on && id !== this.id) this.wanted = id; }
   setVolume(v) { this.volume = clamp(v, 0, 1); this.kept?.set('music-volume', String(this.volume)); this.mix(); for (const f of this.watchers) f(); }
 
+  setMaster(v) { this.master = clamp(v, 0, 1); this.mix(); } // the app's overall volume, on top of the music's own
+
   // Carries out a command from musicCommand(), or a tag she wrote. Returns whether it meant anything.
   act({ do: what, id }, by = 'them') {
     if (what === 'play') this.play(id, by); else if (what === 'stop') this.pause(by); else if (what === 'next') this.next(by);
@@ -109,7 +112,7 @@ export class Music {
   // Lower while she speaks or the microphone is open, and nearly gone once the user is heard, so it doesn't blur their words.
   goal() { return Math.min({ speaking: 0.25, listening: 0.35, heard: 0.1 }[this.busy()] ?? 1, this.hushed ? 0.12 : 1); }
   hush(on) { this.hushed = on; } // for anything else in the room that needs to be heard, such as a film
-  mix() { this.audio.volume = clamp(this.level * this.volume ** 1.6, 0, 1); }
+  mix() { this.audio.volume = clamp(this.level * this.master * this.volume ** 1.6, 0, 1); }
   // Runs on a timer rather than with the 3D view, so it still works in a hidden tab or without one.
   run() { clearInterval(this.timer); let last = performance.now(); this.timer = setInterval(() => { const now = performance.now(); this.tick((now - last) / 1000); last = now; if (!this.playing) clearInterval(this.timer); }, 50); this.timer.unref?.(); }
   tick(dt) { const g = this.goal(); this.level += (g - this.level) * (1 - Math.exp(-dt * (g < this.level ? 9 : 1.6))); if (Math.abs(g - this.level) < 0.005) this.level = g; this.mix(); }
@@ -154,7 +157,7 @@ export function musicPanel(music, button) {
   const title = el('h2'), about = el('p', { id: 'music-about' }), status = el('p', { id: 'music-status' });
   const play = el('button', { type: 'button', className: 'primary', onclick: () => music.toggle() }), next = el('button', { type: 'button', textContent: 'Next', onclick: () => music.next() });
   const volume = el('input', { type: 'range', id: 'music-volume', min: 0, max: 100, step: 1, oninput: () => music.setVolume(volume.value / 100) });
-  const list = el('ul', {}, ...TRACKS.map(t => el('li', {}, el('button', { type: 'button', value: t.id, onclick: () => music.play(t.id) }, el('span', { textContent: t.title }), el('small', { textContent: t.about.split(/[;,]/)[0] })))));
+  const list = el('ul', {}, ...TRACKS.map(t => el('li', {}, el('button', { type: 'button', value: t.id, onclick: () => music.play(t.id) }, el('span', { textContent: t.title }), el('small', { textContent: sentence(t.about.split(';')[0]) })))));
   const panel = el('section', { id: 'music-panel', hidden: true }, title, about, status, el('div', { className: 'row' }, play, next, el('label', {}, 'Volume', volume)), list);
   status.setAttribute('role', 'status'); panel.setAttribute('aria-label', 'Music'); button.setAttribute('aria-controls', panel.id); button.after(panel);
   const show = on => {
@@ -164,7 +167,7 @@ export function musicPanel(music, button) {
     panel.style.left = `${Math.max(12, Math.min(b.left, innerWidth - panel.offsetWidth - 12))}px`;
   };
   const draw = () => {
-    const t = music.track; title.textContent = t ? t.title : 'Music'; about.textContent = t ? t.about[0].toUpperCase() + t.about.slice(1) + '.' : 'Pick something, or just ask her to put some on.';
+    const t = music.track; title.textContent = t ? t.title : 'Music'; about.textContent = t ? `${sentence(t.about)}.` : 'Pick something, or just ask her to put some on.';
     status.textContent = music.message || (music.state === 'loading' ? 'Loading…' : ''); status.hidden = !status.textContent;
     play.textContent = music.on ? 'Pause' : 'Play'; button.classList.toggle('playing', music.playing); if (document.activeElement !== volume) volume.value = Math.round(music.volume * 100);
     list.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.value === music.id && music.on));
