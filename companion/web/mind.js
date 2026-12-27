@@ -84,6 +84,7 @@ const ALOUD_RULES = `Your replies are being spoken aloud to the user, and they m
 
 const CALL_RULES = `You are on a voice call with them right now. Answer as people do on the phone: usually one or two short sentences, more only when they ask for a story or an explanation. Open with something very short, such as “Yeah.” or “Oh, really?”, when it comes naturally, and vary it. Don't end every turn with a question. They can talk over you, and if they do, go with what they said and don't pick up your old sentence. Leave emoji out.`;
 
+const WHERE = { home: 'in your apartment', beach: 'on a quiet beach at sunset', cafe: 'at a rooftop café at dusk' };
 export class Mind {
   constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.raisedAt = 0; this.brought = []; this.aloud = this.calling = false; this.opening = null; this.saving = 0; this.table = this.doing = null; this.music = null; this.onChange = () => {}; this.scene = () => ''; this.surroundings = () => ''; this.chunk = null; this.keeps = true; this.echo = true; this.length = 'usual'; this.vault = null; }
 
@@ -223,6 +224,17 @@ export class Mind {
     } catch (e) { console.warn('remark', e?.code); return null; }
   }
 
+  // A line about something the user has just clicked on, in her own words. Null if anything goes wrong; the page has lines ready.
+  async notice(what, where) {
+    if (!this.sample) return null; const last = this.lines().filter(usable).slice(-4).map(l => `${l.m.role === 'user' ? 'Them' : 'You'}: ${clip(l.m.content.replace(/\[\[[\s\S]*?\]\] ?/g, ''), 160)}`).join('\n'), said = (this.touched ?? []).slice(-3).map(n => `“${n.line}”`).join(' '), doing = this.doing?.();
+    try {
+      const { text } = await this.sample([{ role: 'user', content: `${system(this.person, this.dog)}${this.manner()}\n\nYou are with the user ${WHERE[where] ?? WHERE.home}.${doing ? ` ${doing}` : ''}${last ? ` The last things said:\n${last}` : ''}\n\nThey have just reached out and touched ${what}. React with one short, natural line, as yourself, under 14 words. Keep it friendly and ordinary. It can be a thought, a tease, a small story or a question. Don't describe what they did.${said ? ` Don't repeat what you said about other things: ${said}` : ''} No tags, no stage directions.${this.language ? ` Write in ${nameOf(this.language)}.` : ''} Reply with only the words you would say.` }], { cache: false, effort: 'low', modelTier: 'quick' });
+      return tidy(text, 160) || null;
+    } catch (e) { console.warn('notice', e?.code); return null; }
+  }
+  // Kept for a few minutes, so that she knows what she said if they answer it.
+  noted(what, line) { this.touched = [...(this.touched ?? []), { what, line, t: Date.now() }].slice(-3); }
+
   // How they tend to write, for her to pick up a little of. Counts the message being answered.
   manner(text, spoken) {
     if (!this.echo) return '';
@@ -234,6 +246,7 @@ export class Mind {
   remembered(text, recent) {
     const now = Date.now(), parts = [`It is ${new Date(now).toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' })}.`];
     const scene = this.scene(); if (scene) parts.push(scene);
+    const touched = (this.touched ?? []).filter(n => now - n.t < 5 * 60e3); if (touched.length) parts.push(`In the last few minutes they touched things around you, and you said something each time, oldest first. Their message may be about one of these:\n${touched.map(n => `- ${n.what}: you said “${n.line}”`).join('\n')}`);
     let facts = this.memory;
     if (facts.length > FACTS) { const keep = new Set([...facts.slice(-40), ...facts.filter(m => m.typed || m.day), ...related(text, facts, 10)]); facts = facts.filter(m => keep.has(m)); }
     parts.push(`What you remember about the user. If an older chat says otherwise, this is right:\n${facts.map(m => `[${m.id}] ${m.typed ? `In their own words: “${m.text}”` : m.text}${m.day ? `, every year on ${dayName(m.day, 'en-GB')}` : ''} (${m.when})`).join('\n') || 'No facts yet.'}`);

@@ -101,6 +101,15 @@ Everything in it is made here, with no outside models or pictures. `room/city.py
 
 `web/renderer/hands.js` puts her hands and eyes where the work is, `things.js` makes the objects, and `pictures.js` has the drawings and the three short silent films, all made here. The reading texts are in the public domain. If you move furniture, check the places to stand in `ACTIVITIES`; the tests check them against the floor plan with everything from the store out.
 
+### Clicking anything
+
+Everything in the apartment, on the beach and at the café can be clicked or tapped, and so can Mira, Ruby and the user's own character. Mira looks at it, turns if it is behind her, makes a small move and says a line. Clicking a seat also sits the user down, the record player plays or stops the music, and what belongs to an activity starts it.
+
+- `web/touchables.js`: the list for each place: where a thing is (boxes in metres), the moves, and lines for when there is no line from the model. To make something new clickable, add an entry here.
+- `web/renderer/reach.js`: finds what is under the pointer. Each place is one large mesh, so its triangles are shared out over the boxes once, the first time someone points at something. Clicks therefore follow the real shapes, and the floor between them still means walking. It also draws the soft glow under the mouse. On a touch screen the glow is a short flash, and a tap within 10 pixels of something small counts as on it.
+- `web/react.js`: what she does about it. `mind.notice()` asks the quick model for a line of her own at most every 9 seconds, and the ready lines cover the rest. These lines are not saved in the chat, but she knows the last few when the user answers.
+- Boxes have to follow the scenery: `test/touchables.test.js` fails when a box no longer has anything in it.
+
 ## Achievements
 
 `web/achievements.js` holds the list, what counts towards each, and its reward: play coins, or something from `goods.js`. Any part of the page reports what was done with `dispatchEvent(new CustomEvent('companion:did', { detail: { what, id } }))`. To add one, add a line to `ACHIEVEMENTS`. A reward that isn't in `goods.js` yet is remembered and handed over once it is. They are only for trying things: never for hours, days in a row or spending.
