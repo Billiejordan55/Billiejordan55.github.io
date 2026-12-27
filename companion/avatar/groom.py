@@ -63,8 +63,6 @@ def fit_head(V, F, eyes, points):
     m = dict(top=L['top_of_skull'][2], brow=L['brow_line_middle'][2], front=L['forehead_front'][1], back=L['skull_back'][1], half_width=(L['widest_above_ear_left'][0] - L['widest_above_ear_right'][0]) / 2, centre_x=0.0)
     c = np.array([0, m['front'] + (.055 - MIRA['front']) * (m['back'] - m['front']) / (MIRA['back'] - MIRA['front']), m['brow'] + (1.615 - MIRA['brow']) * (m['top'] - m['brow']) / (MIRA['top'] - MIRA['brow'])])
     h = lists['hairline'] - c; turn = np.abs(np.arctan2(h[:, 0], -h[:, 1])) / math.pi; up = np.arcsin(h[:, 2] / np.linalg.norm(h, axis=1)); m['hairline'] = [float(np.mean(up[np.argsort(np.abs(turn - x))[:4]])) for x in (0, .22, .34, .42, .5, .6, .75, 1)]
-    s = lists['scalp']; low = np.r_[s, lists['hairline']]; low = low[(low[:, 1] > 0) & (low[:, 2] < m['brow'] - .025)]; m['roots'] = low.tolist(); m['crown'] = s[s[:, 2] > m['brow'] - .02].tolist()
-    behind = s[np.abs(s[:, 0]) < .012]; z = m['brow'] - .052; m['tie'] = [0, float(np.interp(z, *behind[behind[:, 1] > .03][np.argsort(behind[behind[:, 1] > .03][:, 2])][:, [2, 1]].T)) + .013, z]
     return V, m, L, lists
 
 def inside(bvh, p): q, n, _, _ = bvh.find_nearest(Vector(p)); return (Vector(p) - q).dot(n)
@@ -79,6 +77,7 @@ def trim(H, G, W, L, lists, bvh, seed=9):
         bad = (P[:, 1] < -.05) & (np.abs(P[:, 0]) < .060) & (P[:, 2] < L['brow_centre_left'][2] + top) & (P[:, 2] > L['pupil_left'][2] - .015)
         if bad.any(): e = t[np.argmax(bad)]; H[i] = np.array([np.interp(np.linspace(0, max(e, .1), POINTS), np.linspace(0, 1, POINTS), H[i][:, c]) for c in range(3)]).T; cut += 1
     low = np.array([inside(bvh, p) for h in H for p in h]).reshape(len(H), -1); sunk = (low < -.0015).any(1) & (G != GROUPS.index('tail')); H, G, W = H[~sunk], G[~sunk], W[~sunk]; print('left out', int(sunk.sum()), 'hairs that ran through the head')
+    over = ((G == GROUPS.index('scalp')) | (G == GROUPS.index('flyaways'))) & ((H[..., 1] < -.05) & (np.abs(H[..., 0]) < .062) & (H[..., 2] < L['brow_centre_left'][2] + .007) & (H[..., 2] > L['pupil_left'][2] - .015)).any(1); H, G, W = H[~over], G[~over], W[~over]
     print('left out', int((~keep).sum()), 'hairs on bare skin; shortened', cut, 'at the brows'); return H, G, W
 
 
@@ -145,12 +144,15 @@ if __name__ == '__main__':
             return V, F
         if a.points:
             V, F = join(found['skin']); E = np.array(join(found['eyes'])[0]); eyes = [(lambda e: e[np.argmin(e[:, 1])])(E[E[:, 0] * s > 0]) for s in (1, -1)]
-            V, marks, L, lists = fit_head(np.array(V), F, eyes, a.points); marks |= dict(fringe_up=.004, fringe_open=.65); head = mesh('head_fit', V, F)
+            V, marks, L, lists = fit_head(np.array(V), F, eyes, a.points); head = mesh('head_fit', V, F)
         else: head = flat('head_rest', found['skin']); over = [flat('jacket_rest', found['brocade'])]
-    record = []; grow_long(head, over, marks, tied=True, record=record); bvh = BVHTree.FromObject(head, bpy.context.evaluated_depsgraph_get()); m = {**MIRA, **(marks or {})}
-    H, G, W = strands(record, bvh, a.count); fixed = outside(H, G, bvh)
-    if a.points: H, G, W = trim(H, G, W, L, lists, bvh)
+    bvh = BVHTree.FromObject(head, bpy.context.evaluated_depsgraph_get()); m = {**MIRA, **(marks or {})}
+    if a.points:
+        from style import style
+        T = np.array([(f[0], f[i], f[i + 1]) for f in F for i in range(1, len(f) - 1)]); H, G = style(V, T, bvh, L, lists, a.count, POINTS); rng = np.random.default_rng(3); s = np.linspace(0, 1, POINTS)
+        W = np.array([FINE[g] for g in GROUPS])[G][:, None] * rng.uniform(.85, 1.12, (len(G), 1)) * (1 - .85 * smooth(.5, 1, s)); fixed = outside(H, G, bvh); H, G, W = trim(H, G, W, L, lists, bvh); np.savez(a.out + '.head.npz', V=V, F=T)
+    else:
+        record = []; grow_long(head, over, marks, tied=True, record=record); H, G, W = strands(record, bvh, a.count); fixed = outside(H, G, bvh)
     c = np.array([m['centre_x'], (m['front'] + m['back']) / 2, (m['top'] + m['brow']) / 2 - .02]); d = H[:, 0] - c; d /= np.linalg.norm(d, axis=1)[:, None]
     uv = np.c_[.5 + np.arctan2(d[:, 0], -d[:, 1]) / (2 * np.pi), .5 + np.arcsin(np.clip(d[:, 2], -1, 1)) / np.pi]
-    if a.points: np.savez(a.out + '.head.npz', V=V, F=np.array([(f[0], f[i], f[i + 1]) for f in F for i in range(1, len(f) - 1)]))
     write(a.out, H, G, W, uv); print('strands', len(H), {g: int((G == i).sum()) for i, g in enumerate(GROUPS)}, 'points moved out of the skin', fixed)
