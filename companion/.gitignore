@@ -1,4 +1,5 @@
 node_modules/
 build/web/
 release/
+models/
 __pycache__/

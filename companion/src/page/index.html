@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mira</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; connect-src 'self' blob: data:; style-src 'self' 'unsafe-inline'">
+<link rel="stylesheet" href="style.css"></head>
+<body data-side="left">
+<canvas id="view" aria-label="Mira, in 3D. Drag to move her, scroll to resize, right-click for more."></canvas>
+<p id="loading" role="status"></p>
+<div id="log" role="log" aria-live="polite"></div>
+<form id="form" hidden>
+  <p id="voice-status" role="status"></p>
+  <div class="row">
+    <button type="button" id="mic" hidden aria-pressed="false">Talk</button>
+    <textarea id="input" rows="1" aria-label="Message"></textarea>
+    <button type="button" id="hush" hidden>Stop</button>
+    <button id="send">Send</button>
+  </div>
+</form>
+<script src="desktop.js"></script>
+</body></html>

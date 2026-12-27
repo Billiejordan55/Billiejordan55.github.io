@@ -1,15 +1,21 @@
 # Companion
 
-A Windows desktop app: a 3D character you chat with by text. She remembers you between sessions and moves when you tell her to.
+Mira, a 3D companion you talk with. She lives in two places that share her body, movement, chat and memory code: a browser page, and the Windows desktop.
 
-- `npm install`, then `npm start` to run, `npm test` to test, `npm run dist` to build the Windows zip.
-- `src/moves.js`: every joint she can move, the built-in moves, and the plain commands answered without a model call.
-- `src/renderer/body.js`: turns joint values into a pose: reaching, balance, walking, face, gaze.
-- `src/renderer/camera.js`: the one camera. Drag orbits, scroll or pinch zooms, right-drag or two fingers slide the view, double-click resets. It has no limits, so it can pass through walls and the floor: see `gone()` in `room.js`. Set `inset` to the pixels that panels cover and she stays centred in the rest.
-- `src/brain.js`: chat, plain English to movement, and memory.
-- Chat, memories and the encrypted key live in the app's data folder on the PC, not here.
+## Windows app
 
-Shortcuts taken for the first version: built-in moves written by hand, no voice in the Windows app, unsigned app.
+She stands on the desktop as a hologram, in a window with no frame and a see-through background. Clicks go through everything except her. Drag moves her, right-drag turns her, scroll resizes her, a click opens the chat, right-click (or the icon by the clock) opens the menu, and Alt+Shift+M hides or shows her.
+
+- `npm install`, `sh get-models.sh` (voice and hearing, about 240 MB), then `npm start` to run, `npm test` to test, `npm run dist` to build the Windows zip.
+- `src/main.js`: the window, menus, encrypted key, and files. It reads the pointer's position and nothing else about the screen. `src/place.js` holds the sums for the window's place and size.
+- `src/page/desktop.js`: the page inside the window. It decides whether the pointer is on her from the picture's own transparency. `pace.js` draws her 30 times a second while nothing happens and 60 otherwise. `holo.js` is the ring, the seat and the lens; the hologram effect is in `src/renderer/film.js` under `CLEAR`.
+- `src/page/local.js` stands in for claude.ai, so `web/mind.js` runs unchanged with the user's API key (`src/claude.js`) and files on the PC (`src/store.js`).
+- `src/speech.js` speaks (Supertonic) and listens (Moonshine) on the PC, in a process of its own that closes after five unused minutes. `src/page/sound.js` gives both the shape `web/voice.js` and `web/talk.js` expect.
+- Her look comes from `web/character.json` and `web/motions.json`. After a change there, rebuild. Raise the number in `web/look.json` with it. "Get her newest look" in the menu compares that number and fetches both from the public page into the data folder, and a copy that won't load is dropped. That works as long as material names and the skeleton stay the same; new materials need a new build.
+- Chats, memories and the encrypted key are in `%APPDATA%\companion`, not here.
+- The app is unsigned, so Windows warns on first start. Anyone sharing it must pass on the voice model's licence, see CREDITS.txt.
+
+Shared code: `src/moves.js` has every joint, the built-in moves and the plain commands. `src/renderer/body.js` turns joint values into a pose. `src/renderer/camera.js` is the browser's camera: drag orbits, scroll or pinch zooms, right-drag or two fingers slide the view, double-click resets. It has no limits, so it can pass through walls and the floor: see `gone()` in `room.js`. Set `inset` to the pixels that panels cover and she stays centred in the rest.
 
 ## Browser version
 
@@ -21,7 +27,7 @@ Memory has four parts, all in the viewer's private storage: `chat` (every messag
 
 A fact with a `day` ("MM-DD") comes round every year. She is told about it from a week ahead to three days after, and `marked` holds the last one she raised, so it comes up once a year. Something in `ahead` is offered only from two days before its date, one per visit, and `asked` stops it coming up twice. She marks both herself with a hidden `[[done: id]]`. The Memories page can edit every item.
 
-Her personality belongs to the user. On a first visit she asks what they'd like her to be. When they tell her in chat, her reply ends with a hidden `[[be: …]]` or `[[name: …]]` tag, which `web/mind.js` saves to the same place as Settings, along with the version before it for "go back". The Windows app changes personality only in Settings.
+Her personality belongs to the user. On a first visit she asks what they'd like her to be. When they tell her in chat, her reply ends with a hidden `[[be: …]]` or `[[name: …]]` tag, which `web/mind.js` saves to the same place as Settings, along with the version before it for "go back".
 
 She replies in the language of the user's latest message, or keeps to one when told ("let's speak Spanish"). Each reply starts with a hidden `[[in: es]]` tag, which sets the language for her voice and the microphone (`web/language.js`). Buttons and menus are English only.
 
@@ -29,7 +35,7 @@ When the user opens the page after four hours or more, she greets them first, to
 
 `web/manner.js` lets her pick up a little of how the user writes: emoji, message length, casual or tidy typing and favourite words. It is worked out on the page from their last 40 messages, with no extra Claude call and nothing extra saved. Her chosen personality always comes first. Emoji are shown but not spoken (`speakable` in `web/voice.js`).
 
-`web/voice.js` is her voice (browser version only). claude.ai speaks and listens (the `tts` and `dictation` page capabilities) and never gives the page any sound, so the mouth is timed from the text and the playback position. `body.mouthShape` carries it to the face (see Her lips). `web/talk.js` keeps the conversation going: one press of Talk turns it on, and she listens again after each answer. That uses the browser's own speech recognition (the `speech` capability, Chrome or Edge). Where that is refused, such as in the Claude desktop app, it falls back to `dictation`, which needs a press for each turn.
+`web/voice.js` is her voice. In the browser, claude.ai speaks and listens (the `tts` and `dictation` page capabilities) and never gives the page any sound, so the mouth is timed from the text and the playback position. `body.mouthShape` carries it to the face (see Her lips). `web/talk.js` keeps the conversation going: one press of Talk turns it on, and she listens again after each answer. That uses the browser's own speech recognition (the `speech` capability, Chrome or Edge). Where that is refused, such as in the Claude desktop app, it falls back to `dictation`, which needs a press for each turn.
 
 Calls are Talk with the microphone left open while she speaks. `web/echo.js` drops her own words when the microphone picks them up, so only the viewer can interrupt her. The page can't filter the sound itself, so headphones work best. `web/delivery.js` sets the speed of each line and the pause before it. Calls need the browser's recognition, so Chrome or Edge.
 

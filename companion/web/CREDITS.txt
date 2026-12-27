@@ -4,9 +4,11 @@ Recorded acrobatics, jumps and salsa (also in web/motions.json, names starting c
 The user's own characters and their recorded motion (web/you): Male_Adult_07 and Female_Adult_14 from the same library, made by avatar/you.py and motion/you.py (MIT, notice below).
 Her other outfits (web/wardrobe): clothes and fabrics made for this project by wardrobe/build.py. The bare arms, midriff and legs are from Sports_Female_01, and the shoes from Female_Adult_12, 07 and 15, all in the Rocketbox library (MIT, notice below).
 Eyes, hair, jacket, textures for them and lighting: made for this project (avatar/ and src/renderer/look.js).
+Software: Electron (MIT), three.js (MIT), Anthropic SDK (MIT).
+Windows app, speech: sherpa-onnx (Apache 2.0) with ONNX Runtime (MIT); Moonshine English speech recognition by Moonshine AI (MIT); Silero VAD (MIT).
+Windows app, her voice: Supertonic 2 by Supertone Inc. The code is MIT; the voice model is under the OpenRAIL-M licence, https://huggingface.co/Supertone/supertonic-2/blob/main/LICENSE, whose use restrictions apply to anyone using it. Her voice is machine-generated.
 Ruby the dog: shape and skeleton from dm_control, github.com/google-deepmind/dm_control, Copyright The dm_control Authors, Apache License 2.0 (web/dog/LICENSE.txt). Changed here by dog/convert.py: new proportions, ears, eyelids, collar and coat. Her movement and fur are made for this project.
 Music (web/music/): written and played by code made for this project (music/make.py). No samples, recordings or outside tunes.
-Software: Electron (MIT), three.js (MIT), Anthropic SDK (MIT), Zod (MIT).
 
 Microsoft Rocketbox
 MIT License

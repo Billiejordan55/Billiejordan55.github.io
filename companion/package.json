@@ -1,20 +1,20 @@
 {
   "name": "companion",
-  "version": "0.1.0",
-  "description": "A 3D companion you can talk to",
+  "version": "0.2.1",
+  "description": "Mira on the Windows desktop",
   "main": "src/main.js",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "build": "esbuild src/renderer/app.js --bundle --format=iife --minify --outfile=build/web/app.js && cp src/renderer/index.html src/renderer/style.css build/web/ && cp assets/character-web.glb build/web/character.glb && cp -r web/room web/motions.json web/words.txt build/web/",
+    "build": "mkdir -p build/web && esbuild src/page/desktop.js src/page/settings.js --bundle --format=iife --minify --outdir=build/web && cp src/page/*.html src/page/*.css src/page/worklet.js web/character.json web/motions.json web/words.txt web/look.json build/web/",
     "start": "npm run build && electron .",
-    "dist": "npm run build && electron-builder --win zip --x64"
+    "dist": "npm run build && npm install --no-save --force --os=win32 --cpu=x64 sherpa-onnx-win-x64@2.0.4 && electron-builder --win zip --x64"
   },
   "author": "Jordan",
   "license": "ISC",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
     "three": "^0.188.0",
-    "zod": "^4.6.7"
+    "sherpa-onnx-node": "2.0.4"
   },
   "devDependencies": {
     "electron": "^45.8.2",
