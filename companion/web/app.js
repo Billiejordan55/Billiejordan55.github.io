@@ -5,7 +5,7 @@ import { dress, setTheScene, keepPace } from './renderer/look.js';
 import { Film } from './renderer/film.js';
 import { FollowCamera } from './renderer/camera.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
-import { Mind, explain, opening } from './mind.js';
+import { Mind, explain, opening, dayPart } from './mind.js';
 import { DEFAULTS } from './prompts.js';
 import { ROOMS, buildStore, paintRoom } from './shop.js';
 import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
@@ -107,7 +107,7 @@ const showRoom = buildStore($('shelves'), {
   onRoom: id => { mind.savePerson({ room: id }); if (scene) paintRoom(scene, id); showRoom(id); },
   onItem: (item, art) => { $('item-art').replaceChildren(art); $('item-name').textContent = item.name; $('item-about').textContent = item.about; $('item-buy').textContent = item.on ? 'Wearing now' : `Buy for ${item.price}`; $('item').showModal(); },
 });
-const MOVES = { wave: 'Wave', wave_big: 'Big wave', cheer: 'Cheer', laugh: 'Laugh', laugh_hard: 'Laugh hard', giggle: 'Giggle', face_smile: 'Smile', face_wink: 'Wink', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', hug: 'Hug', think: 'Think', tuck_hair: 'Tuck hair', look_around: 'Look around', stretch: 'Stretch', yawn: 'Yawn', roll_neck: 'Roll neck', act_annoyed: 'Annoyed', dance: 'Dance', dance_silly: 'Silly dance', dance_wild: 'Wild dance', spin: 'Spin', bow: 'Bow', sit: 'Sit', crouch: 'Crouch', lie_down: 'Lie down', REST: 'Stand normally' };
+const MOVES = { wave: 'Wave', wave_big: 'Big wave', cheer: 'Cheer', laugh: 'Laugh', laugh_hard: 'Laugh hard', giggle: 'Giggle', face_smile: 'Smile', face_wink: 'Wink', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', hug: 'Hug', think: 'Think', tuck_hair: 'Tuck hair', look_around: 'Look around', stretch: 'Stretch', yawn: 'Yawn', roll_neck: 'Roll neck', act_annoyed: 'Annoyed', dance: 'Dance', dance_silly: 'Silly dance', dance_wild: 'Wild dance', spin: 'Spin', handstand: 'Handstand', cartwheel: 'Cartwheel', backflip: 'Backflip', splits: 'Splits', push_ups: 'Push-ups', bow: 'Bow', sit: 'Sit', crouch: 'Crouch', lie_down: 'Lie down', REST: 'Stand normally' };
 $('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRARY[m]).map(([m, name]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => perform(m) })));
 $('open-moves').onclick = () => { const open = $('moves').hidden; $('moves').hidden = !open; $('open-moves').setAttribute('aria-expanded', open); $('log').scrollTop = $('log').scrollHeight; aim(); };
 
@@ -147,8 +147,9 @@ function greet() { mind.opening = mind.justMet ? opening(mind.person.name) : nul
 // They have been away a while, so she speaks first and picks up where they left off.
 async function comeBack() {
   if (sending || !mind.cameBack || mind.looking) return;
-  const bubble = add('them waiting', '…'), line = await mind.welcomeBack();
+  const old = mind.unanswered && [...log.querySelectorAll('.them')].at(-1), bubble = add('them waiting', '…'), line = await mind.welcomeBack();
   if (!line) { bubble.remove(); return; }
+  old?.remove(); if (body && !body.busy) perform(/night|late/.test(dayPart()) ? 'face_smile' : 'wave');
   bubble.className = 'them'; bubble.textContent = line; log.scrollTop = log.scrollHeight;
   if (screen !== 'chat') document.querySelector('[data-go=chat]').classList.add('new');
   // A browser stays silent until the page has been clicked, so before that the line is only shown.
@@ -199,7 +200,7 @@ async function send(spoken = false) {
     if (LIBRARY[tag] && body && !commanded && !body.busy) perform(tag); // never cuts across something the user asked for
   });
   try {
-    await mind.reply(text, d => read(d, false)); read('', true); if (started && screen !== 'chat') document.querySelector('[data-go=chat]').classList.add('new');
+    await mind.reply(text, d => read(d, false), { spoken }); read('', true); if (started && screen !== 'chat') document.querySelector('[data-go=chat]').classList.add('new');
     if (started) { bubble.textContent = bubble.textContent.trimEnd(); if (speech) speaking = speech.end().then(r => spoke(r, bubble)); } else bubble.remove();
     const to = mind.changeFrom(changes); if (to) change(to);
   } catch (e) {
