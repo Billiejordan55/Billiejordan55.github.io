@@ -10,7 +10,7 @@ const swap = (text, from, to) => { if (!text.includes(from)) throw new Error(`th
 const SKIN_LIGHT = swap(LIGHT, 'vec3 irradiance = dotNL * directLight.color;', `vec3 irradiance = dotNL * directLight.color;
   float graze = mix( 0.22, 1.0, smoothstep( -0.85, 0.0, dot( directLight.direction, geometryViewDir ) ) ); irradiance *= graze;
   vec3 seen = vec3( dot( normalize( mix( geometryNormal, skinSmooth, 0.85 ) ), directLight.direction ), dot( normalize( mix( geometryNormal, skinSmooth, 0.55 ) ), directLight.direction ), dot( normalize( mix( geometryNormal, skinSmooth, 0.30 ) ), directLight.direction ) );
-  vec3 creep = vec3( 0.30, 0.11, 0.06 );
+  vec3 creep = mix( vec3( 0.30, 0.11, 0.06 ), vec3( 0.10, 0.08, 0.07 ), skinInside );
   vec3 skinIrradiance = saturate( ( seen + creep ) / ( ( 1.0 + creep ) * ( 1.0 + creep ) ) ) * directLight.color * graze;`)
   .replace(/reflectedLight\.directDiffuse \+= irradiance \* BRDF_Lambert/g, 'reflectedLight.directDiffuse += skinIrradiance * BRDF_Lambert');
 
@@ -30,7 +30,9 @@ export function skin(o) {
       ${face ? `vec2 at = ( vMapUv * 2048.0 - vec2( 655.0, 389.0 ) ) / 738.0; vec2 rim = min( at, 1.0 - at ); skinNear = smoothstep( 0.0, 0.10, min( rim.x, rim.y ) );
       vec3 closeUp = texture2D( closeMap, at ).rgb, fineUp = texture2D( fineMap, at ).rgb;
       diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * closeUp, skinNear ); skinFine = mix( skinFine, vec3( fineUp.xy * 2.0 - 1.0, fineUp.z ), skinNear );
-      if ( vMapUv.x < 0.225 && vMapUv.y > 0.59 ) { float pale = smoothstep( 0.10, 0.30, diffuseColor.g ); diffuseColor.rgb = mix( diffuseColor.rgb * vec3( 3.2, 2.0, 2.0 ) + vec3( 0.05, 0.012, 0.014 ), diffuseColor.rgb * vec3( 1.05, 1.08, 1.1 ), pale ); skinFine = vec3( 0.0, 0.0, 0.2 ); skinInside = 1.0; } // inside the mouth: wet, and red enough to survive the dark` : ''}`);
+      if ( vMapUv.x < 0.225 && vMapUv.y > 0.59 ) { // Teeth are ivory whatever the light. The blurred picture tells a gap between teeth from the gum round them.
+        float pale = smoothstep( 0.07, 0.17, texture2D( map, vMapUv, 2.5 ).g ), tone = dot( diffuseColor.rgb, vec3( 0.25, 0.6, 0.15 ) );
+        diffuseColor.rgb = mix( diffuseColor.rgb * vec3( 3.2, 2.0, 2.0 ) + vec3( 0.05, 0.012, 0.014 ), vec3( 1.08, 1.0, 0.88 ) * ( 0.10 + tone * 0.95 ), pale ); skinFine = vec3( 0.0, 0.0, 0.2 ); skinInside = 1.0; } // inside the mouth: wet, and red enough to survive the dark` : ''}`);
     f = swap(f, '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp( roughnessFactor + ( skinFine.z - 0.5 ) * 0.75, 0.24, 0.9 );');
     f = swap(f, '#include <normal_fragment_maps>', `skinSmooth = normal;
       #include <normal_fragment_maps>
