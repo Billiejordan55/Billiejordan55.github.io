@@ -216,7 +216,7 @@ for side in (0, 1):
         for j in range(M + 1):
             h = j / M; H = .052 + .008 * back; out = Vector((p.x, p.y - cx.y, 0)).normalized()
             gap = .02 * h * max(0, 1 - min(u, 1 - u) / .06)  # the two front corners lean apart
-            q = p + Vector((0, .006 * h, 0)) + Vector((0, 0, (H - .012 * max(0, 1 - min(u, 1 - u) / .03) ** 2) * h - .006)) - out * (.010 * math.sin(h * 1.6) * (1 - .4 * back) + .003 * side - .001)
+            q = p + Vector((0, .006 * h, 0)) + Vector((0, 0, (H - .012 * max(0, 1 - min(u, 1 - u) / .03) ** 2) * h - .006)) - out * (.010 * math.sin(h * 1.6) * (1 - .4 * back) * (1 - 1.5 * max(0, 1 - min(u, 1 - u) / .13)) + .003 * side - .001)
             q.x += gap * (1 if u < .5 else -1); col.append(bm.verts.new(q))
         row.append(col)
     G.append(row)
@@ -301,6 +301,7 @@ class Ribbons:
         me = bpy.data.meshes.new(name); s.bm.to_mesh(me); s.bm.free(); o = bpy.data.objects.new(name, me); scene.collection.objects.link(o); flat_weights(o, 'Head'); return o
 R = Ribbons(); out_from = lambda c: (lambda p: (p - c).normalized())
 U = rnd.uniform
+smooth = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(min(1, max(0, (v - a) / (b - a))))
 def bez(P, n): 
     r = []
     for i in range(n):
@@ -329,14 +330,23 @@ for i in range(190):
 for i in range(26):  # ends escaping the knot
     d = Vector((U(-1, 1), U(-.1, 1), U(-.5, 1))).normalized(); a = K + d * .036; l = U(.03, .075)
     R.add(bez([a - d * .01, a + d * l * .6, a + d * l + Vector((U(-.02, .02), U(0, .02), -l * U(.2, .9)))], 7), U(.006, .012), rnd.randrange(4, 8), out_from(K), .2, U(-1, 1))
-# Fringe: falls from above the hairline to the brows, parting a little and longer at the sides.
+# Down along the hairline: fine short hairs, so the forehead doesn't end at a hard edge.
+for i in range(300):
+    a = U(-1.45, 1.45); s = hairline(a) + Vector((U(-.02, .02), 0, -U(.02, .10))); e = (TIE - mid).normalized(); far = U(.14, .32); start = skin(s, .0006)
+    R.add([start] + [skin(s.normalized().lerp(e, far * t) + Vector((U(-.004, .004), 0, .10 * t)), .0008 + .0035 * t) for t in (.2, .4, .6, .8, 1)], U(.005, .011), rnd.choice([4, 5, 5, 6, 6, 7]), out_from(mid), .5, U(-.2, .2))
+# Fringe: a few wispy locks falling from a soft middle parting, short over the forehead and longer toward the cheekbones.
 face_y = lambda X, Z: (bvh.ray_cast(Vector((X, -.4, Z)), Vector((0, 1, 0)))[0] or Vector((X, .02, Z))).y
-for i in range(160):
-    x = U(-1, 1); side = 1 if x > 0 else -1; q = abs(x); root = skin(Vector((x * .50 + U(-.05, .05), -.30 - U(0, .45), .92)), .007 + U(0, .004))
-    drop = 1.624 + U(-.008, .012) + .016 * max(0, 1 - q / .22) - .052 * max(0, q - .5) / .5
-    tx = side * (.004 + .070 * q ** .9) + U(-.006, .006); front = lambda X, Z, l: Vector((X, face_y(X, Z) - l, Z)); l = U(.004, .014)
-    P = [root, Vector((x * .046, face_y(x * .046, 1.70) - .016 - l * .5, 1.722 - .010 * q)), front(x * .052 + side * .002, 1.682, .016 + l * .5), front(tx * .90, .5 * (drop + 1.672), .009 + l * .6), front(tx * 1.02 + side * U(0, .008), drop, .005 + l * .5)]
-    R.add(bez(P, 15), U(.004, .010), rnd.choice([3, 4, 4, 5, 5, 5, 6, 6, 7]), out_from(mid), .35, U(-.35, .35))
+front = lambda X, Z, l: Vector((X, face_y(X, Z) - l, Z))
+LOCKS = [(side, q, U(-.010, .010), U(-.005, .005), U(.003, .010)) for side in (1, -1) for q in (.10, .24, .36, .50, .62, .74, .86, .96)]
+for side, q, dz, dx, l in LOCKS:  # hairs of one lock share a path, and spread a little toward the tip
+    for i in range(int(5 + 9 * q)):
+        x = side * q + U(-.10, .10); root = skin(Vector((x * .42 + U(-.03, .03), -.34 - U(0, .40), .92)), .003 + U(0, .003)); own = U(0, .008)
+        drop = 1.636 + dz + U(-.016, .016) - .050 * smooth(.35, 1, q); tx = side * (.008 + .066 * q ** .85) + dx + U(-.009, .009); bow = U(.8, 1.2)
+        P = [root, Vector((x * .050, face_y(x * .050, 1.70) - .015 * bow, 1.722 - .010 * q)), front(x * .058 + side * .003, 1.684, .015 * bow + own * .4), front(tx * .92, .5 * (drop + 1.674), .008 + l + own * .5), front(tx * 1.03 + side * U(-.002, .007), drop, .003 + l + own * .5)]
+        R.add(bez(P, 16), U(.0025, .0075), rnd.choice([4, 5, 5, 6, 6, 6, 7, 7]), out_from(mid), .30, U(-.35, .35))
+for i in range(34):  # single stray hairs across the forehead
+    x = U(-1, 1); root = skin(Vector((x * .4, -.5, .92)), .004); tx = x * .06 + U(-.012, .012); drop = U(1.622, 1.655)
+    R.add(bez([root, Vector((x * .05, face_y(x * .05, 1.70) - .019, 1.724)), front(x * .055, 1.68, .018), front(tx, drop, .007)], 14), U(.002, .004), 7, out_from(mid), .4, U(-.4, .4))
 # Temples: short pieces joining the fringe to the swept-back hair.
 for sd in (1, -1):
     for i in range(46):

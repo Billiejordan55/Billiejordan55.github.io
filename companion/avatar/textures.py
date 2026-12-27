@@ -31,21 +31,21 @@ IR, PU = 27.5, 9.5
 rays = gaussian_filter(rng.standard_normal((64, 1440)), (6, 1.1), mode='wrap'); rays += .7 * gaussian_filter(rng.standard_normal((64, 1440)), (14, 3), mode='wrap') * 2; rays /= rays.std()
 k = np.clip((ang - PU) / (IR - PU), 0, 1); ray = map_coordinates(rays, [k * 63, (t / (2 * np.pi) % 1) * 1439], order=1, mode='wrap')
 mix = lambda A, B, w: np.asarray(A, np.float32) * (1 - w[..., None]) + np.asarray(B, np.float32) * w[..., None]
-amber, green, rim = (.50, .29, .10), (.33, .34, .17), (.07, .08, .06)
-iris = mix(amber, green, np.clip((k + ray * .10 - .30) / .35, 0, 1)); iris = iris * (1 + .30 * ray[..., None]) * (1.15 - .25 * k[..., None])
+amber, green, rim = (.40, .235, .10), (.285, .24, .125), (.075, .075, .06)
+iris = mix(amber, green, np.clip((k + ray * .10 - .30) / .35, 0, 1)); iris = iris * (1 + .24 * ray[..., None]) * (1.15 - .25 * k[..., None])
 iris = mix(iris, rim, np.clip((k - .80) / .20, 0, 1) ** 1.3 * .9); iris = mix((.008, .007, .007), iris, np.clip((ang - PU + .5) / 1.4 + ray * .06, 0, 1))
-scl = mix((.80, .76, .72), (.62, .40, .34), np.clip((ang - 42) / 50, 0, 1)); v = np.zeros((n, n), np.float32)
+scl = mix((.77, .735, .70), (.62, .40, .34), np.clip((ang - 42) / 50, 0, 1)); v = np.zeros((n, n), np.float32)
 vi = Image.new('L', (n, n)); dr = ImageDraw.Draw(vi)
 for _ in range(110):
     th = rng.uniform(0, 2 * np.pi); q = .30; pts = []
     while q > rng.uniform(.10, .16): pts.append((n / 2 + q * n * np.cos(th), n / 2 + q * n * np.sin(th))); q -= .006; th += rng.normal(0, .035)
     if len(pts) > 1: dr.line(pts, fill=int(rng.uniform(40, 130)), width=int(rng.integers(1, 3)))
 v = np.asarray(vi.filter(ImageFilter.GaussianBlur(1)), np.float32) / 255; scl = mix(scl, (.62, .20, .16), v * .55 * np.clip((ang - 32) / 25, 0, 1))
-save(mix(iris, scl, 1 / (1 + np.exp(-(ang - IR) / .55))), 'eye.png')
+save(mix(iris, scl, 1 / (1 + np.exp(-(ang - IR) / 1.0))), 'eye.png')
 
 # Hair: eight locks side by side, root at the top, dense to wispy.
 W, H = 256, 2048; img = np.zeros((H, W * 8, 4), np.float32)
-base = np.array([.20, .125, .082]); warm = np.array([.40, .255, .155])
+base = np.array([.175, .118, .084]); warm = np.array([.36, .245, .160])
 for c in range(8):
     dense = [190, 150, 110, 80, 52, 34, 20, 9][c]; layer = Image.new('RGBA', (W * 2, H), (0, 0, 0, 0)); cols = np.zeros((H, W, 3), np.float32); A = np.zeros((H, W), np.float32)
     lay = Image.new('L', (W * 2, H)); 
@@ -56,9 +56,9 @@ for c in range(8):
         P = [(float(a), float(b * H)) for a, b in zip(xs, ys)]; d1.line(P, fill=255, width=w); d2.line(P, fill=float(tone), width=w)
     A = np.asarray(lay.filter(ImageFilter.GaussianBlur(.6)).resize((W, H), Image.LANCZOS), np.float32) / 255
     T = np.asarray(D.resize((W, H), Image.BILINEAR), np.float32); yy = np.linspace(0, 1, H)[:, None]
-    A *= np.clip(yy / .09, 0, 1) if c > 2 else np.clip(yy / .01, 0, 1)
+    A *= np.clip(yy / .10, 0, 1) if c > 2 else np.clip(yy / .05, 0, 1) ** .7
     rgb = base * (.35 + 1.25 * T[..., None]) + (warm - base) * (T[..., None] * (.25 + .75 * yy[..., None] ** 1.3)) * .9
-    fill = base * .8; known = np.clip(A * 3, 0, 1)[..., None]; img[:, c * W:(c + 1) * W, :3] = rgb * known + fill * (1 - known); img[:, c * W:(c + 1) * W, 3] = np.clip(A * 1.15, 0, 1)
+    rgb = rgb * [1, 1, 1.05, 1.15, 1.35, 1.6, 1.8, 2.0][c]; fill = base * [.8, .8, .85, .95, 1.1, 1.3, 1.5, 1.7][c]  # single hairs let more light through ; known = np.clip(A * 3, 0, 1)[..., None]; img[:, c * W:(c + 1) * W, :3] = rgb * known + fill * (1 - known); img[:, c * W:(c + 1) * W, 3] = np.clip(A * 1.15, 0, 1)
 save(img, 'hair.png')
 
 # Brocade: our own scrolling leaf and blossom pattern, tiling, woven in gold on black with red flowers.
