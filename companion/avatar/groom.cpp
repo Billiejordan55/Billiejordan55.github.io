@@ -3,6 +3,7 @@
 #include <Alembic/AbcGeom/All.h>
 #include <Alembic/AbcCoreOgawa/All.h>
 #include <cstdio>
+#include <string>
 #include <vector>
 using namespace Alembic::AbcGeom;
 
@@ -12,12 +13,13 @@ static void version(OCompoundProperty at) {
 }
 
 int main(int argc, char** argv) {
-  if (argc != 3) { std::puts("usage: write_groom in.strands out.abc"); return 2; }
+  if (argc < 3) { std::puts("usage: write_groom in.strands out.abc [group names]"); return 2; }
   FILE* f = std::fopen(argv[1], "rb"); int32_t head[2]; if (!f || std::fread(head, 4, 2, f) != 2) { std::puts("cannot read the strands"); return 1; }
   const size_t n = head[0], k = head[1]; std::vector<int32_t> group(n); std::vector<V2f> uv(n); std::vector<V3f> P(n * k); std::vector<float> W(n * k);
   if (std::fread(group.data(), 4, n, f) != n || std::fread(uv.data(), 8, n, f) != n || std::fread(P.data(), 12, n * k, f) != n * k || std::fread(W.data(), 4, n * k, f) != n * k) { std::puts("the file is cut short"); return 1; }
   std::fclose(f);
-  const char* names[] = {"scalp", "tail", "fringe", "face", "flyaways"};
+  std::vector<std::string> names(argv + 3, argv + argc); if (names.empty()) names = {"scalp", "tail", "fringe", "face", "flyaways"};
+  for (int32_t g : group) if (g < 0 || size_t(g) >= names.size()) { std::puts("a group has no name"); return 1; }
   OArchive archive(Alembic::AbcCoreOgawa::WriteArchive(), argv[2]); OXform top(archive.getTop(), "groom"); { XformSample x; top.getSchema().set(x); } version(top.getSchema().getArbGeomParams());
   int32_t id = 0;
   for (size_t a = 0; a < n;) {

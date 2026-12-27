@@ -1,7 +1,8 @@
 # Turns Mira's hair (hair.py) into single hairs for an Unreal groom: strips become soft clumps of fine, tapering strands rooted on the scalp.
 #   python avatar/groom.py assets/character.glb out.strands [--head head.obj] [--marks marks.json] [--count 45000]
 #   python avatar/groom.py assets/character.glb out.strands --points head_points.txt    grown on another head, known only by a few hundred points
-#   write_groom out.strands out.abc          (groom.cpp, needs the Alembic library)
+#       --brows brows.strands also makes eyebrows, if the points file has brow_inner_, brow_centre_ and brow_outer_ labels for left and right
+#   write_groom out.strands out.abc [group names]          (groom.cpp, needs the Alembic library)
 # --head is another head to grow it on, an OBJ in Unreal's mesh space (centimetres, z up, facing +y, her left at +x), and marks.json its measurements
 # in the same space: top, brow, front, back, half_width, centre_x, as described in hair.py. Without them the hair is grown on Mira's own head.
 import argparse, json, math, os, sys
@@ -57,6 +58,7 @@ def fit_head(V, F, eyes, points):
         mine[f'pupil_{name}'] = np.array(eyes[0 if s > 0 else 1]); e = ear(s); out = e[np.argmax(e[:, 0] * s)]; mine[f'widest_above_ear_{name}'] = hit((s * .4, float(out[1]) - .01, MIRA['brow'] + .012), (-s, 0, 0))
     names = [n for n in mine if n in L]; a, b = np.array([mine[n] for n in names]), np.array([L[n] for n in names]); A = np.linalg.lstsq(np.c_[a, np.ones(len(a))], b, rcond=None)[0]; V = np.c_[V, np.ones(len(V))] @ A; a = np.c_[a, np.ones(len(a))] @ A
     go = warp(a, b, .02); V = go(V); goal = np.concatenate([lists[k] for k in ('scalp', 'forehead', 'around_ears_skin', 'neck_skin')])
+    goal = np.r_[goal, [L[k] for k in L if k.startswith('brow_') and k != 'brow_line_middle']]
     for step in range(6):
         t = BVHTree.FromPolygons([Vector(v) for v in V], F); near = np.array([t.find_nearest(Vector(g))[0] for g in goal]); gap = np.linalg.norm(goal - near, axis=1); ok = gap < .03; V = warp(np.r_[near[ok], b], np.r_[goal[ok], b], .003)(V)
     t = BVHTree.FromPolygons([Vector(v) for v in V], F); gap = np.array([t.find_nearest(Vector(g))[3] for g in goal]) * 1000; print('the fitted head misses the measured points by %.2f mm on average, %.2f mm at most' % (gap.mean(), gap.max()))
@@ -67,18 +69,16 @@ def fit_head(V, F, eyes, points):
 
 def inside(bvh, p): q, n, _, _ = bvh.find_nearest(Vector(p)); return (Vector(p) - q).dot(n)
 
-def trim(H, G, W, L, lists, bvh, seed=9):
-    """Leaves out hairs whose roots are on bare skin, and ends fringe hairs before they reach a brow or an eye."""
-    from scipy.spatial import cKDTree
-    rng = np.random.default_rng(seed); hair = cKDTree(np.r_[lists['scalp'], lists['hairline']]); edge = cKDTree(lists['hairline']); bare = cKDTree(np.concatenate([lists[k] for k in ('forehead', 'around_ears_skin', 'neck_skin')])); r = H[:, 0]
-    keep = (G == GROUPS.index('tail')) | (hair.query(r)[0] <= bare.query(r)[0]) | (edge.query(r)[0] < rng.uniform(0, .006, len(r))); H, G, W = H[keep], G[keep], W[keep]; cut = 0
+def trim(H, G, W, L, bvh, seed=9):
+    """Leaves out hairs that run through the head or over a brow or an eye, and ends fringe hairs before they reach a brow or an eye."""
+    rng = np.random.default_rng(seed); cut = 0
     for i in np.flatnonzero((G == GROUPS.index('fringe')) | (G == GROUPS.index('face'))):
         t = np.linspace(0, 1, 160); P = np.array([np.interp(t, np.linspace(0, 1, POINTS), H[i][:, c]) for c in range(3)]).T; top = rng.uniform(.005, .010)
         bad = (P[:, 1] < -.05) & (np.abs(P[:, 0]) < .060) & (P[:, 2] < L['brow_centre_left'][2] + top) & (P[:, 2] > L['pupil_left'][2] - .015)
         if bad.any(): e = t[np.argmax(bad)]; H[i] = np.array([np.interp(np.linspace(0, max(e, .1), POINTS), np.linspace(0, 1, POINTS), H[i][:, c]) for c in range(3)]).T; cut += 1
     low = np.array([inside(bvh, p) for h in H for p in h]).reshape(len(H), -1); sunk = (low < -.0015).any(1) & (G != GROUPS.index('tail')); H, G, W = H[~sunk], G[~sunk], W[~sunk]; print('left out', int(sunk.sum()), 'hairs that ran through the head')
-    over = ((G == GROUPS.index('scalp')) | (G == GROUPS.index('flyaways'))) & ((H[..., 1] < -.05) & (np.abs(H[..., 0]) < .062) & (H[..., 2] < L['brow_centre_left'][2] + .007) & (H[..., 2] > L['pupil_left'][2] - .015)).any(1); H, G, W = H[~over], G[~over], W[~over]
-    print('left out', int((~keep).sum()), 'hairs on bare skin; shortened', cut, 'at the brows'); return H, G, W
+    over = ((G == GROUPS.index('scalp')) | (G == GROUPS.index('flyaways'))) & ((H[..., 1] < -.05) & (np.abs(H[..., 0]) < .054) & (H[..., 2] < L['brow_centre_left'][2] + .007) & (H[..., 2] > L['pupil_left'][2] - .015)).any(1); H, G, W = H[~over], G[~over], W[~over]
+    print('left out', int(over.sum()), 'hairs over the brows; shortened', cut, 'above them'); return H, G, W
 
 
 def even(pts, n):
@@ -126,10 +126,10 @@ def write(path, H, G, W, uv):
     """count, points per hair; then for each hair sorted by group: group, root uv, points (Unreal cm), thickness."""
     order = np.argsort(G, kind='stable')
     with open(path, 'wb') as f:
-        np.array([len(H), POINTS], np.int32).tofile(f); G[order].astype(np.int32).tofile(f); uv[order].astype(np.float32).tofile(f); to_unreal(H[order]).astype(np.float32).tofile(f); W[order].astype(np.float32).tofile(f)
+        np.array([len(H), H.shape[1]], np.int32).tofile(f); G[order].astype(np.int32).tofile(f); uv[order].astype(np.float32).tofile(f); to_unreal(H[order]).astype(np.float32).tofile(f); W[order].astype(np.float32).tofile(f)
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('model'); ap.add_argument('out'); ap.add_argument('--head'); ap.add_argument('--marks'); ap.add_argument('--points'); ap.add_argument('--count', type=int, default=45000); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument('model'); ap.add_argument('out'); ap.add_argument('--head'); ap.add_argument('--marks'); ap.add_argument('--points'); ap.add_argument('--brows'); ap.add_argument('--count', type=int, default=45000); a = ap.parse_args()
     bpy.ops.wm.read_factory_settings(use_empty=True); marks = None; over = []
     if a.head:
         head = mesh('head', *read_obj(a.head)); marks = {k: v * (-.01 if k in ('front', 'back') else .01) for k, v in json.load(open(a.marks)).items()} if a.marks else None
@@ -149,8 +149,11 @@ if __name__ == '__main__':
     bvh = BVHTree.FromObject(head, bpy.context.evaluated_depsgraph_get()); m = {**MIRA, **(marks or {})}
     if a.points:
         from style import style
-        T = np.array([(f[0], f[i], f[i + 1]) for f in F for i in range(1, len(f) - 1)]); H, G = style(V, T, bvh, L, lists, a.count, POINTS); rng = np.random.default_rng(3); s = np.linspace(0, 1, POINTS)
-        W = np.array([FINE[g] for g in GROUPS])[G][:, None] * rng.uniform(.85, 1.12, (len(G), 1)) * (1 - .85 * smooth(.5, 1, s)); fixed = outside(H, G, bvh); H, G, W = trim(H, G, W, L, lists, bvh); np.savez(a.out + '.head.npz', V=V, F=T)
+        T = np.array([(f[0], f[i], f[i + 1]) for f in F for i in range(1, len(f) - 1)]); H, G, thin = style(V, T, bvh, L, lists, a.count, POINTS); rng = np.random.default_rng(3); s = np.linspace(0, 1, POINTS)
+        if a.brows:
+            from style import brows
+            b, g, t = brows(L, lists, bvh); write(a.brows, b, g, .0060 * t[:, None] * (1 - .80 * smooth(.45, 1, np.linspace(0, 1, b.shape[1]))), np.c_[np.clip(.5 + b[:, 0, 0] * 6, 0, 1), np.clip((b[:, 0, 2] - L['brow_line_middle'][2]) * 30 + .5, 0, 1)]); print('brow hairs', len(b))
+        W = np.array([FINE[g] for g in GROUPS])[G][:, None] * (thin * rng.uniform(.85, 1.12, len(G)))[:, None] * (1 - .85 * smooth(.5, 1, s)); fixed = outside(H, G, bvh); H, G, W = trim(H, G, W, L, bvh); np.savez(a.out + '.head.npz', V=V, F=T)
     else:
         record = []; grow_long(head, over, marks, tied=True, record=record); H, G, W = strands(record, bvh, a.count); fixed = outside(H, G, bvh)
     c = np.array([m['centre_x'], (m['front'] + m['back']) / 2, (m['top'] + m['brow']) / 2 - .02]); d = H[:, 0] - c; d /= np.linalg.norm(d, axis=1)[:, None]
