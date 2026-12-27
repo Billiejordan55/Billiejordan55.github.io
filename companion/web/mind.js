@@ -71,7 +71,7 @@ export const opening = (name, now) => `${HELLO[dayPart(now)] ?? 'Hi'}, I’m ${n
 const OPENING_RULES = said => `The two of you have just met, and you opened with: "${said}" If they answer it, even in a few words, become that. If they talk about something else, go along with it and don't ask again.`;
 
 // Tags that are acted on and never kept in the conversation.
-const HIDDEN = /\[\[(open|do|go|remember|forget|done|be|name|in|language):[\s\S]*?\]\]/g;
+const HIDDEN = /\[\[(open|do|go|wear|remember|forget|done|be|name|in|language):[\s\S]*?\]\]/g;
 const usable = l => l.m.content && (!l.m.off || l.m.here);
 const tidy = (t, max) => typeof t === 'string' ? t.replace(/\[\[[\s\S]*?\]\]|\[\[|\]\]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
@@ -97,6 +97,7 @@ export class Mind {
       const { db, gate } = guard(store); this.vault = new Vault({ db: store, id, gate, storage: browserStore() }); // backup, reset and undo
       const mine = db.collection(`data/users/${id}`), lists = `data/users/${id}/lists`;
       this.settings = mine.doc('settings'); // see settings.js
+      this.achievements = mine.doc('achievements');
       this.wallet = mine.doc('wallet'); // play money, see wallet.js
       const list = n => db.collection(`${lists}/${n}`);
       this.db = { person: mine.doc('person'), memory: list('memory'), chat: list('chat'), past: list('past'), ahead: list('ahead') };

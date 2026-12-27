@@ -72,6 +72,14 @@ To rebuild the two characters: `python avatar/you.py <Rocketbox checkout> web/yo
 
 `avatar/` builds the character in Blender from the Microsoft Rocketbox avatars plus hair, eyes and a jacket made here: run `textures.py`, `face.py` (the close-up face pictures), `build.py`, then `pack.py`, then `node glb-to-gltf.mjs`. After that, set `CHARACTER_BYTES` in `web/app.js` to the size of `web/character.json`. `src/renderer/look.js` holds the lighting, `skin.js` how light behaves on her skin, eyes and hair, and `film.js` the camera finish. The face uses ARKit shape names plus `viseme_*`.
 
+## Her wardrobe
+
+The jacket is part of her model. Every other outfit is fetched when she first puts it on, and swapped for the last one in a single frame, so she is never seen changing. `web/goods.js` has each outfit's name, price and what people call it, `web/clothes.js` handles requests in chat and what she is told about her clothes, and `src/renderer/wardrobe.js` has the colours and the cloth material. What she wears is saved in the wallet, in the slot `outfit`. An outfit marked `reward` can't be bought: `wallet.grant(id)` gives it.
+
+- A new colour of something that exists needs only an entry in `OUTFITS` (wardrobe.js), one in `goods.js`, and a picture at `web/shop/<id>.webp`.
+- A new shape is cut in `wardrobe/pieces.py`, then `python wardrobe/build.py <Rocketbox checkout> web/character.json web/wardrobe <name>`. It needs Blender from pip (`bpy`), numpy, scipy and pillow. It stops with an error if skin that should always be covered would show.
+- The clothes are cut to her body, joints and neck. After changing any of these, run build.py again with no names. They hide the meshes named `brocade`, `buttons`, `trousers` and `hands`, and hang on the skeleton of the one named `skin`, so keep those names.
+
 ## Her lips
 
 `src/lipsync.js` turns words into speech sounds, gives each a length, and says where the mouth is at any moment, in millimetres (`mouthAt`). Neighbouring sounds share the mouth, lips round early for "oo", and always meet on m, b and p. English comes from `web/words.txt` (28,000 common words from the CMU Pronouncing Dictionary, leaving out those the spelling rules get right), other languages from spelling rules. `src/renderer/lips.js` measures how far each of the face's shapes moves the lips when she loads, and works out the weights from that, so a reshaped or new face with ARKit shape names needs no new numbers; for other names pass `names`.
@@ -92,6 +100,10 @@ Everything in it is made here, with no outside models or pictures. `room/city.py
 `web/activities.js` holds what she and the user can do together: make a drink, cook, look at the city, read, water the plants, watch a film, draw, stretch, and play rock paper scissors. Each starts from the Do button, a click on its object, or a request in chat (`asked()`), and each is one async function that waits on the 3D clock and can be stopped at any point. While one is going on, `describe()` tells her what is happening, so she can talk about it; she can start one herself with a hidden `[[do: ...]]` tag. Finishing one sends a `companion:did` event, which achievements use.
 
 `web/renderer/hands.js` puts her hands and eyes where the work is, `things.js` makes the objects, and `pictures.js` has the drawings and the three short silent films, all made here. The reading texts are in the public domain. If you move furniture, check the places to stand in `ACTIVITIES`; the tests check them against the floor plan with everything from the store out.
+
+## Achievements
+
+`web/achievements.js` holds the list, what counts towards each, and its reward: play coins, or something from `goods.js`. Any part of the page reports what was done with `dispatchEvent(new CustomEvent('companion:did', { detail: { what, id } }))`. To add one, add a line to `ACHIEVEMENTS`. A reward that isn't in `goods.js` yet is remembered and handed over once it is. They are only for trying things: never for hours, days in a row or spending.
 
 ## Going out
 

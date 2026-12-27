@@ -4,16 +4,27 @@ const at = (point, yaw, pitch, zoom) => ({ point, yaw, pitch, zoom });
 const FACE = { view: 'face', yaw: 0.3 }, HALF = { view: 'half', yaw: 0 }, WHOLE = { view: 'full', yaw: 0 };
 
 export const KINDS = {
+  outfit: { name: 'Outfits', about: 'Touch one to see it on her. You can also ask her in chat, such as “wear the dress”.' },
   home: { name: 'Apartment', about: 'Pieces that stay in her apartment. Use as many at once as you like.' },
   room: { name: 'Light', about: 'The light in her apartment and the city outside. Four are free.' },
   worn: { name: 'Accessories', about: 'She keeps them on whatever she’s doing.' },
-  jacket: { name: 'Jacket', about: 'New colours for her brocade jacket.' },
+  jacket: { name: 'Jacket', about: 'New colours for her brocade jacket. Using one puts the jacket on.' },
   effect: { name: 'Effects', about: 'Something in the air around her, for as long as you like.' },
   scene: { name: 'Scenes', about: 'A short performance with its own effect. Once bought, start it from Moves in chat, or just type its name.' },
   gift: { name: 'Gifts', about: 'Hand her something and she’ll answer you. Each reply counts as one message of your Claude usage.' },
 };
 
 export const GOODS = {
+  // `words` are what people call it in chat. The shapes and colours are under the same names in renderer/wardrobe.js.
+  brocade: { kind: 'outfit', slot: 'outfit', name: 'Brocade jacket', price: 0, about: 'The gold, black and red jacket she arrived in.', tell: 'your high-collared brocade jacket in gold, black and red', words: ['jacket', 'brocade', 'gold jacket', 'usual jacket', 'usual', 'usual clothes', 'first outfit', 'original outfit'], look: WHOLE },
+  crop_shorts: { kind: 'outfit', slot: 'outfit', name: 'Crop top and shorts', price: 0, about: 'A soft ribbed crop top, denim shorts and sneakers.', tell: 'a cream crop top, denim shorts and sneakers', words: ['crop top', 'cream crop top', 'shorts', 'denim shorts', 'crop top and denim shorts'], look: WHOLE },
+  tee_jeans: { kind: 'outfit', slot: 'outfit', name: 'T-shirt and jeans', price: 0, about: 'A loose pale T-shirt, blue jeans and sneakers.', tell: 'a loose T-shirt, blue jeans and sneakers', words: ['tshirt', 'tee', 'jeans', 'blue jeans', 'tee and jeans', 'jeans and a tshirt', 'jeans and tshirt'], look: WHOLE },
+  lounge: { kind: 'outfit', slot: 'outfit', name: 'Sweatshirt and joggers', price: 250, about: 'Grey, soft and made for the sofa.', tell: 'a grey sweatshirt and joggers', words: ['sweatshirt', 'joggers', 'sweats', 'sweatpants', 'tracksuit', 'something comfy', 'something comfortable', 'comfy clothes'], look: WHOLE },
+  sweater: { kind: 'outfit', slot: 'outfit', name: 'Knit sweater', price: 300, about: 'Oatmeal wool with black jeans and boots.', tell: 'an oatmeal knit sweater, black jeans and boots', words: ['sweater', 'jumper', 'wool sweater', 'knit jumper', 'something warm'], look: WHOLE },
+  bomber: { kind: 'outfit', slot: 'outfit', name: 'Neon bomber', price: 500, about: 'A dark bomber jacket with lines that glow pink.', tell: 'a dark bomber jacket with glowing pink lines, black jeans and boots', words: ['bomber', 'bomber jacket', 'neon jacket', 'neon bomber jacket'], look: WHOLE },
+  dress: { kind: 'outfit', slot: 'outfit', name: 'Evening dress', price: 600, about: 'Deep green satin to below the knee, with tall boots.', tell: 'a deep green satin evening dress and tall boots', words: ['dress', 'green dress', 'satin dress', 'something fancy', 'something elegant'], look: WHOLE },
+  reward_crop_top: { kind: 'outfit', slot: 'outfit', name: 'Striped crop top', price: 0, reward: true, about: 'Black with neon stripes, and black denim shorts.', tell: 'a black crop top with neon stripes, black denim shorts and sneakers', words: ['striped crop top', 'black crop top', 'neon crop top', 'reward crop top'], look: WHOLE },
+
   lanterns: { kind: 'home', name: 'Paper lanterns', price: 350, about: 'Five red lanterns that sway a little under the ceiling.', tell: 'red paper lanterns hanging by the window', look: at([-0.2, 1.95, -2.6], -0.2, -0.02, 6.4) },
   string_lights: { kind: 'home', name: 'String lights', price: 150, about: 'Warm bulbs strung across the big window.', tell: 'warm string lights across the window', look: at([-1.4, 2.25, -3.1], 0.12, -0.03, 3.4) },
   name_sign: { kind: 'home', name: 'Her name in neon', price: 450, about: 'A pink neon sign of her name. If you rename her, it changes too.', tell: 'your name in pink neon at the window', look: at([-1.15, 2.05, -3], 0.05, 0, 2.6) },
@@ -64,7 +75,7 @@ export const GOODS = {
 };
 for (const [id, g] of Object.entries(GOODS)) g.id = id;
 export const slotOf = id => GOODS[id]?.slot ?? null;
-export const inKind = kind => Object.values(GOODS).filter(g => g.kind === kind && !g.reward); // rewards are given, not sold
+export const inKind = kind => Object.values(GOODS).filter(g => g.kind === kind && (!g.reward || kind === 'outfit')); // rewards are given, not sold. Clothes show how to get them.
 
 // A scene she can be asked for by name, such as "do the midnight dance". Null for anything else.
 export function sceneNamed(text, owns) {
@@ -72,11 +83,11 @@ export function sceneNamed(text, owns) {
   return Object.values(GOODS).find(g => g.kind === 'scene' && owns(g.id) && g.name.toLowerCase().replace(/[^a-z]+/g, ' ') === t) ?? null;
 }
 
-// What she is told about all this, so that she can talk about what is really there.
+// What she is told about all this (her clothes are in clothes.js), so that she can talk about what is really there.
 export function surroundings(wallet, now = Date.now(), home = true) {
   const using = wallet.using.map(id => GOODS[id]).filter(g => g?.tell), of = kind => using.filter(g => g.kind === kind).map(g => g.tell), out = [];
   if (home && of('home').length) out.push(`In your apartment: ${of('home').join('; ')}.`);
-  const on = [...of('worn'), ...of('jacket')]; if (on.length) out.push(`You are wearing ${on.join(', ')}.`);
+  const on = [...of('worn')]; if (on.length) out.push(`You also have on ${on.join(', ')}.`);
   if (home && of('effect').length) out.push(`Right now ${of('effect').join(' and ')}.`);
   const day = t => { const n = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
   const gifts = wallet.gifts.filter(g => GOODS[g.id]).slice(-6).map(g => `${GOODS[g.id].tell} (${day(g.at)})`); if (gifts.length) out.push(`They have given you ${gifts.join(', ')}.`);

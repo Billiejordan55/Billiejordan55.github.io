@@ -122,6 +122,7 @@ export class Table {
     const mine = d > 21 ? `I went over with ${d}` : g.dealer.length === 2 && d === 21 ? 'I have blackjack' : `I have ${d}`;
     const line = r.length > 1 ? `${mine}. ${won > 0 ? 'You come out ahead.' : won < 0 ? 'I come out ahead.' : 'That evens out.'}`
       : { blackjack: 'Blackjack! That pays three to two.', bust: `${total(g.hands[0].cards).sum}. That’s over, so this one’s mine.`, push: `${mine} too. Nobody wins, so you keep your bet.`, win: `${mine}. You win.`, lose: `${mine}. That’s my hand.` }[how];
+    if (won > 0) dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'blackjack', id: r.some(x => x.how === 'blackjack') ? 'natural' : 'win' } }));
     this.score = won; this.cards?.pay(r);
     if (this.body) { this.body.mood = 'warm'; this.move(how === 'blackjack' ? 'clap' : won > 0 ? pick(end.staked > this.stake ? ['clap', 'laugh'] : ['nod', 'face_smile', 'face_surprised']) : won < 0 ? pick(['shrug', 'face_playful', 'giggle', 'face_smile']) : 'shrug'); }
     // Now and then, when something worth talking about happens, she says something of her own.
