@@ -288,9 +288,11 @@ def whole(out, a, names, rigs, spec, kinds, joints, report):
                 v = x.astype(float)
                 for _ in range(rounds): n = np.maximum(np.bincount(weld[tri].ravel()), 1); v = (np.bincount(weld[tri].ravel(), np.repeat(v, 3)) / n)[weld[tri]].mean(1)
                 return v > .5
-            skin, cloth = even(skin), even(cloth); rim = np.interp(at_[:, 1], *zip(*cut.get('rim', [[138, 5.6], [143, 6.3], [147, 7.5]]))); flare = (at_[:, 1] < 147) & (np.hypot(at_[:, 0], at_[:, 2] + 1) > rim) & (skin | cloth | ((c.min(1) > .33) & (at_[:, 1] < 145))); gone = flare | (below(at_) & (skin | cloth)) | ((at_[:, 1] < cut.get('hair', 0)) & ~skin) | (low & ~skin & (cloth | (at_[:, 2] > -2))) | (at_[:, 1] < cut.get('to', 137)) & (skin | cloth | (at_[:, 2] > -4)) | (low & (np.abs(at_[:, 0]) > cut.get('wide', 6.5)) & (skin | cloth)); tri = tri[~gone]
+            skin, cloth = even(skin), even(cloth); rim = np.interp(at_[:, 1], *zip(*cut.get('rim', [[138, 5.6], [143, 6.3], [147, 7.5]]))); flare = (at_[:, 1] < 147) & (np.hypot(at_[:, 0], at_[:, 2] + 1) > rim) & (skin | cloth | ((c.min(1) > .33) & (at_[:, 1] < 145))); seen = Image.open(spec.get('shell', {}).get('map', path('t1c.jpg')))  # a picture with holes in it hides parts: those faces go, and so do the crumbs left between them
+            if 'A' in seen.getbands(): A = np.asarray(seen.getchannel('A')); at_uv = lambda q: A[((1 - q[:, 1]) * A.shape[0]).astype(int).clip(0, A.shape[0] - 1), (q[:, 0] * A.shape[1]).astype(int).clip(0, A.shape[1] - 1)] > 127; flare |= ~(at_uv(mid) | at_uv(UV[tri[:, 0]]) | at_uv(UV[tri[:, 1]]) | at_uv(UV[tri[:, 2]]))
+            gone = flare | (below(at_) & (skin | cloth)) | ((at_[:, 1] < cut.get('hair', 0)) & ~skin) | (low & ~skin & (cloth | (at_[:, 2] > -2))) | (at_[:, 1] < cut.get('to', 137)) & (skin | cloth | (at_[:, 2] > -4)) | (low & (np.abs(at_[:, 0]) > cut.get('wide', 6.5)) & (skin | cloth)); tri = tri[~gone]
             from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
-            t = weld[tri]; one = connected_components(coo_matrix((np.ones(len(t) * 2), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), (weld.max() + 1,) * 2), directed=False)[1][t[:, 0]]; stay = np.bincount(one)[one] > 60; tri, skin = tri[stay], skin[~gone][stay]
+            t = weld[tri]; one = connected_components(coo_matrix((np.ones(len(t) * 2), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), (weld.max() + 1,) * 2), directed=False)[1][t[:, 0]]; stay = np.bincount(one)[one] > cut.get('crumb', 60); tri, skin = tri[stay], skin[~gone][stay]
             neck = c[~gone][stay][skin & (at_[~gone][stay][:, 1] < 146) & (np.abs(at_[~gone][stay][:, 0]) < 4)]; report.append(f'neck colour {(np.median(neck, 0) * 255).round().astype(int).tolist()}')
             hairy = np.zeros(len(P), bool); hairy[tri[~skin].ravel()] = True; back = hairy & (P[:, 2] < 0) | (far > 2.5); W[back] = 0; W[back, H] = 1
         if kind == 'shell':
@@ -313,6 +315,7 @@ def whole(out, a, names, rigs, spec, kinds, joints, report):
     for part in ('backing', 'nape'):  # a smooth surface under new hair, and the skin at the back of the neck below it
         if not os.path.exists(path(part + '.npz')): continue
         z = np.load(path(part + '.npz')); P, N, C, tri = z['position'].astype(float), z['normal'].astype(float), z['color'], z['index']; light = (part == 'nape') & (C[:, 0] > 1.5 * C[:, 2]) | (C[:, 0] > .11) & (C[:, 0] > 3 * C[:, 2]) & (P[:, 1] < 151); tri = tri[((C[tri].min(2) < .15) | light[tri]).all(1) & ~((C[tri][:, :, 0] > .11) & ~light[tri] & (P[tri][:, :, 1] < 145)).any(1) & ~(below(P[tri]) & light[tri]).any(1)]  # without what is left of the shirt
+        if part == 'nape': light[:] = True; tri = z['index'][~below(P[z['index']]).all(1)]
         far, i = tree.query(P); W = how[i].copy(); W[:, [k for k, n in enumerate(names) if n.endswith('Eye')]] = 0; W[W.sum(1) == 0, H] = 1; W /= W.sum(1, keepdims=True); W[~light] = 0; W[~light, H] = 1
         P, N = settle(P, N, np.flatnonzero(light)); add(part, part, P, N, np.zeros((len(P), 2)), tri, W, {}, color=C)
     # Under the scan's neck, a little inside it: Epic's own neck in the same colour, for where the scan stops
