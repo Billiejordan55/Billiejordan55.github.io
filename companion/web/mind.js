@@ -3,6 +3,7 @@ import { DEFAULTS, READER_PROMPT, system, situation, recall } from './prompts.js
 import { cleanMove, FACE } from './moves.js';
 import { related, about, clip, away, dateOf, isoDay, dayStart } from './recall.js';
 import { manner } from './manner.js';
+import { code, languageRules, nameOf } from './language.js';
 
 const KEEP = 60, CHUNK = 40;
 const RECENT = 20;          // messages always sent word for word
@@ -26,7 +27,8 @@ const AHEAD_RULES = `Things you have been meaning to bring up are listed below. 
 const RECAP_RULES = `Below is part of a chat between the user and their companion. Write down what is worth keeping, as the companion's private notes. Reply with only JSON in this shape:
 {"recap":"","words":[],"facts":[],"ahead":[{"text":"","on":null}],"settled":[]}
 - recap: what they talked about, how the user seemed, and anything left unfinished. One to three plain sentences, under 60 words, specific enough to recall later. Say "they" for the user, unless they have said otherwise, and "you" for the companion.
-- words: up to 8 other words the user might use when they bring this up again, such as synonyms or the general topic.
+- words: up to 8 other words the user might use when they bring this up again, such as synonyms or the general topic. If the chat isn't in English, or they use more than one language, include the main words in the others too, English among them.
+- Write the recap, facts and list in the language of the chat.
 - facts: lasting things the user said about themselves that are not already known, each one short sentence. Usually none. Never a guess.
 - ahead: up to 3 things a good friend would ask about later: an event coming up, a worry, a plan, a story that was cut short. One short sentence each. "on" is the date as YYYY-MM-DD if one was given or is clear from the chat, else null. Leave out what is already on the list, and small talk.
 - settled: ids from the list that this chat has already dealt with.
@@ -36,9 +38,10 @@ export function dayPart(t = Date.now()) {
   const h = new Date(t).getHours();
   return h < 5 ? 'the middle of the night' : h < 9 ? 'early morning' : h < 12 ? 'morning' : h < 14 ? 'around midday' : h < 17 ? 'afternoon' : h < 21 ? 'evening' : 'late evening';
 }
-const greeting = (now, before) => `the user has just opened the page, and you speak first. Write what you would say to them, as yourself, in one or two short sentences.
+const greeting = (now, before, language) => `the user has just opened the page, and you speak first. Write what you would say to them, as yourself, in one or two short sentences.
 - Suit the time of day: for them it is ${dayPart(now)} on ${dateOf(now)}. Let it shape the tone, such as fresh in the morning, easy in the evening, quiet at night. Vary how you do it, and don't just say "good morning" every time. Don't guess whether they have slept, worked or eaten, and don't tell them off for the hour.
 - Pick up the most natural thread, if there is one: something that was coming up and has now happened, something left unfinished, or how they were last time. If the last chat was heavy, be gentle. If nothing stands out, a simple hello in your own style is fine.
+- ${language ? `Write in ${nameOf(language)}.` : 'Write in the language the two of you last used.'}
 - Mention only things from the notes and chat here, and don't summarise.
 - Whatever your personality, never make them feel bad for having been away, for how long it was, or for not answering you. They don't owe you a reply.${before.length ? `\n- Your last few greetings, so that this one is different: ${before.map(b => `“${b}”`).join(' ')}` : ''}
 - No tags, and no mention of money, shopping or rewards.`;
@@ -59,7 +62,7 @@ export const opening = (name, now) => `${HELLO[dayPart(now)] ?? 'Hi'}, I’m ${n
 const OPENING_RULES = said => `The two of you have just met, and you opened with: "${said}" If they answer it, even in a few words, become that. If they talk about something else, go along with it and don't ask again.`;
 
 // Tags that are acted on and never kept in the conversation.
-const HIDDEN = /\[\[(remember|forget|done|be|name):[\s\S]*?\]\]/g;
+const HIDDEN = /\[\[(remember|forget|done|be|name|in|language):[\s\S]*?\]\]/g;
 const usable = l => l.m.content && (!l.m.off || l.m.here);
 const tidy = (t, max) => typeof t === 'string' ? t.replace(/\[\[[\s\S]*?\]\]|\[\[|\]\]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
@@ -149,25 +152,30 @@ export class Mind {
   async reply(text, onText, { spoken = false } = {}) {
     if (!this.sample) throw { code: 'sampling_disabled' };
     this.turns++; const recent = this.recent();
-    const rules = `${system(this.person)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.manner(text, spoken)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${this.table ? TABLE_RULES(this.table()) : PLAY_RULES}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
+    const rules = `${system(this.person)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${this.table ? TABLE_RULES(this.table()) : PLAY_RULES}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
     const turn = { role: 'user', content: text.slice(0, 8000), t: Date.now(), ...(spoken && { spoken }) };
-    const { text: full } = await this.sample([{ role: 'user', content: rules }, ...recent.map(({ m }) => ({ role: m.role, content: m.content })), { role: 'user', content: turn.content }],
+    const { text: full } = await this.sample([{ role: 'user', content: rules }, ...recent.map(({ m }) => ({ role: m.role, content: m.lang ? `[[in: ${m.lang}]] ${m.content}` : m.content })), { role: 'user', content: turn.content }],
       { cache: false, effort: 'low', onText: ({ delta }) => onText(delta) });
     const tags = [...full.matchAll(/\[\[((?:remember|forget|done):[\s\S]*?)\]\]/g)].map(m => m[1]);
-    const answer = { role: 'assistant', content: full.replace(HIDDEN, '').trim(), t: Date.now() };
+    const lang = code(/\[\[in:([^\]]*)\]\]/.exec(full)?.[1]), keep = /\[\[language:([^\]]*)\]\]/.exec(full)?.[1].trim();
+    const answer = { role: 'assistant', content: full.replace(HIDDEN, '').trim(), t: Date.now(), ...(lang && { lang }) };
     // Asked to forget something: this exchange names it, so it is not used again after this visit either.
     const correcting = tags.some(t => t.startsWith('remember'));
     if (!correcting && tags.some(t => t.startsWith('forget'))) for (const m of [turn, answer]) { m.off = true; m.here = true; }
     const from = this.saveTurn([turn, answer]);
+    if (keep && (keep === 'auto' || code(keep))) this.savePerson({ language: keep === 'auto' ? null : code(keep) });
     for (const tag of tags) this.memoryTag(tag, false, { from, correcting });
     this.catchUp();
   }
+
+  // The language in use now: the one they asked to keep, else the one she last wrote in. Null when not known.
+  get language() { return this.person.language ?? this.lines().findLast(l => l.m.lang)?.m.lang ?? null; }
 
   // A line of her own about the game, now and then. Null if anything goes wrong, because the game doesn't need it.
   async remark(state) {
     if (!this.sample) return null;
     try {
-      const { text } = await this.sample([{ role: 'user', content: `${system(this.person)}${this.manner()}\n\n${TABLE_RULES(state)}\n\nThe hand has just ended. Say one short thing about it to them, as yourself, under 15 words. Don't repeat the totals. No tags. Reply with only the words you would say.` }], { cache: false, effort: 'low', modelTier: 'quick' });
+      const { text } = await this.sample([{ role: 'user', content: `${system(this.person)}${this.manner()}\n\n${TABLE_RULES(state)}\n\nThe hand has just ended. Say one short thing about it to them, as yourself, under 15 words. Don't repeat the totals. No tags.${this.language ? ` Write in ${nameOf(this.language)}.` : ''} Reply with only the words you would say.` }], { cache: false, effort: 'low', modelTier: 'quick' });
       return tidy(text, 160) || null;
     } catch (e) { console.warn('remark', e?.code); return null; }
   }
@@ -219,14 +227,14 @@ export class Mind {
     const turns = this.turns, old = this.unanswered, run = (this.loose().at(-1) ?? []).filter(l => l.m !== old?.m);
     const line = await (run.some(l => l.m.role === 'user') ? this.lookBack(run.slice(-KEEP), true) : this.sayHello());
     if (!line || this.turns !== turns) return null; // they spoke first
-    const hello = { role: 'assistant', content: line, t: Date.now(), opener: true }, chat = old && this.chats.get(old.id);
+    const hello = { role: 'assistant', content: line, t: Date.now(), opener: true, ...(this.language && { lang: this.language }) }, chat = old && this.chats.get(old.id);
     if (chat && chat.messages[old.i] === old.m) { chat.messages[old.i] = hello; this.saveChat(old.id); } else this.saveTurn([hello]);
     return line;
   }
   greetings() { return this.lines().filter(l => l.m.opener && l.m.content).slice(-3).map(l => clip(l.m.content, 160)); }
   // A greeting when there is no new chat to look back on.
   sayHello() {
-    const era = this.era, prompt = `${system(this.person)}${this.manner()}\n\n${this.remembered('', [])}\n\nNow ${greeting(Date.now(), this.greetings())}\nReply with only the words you would say.`;
+    const era = this.era, prompt = `${system(this.person)}${this.manner()}\n\n${this.remembered('', [])}\n\nNow ${greeting(Date.now(), this.greetings(), this.language)}\nReply with only the words you would say.`;
     this.looking = this.sample(prompt, { cache: false, effort: 'low' }).then(({ text }) => era === this.era && tidy(text, 600).replace(/^["“]([^"“”]*)["”]$/, '$1') || null)
       .catch(e => { this.tired = true; console.warn('hello', e?.code, e?.message); return null; }).finally(() => { this.looking = null; });
     return this.looking;
@@ -250,7 +258,7 @@ export class Mind {
     for (const { l, text } of used) { const d = `${dateOf(l.t)}, ${isoDay(l.t)}`; if (d !== day) chat += `\n(${day = d})\n`; chat += `${text}\n`; }
     const known = this.memory.map(m => `- ${m.text}`).join('\n') || 'Nothing.', list = this.coming.map(a => `[${a.id}] ${a.text}${a.on ? ` (${a.on})` : ''}`).join('\n') || 'Nothing.';
     const now = Date.now(), notes = this.past.slice(-3).map(p => `- ${dateOf(p.at)}: ${p.text}`).join('\n');
-    const n = await this.sample.json(`${opening ? `${system(this.person)}${this.manner()}\n\n` : ''}${RECAP_RULES}${opening ? `\n\nAlso add "opening" to the JSON: ${greeting(Date.now(), this.greetings())}` : ''}\n\nIt is now ${new Date(now).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' })}, ${isoDay(now)}.\n\nAlready known about the user:\n${known}\n\nThe list of things to ask about later:\n${list}${notes ? `\n\nNotes on the chats before this one:\n${notes}` : ''}\n\nThe chat:\n${chat}`, { cache: false, effort: 'low' });
+    const n = await this.sample.json(`${opening ? `${system(this.person)}${this.manner()}\n\n` : ''}${RECAP_RULES}${opening ? `\n\nAlso add "opening" to the JSON: ${greeting(Date.now(), this.greetings(), this.language)}` : ''}\n\nIt is now ${new Date(now).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' })}, ${isoDay(now)}.\n\nAlready known about the user:\n${known}\n\nThe list of things to ask about later:\n${list}${notes ? `\n\nNotes on the chats before this one:\n${notes}` : ''}\n\nThe chat:\n${chat}`, { cache: false, effort: 'low' });
     if (era !== this.era || used.some(u => u.l.m.off || !u.l.m.content)) return null; // erased or forgotten while she was thinking
     const text = tidy(n?.recap, 600); if (!text) throw { code: 'no_recap' };
     const covers = {}; for (const { l } of used) { const c = covers[l.id] ??= [l.i, l.i + 1]; c[0] = Math.min(c[0], l.i); c[1] = Math.max(c[1], l.i + 1); }
@@ -348,7 +356,7 @@ export class Mind {
     const { name, personality } = this.person;
     for (const k of ['name', 'personality']) if (p[k]?.trim()) this.person[k] = p[k].trim();
     if (this.person.name !== name || this.person.personality !== personality) this.person.before = { name, personality };
-    for (const k of ['voice', 'speaks', 'room', 'opens', 'you']) if (p[k] !== undefined) this.person[k] = p[k];
+    for (const k of ['voice', 'speaks', 'room', 'opens', 'you', 'language']) if (p[k] !== undefined) this.person[k] = p[k];
     if (!this.db) return false;
     this.saving++;
     const write = (this.personWrite ?? Promise.resolve()).then(() => this.db.person.set({ ...this.person }));
