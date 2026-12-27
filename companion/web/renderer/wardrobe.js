@@ -93,7 +93,8 @@ export class Wardrobe {
   // you: man or woman, when the model is the user's own character
   constructor(model, renderer, { base = 'wardrobe/', you = null } = {}) {
     this.you = you; this.model = model; this.base = base; this.sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy()); this.files = new Map(); this.pics = new Map(); this.worn = FIRST; this.asked = 0; this.on = []; this.hers = [];
-    model.traverse(o => { if (o.isSkinnedMesh && o.material.name === (you ? 'body' : 'skin')) this.face = o; if (o.isMesh && HERS.test(o.material.name)) this.hers.push(o); });
+    model.traverse(o => { if (o.isSkinnedMesh && o.material.name === (you ? 'body' : 'skin')) this.face = o; if (o.isMesh && HERS.test(o.material.name)) this.hers.push(o); if (o.isMesh && o.material.name === 'hands') this.body = o; });
+    this.whole = { skin: this.face.geometry.index, hands: this.body?.geometry.index }; // the parts of her that show beside the jacket
     if (you) { // their own shoes turn to dark leather under tall boots
       const m = this.face.material, on = m.userData.shoes = { value: 0 }; m.onBeforeCompile = s => { s.uniforms.shoes = on; s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nvarying float vFoot;'), '#include <begin_vertex>', '#include <begin_vertex>\nvFoot = position.y;'); s.fragmentShader = swap(swap(s.fragmentShader, '#include <common>', '#include <common>\nuniform float shoes; varying float vFoot;'), '#include <map_fragment>', '#include <map_fragment>\n{ float g = dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.105, 0.052, 0.028 ) * ( 0.35 + 3.0 * g ), shoes * step( vFoot, 0.2 ) ); }'); };
     }
@@ -109,38 +110,43 @@ export class Wardrobe {
   read(j) {
     const raw = atob(j.data), all = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) all[i] = raw.charCodeAt(i);
     const get = ([at, n, type]) => new TYPES[type](all.buffer, at, n), bones = j.bones.map(n => this.face.skeleton.bones.findIndex(b => b.name === n));
+    const shown = j.shown && Object.fromEntries(Object.entries(j.shown).map(([k, v]) => [k, new THREE.BufferAttribute(get(v), 1)]));
     const parts = j.parts.map(p => {
       const g = new THREE.BufferGeometry(), P = get(p.position), n = P.length / 3, pos = new Float32Array(n * 3), U = get(p.uv), uv = new Float32Array(n * 2), J = get(p.joints).map(i => bones[i]);
       for (let i = 0; i < n * 3; i++) pos[i] = p.at[i % 3] + P[i] / 65535 * p.size; for (let i = 0; i < n * 2; i++) uv[i] = p.uvAt[i % 2] + U[i] / 65535 * p.uvSize;
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(get(p.normal), 4, true)); g.setAttribute('skinIndex', new THREE.BufferAttribute(J, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(get(p.weights), 4, true));
       if (p.edge) g.setAttribute('edge', new THREE.BufferAttribute(get(p.edge), 2, true));
       if (p.color) { const c = get(p.color), f = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) f[i * 3 + k] = c[i * 4 + k] / 255 * p.colorSize; g.setAttribute('color', new THREE.BufferAttribute(f, 3)); }
-      g.setIndex(new THREE.BufferAttribute(get(p.index), 1)); return { name: p.name, fabric: p.fabric, geometry: g };
-    }); parts.covers = j.covers; return parts;
+      g.setIndex(new THREE.BufferAttribute(get(p.index), 1)); return { name: p.name, fabric: p.fabric, marks: p.marks, geometry: g };
+    });
+    return Object.assign(parts, { shown, covers: j.covers });
   }
   // Leaves out the faces of the user's own clothes that lie under something else.
   cover(faces) {
     this.face.material.userData.shoes.value = faces ? 1 : 0;
-    const g = this.face.geometry, all = this.whole ??= g.index; if (!faces) { g.setIndex(all); return; }
+    const g = this.face.geometry, all = this.whole.skin; if (!faces) { g.setIndex(all); return; }
     const under = new Set(faces), left = []; for (let i = 0; i < all.count / 3; i++) if (!under.has(i)) left.push(all.getX(i * 3), all.getX(i * 3 + 1), all.getX(i * 3 + 2)); g.setIndex(left);
   }
   async material(part, look) {
     if (part.fabric === 'skin') { const [map, normalMap] = await Promise.all([this.picture(part.name, true), this.picture(`${part.name}_normal`)]), m = skin({ map, normalMap }); m.vertexColors = true; return m; }
     if (part.fabric === 'shoe') { const [map, normalMap] = await Promise.all([this.picture(part.name, true), this.picture(`${part.name}_normal`)]); return new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1, -1), roughness: look?.rough ?? 0.6, color: look?.color ?? '#ffffff', side: THREE.DoubleSide }); }
-    const kind = look?.fabric ?? part.fabric, [map, normal] = await Promise.all([this.picture(kind), this.picture(`${kind}_normal`)]), r = 1 / FABRIC[kind].size; map.repeat.set(r, r); normal.repeat.set(r, r); return cloth(kind, { map, normal }, look);
+    const kind = look?.fabric ?? part.fabric, [map, normal] = await Promise.all([this.picture(kind), this.picture(`${kind}_normal`)]), r = 1 / FABRIC[kind].size; map.repeat.set(r, r); normal.repeat.set(r, r); return cloth(kind, { map, normal }, { ...look, ...part.marks }); // marks: heights that differ on another body
   }
   /** Changes her clothes. Everything is ready before anything is swapped, so one outfit is replaced by the next within a single frame. False if a later choice overtook this one. */
   async wear(id) {
-    const o = this.you ? YOURS[id] ? { file: `${id}-${this.you}`, look: YOURS[id] } : {} : OUTFITS[id] ?? OUTFITS[FIRST], ask = ++this.asked; let next = [], covers = null;
+    const o = this.you ? YOURS[id] ? { file: `${id}-${this.you}`, look: YOURS[id] } : {} : OUTFITS[id] ?? OUTFITS[FIRST], ask = ++this.asked; let next = [], covers = null, shown = null;
     if (o.file) {
-      const parts = await this.shape(o.file); covers = parts.covers; const made = await Promise.all(parts.map(p => this.material(p, o.look[p.name])));
+      const parts = await this.shape(o.file); ({ covers, shown } = parts); const made = await Promise.all(parts.map(p => this.material(p, o.look[p.name])));
       next = parts.map((p, i) => { const s = new THREE.SkinnedMesh(p.geometry, made[i]); s.name = `worn-${p.name}`; s.frustumCulled = false; s.castShadow = s.receiveShadow = true; return s; });
     }
     if (o.file && this.ready) await this.ready(next); // the graphics card gets it first, so that changing doesn't stop the picture
     if (ask !== this.asked) { next.forEach(s => s.material.dispose()); return false; }
     for (const s of this.on) { s.removeFromParent(); s.material.dispose(); }
     for (const s of next) { this.face.parent.add(s); s.bind(this.face.skeleton, this.face.bindMatrix); }
-    for (const h of this.hers) h.visible = !o.file; if (this.you) this.cover(covers);
+    // A body with bare skin of its own keeps it: the outfit says which faces are in sight. Otherwise the outfit brings the skin.
+    for (const h of this.hers) h.visible = !o.file || (!!shown && h === this.body);
+    if (this.you) this.cover(covers);
+    else { this.face.geometry.setIndex((this.face.material.userData.whole ? null : shown?.skin) ?? this.whole.skin); this.body?.geometry.setIndex(shown?.hands ?? this.whole.hands); }
     if (this.small) for (const f of this.files.keys()) if (f !== o.file) { this.files.get(f).then(ps => ps.forEach(p => p.geometry.dispose()), () => {}); this.files.delete(f); } // phones keep one at a time
     this.on = next; this.worn = o.file ? id : FIRST; return true;
   }
