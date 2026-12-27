@@ -16,6 +16,7 @@ import { Mind, explain, opening, dayPart } from './mind.js';
 import { DEFAULTS } from './prompts.js';
 import { ROOMS, buildStore, paintRoom } from './shop.js';
 import { code, hearing } from './language.js';
+import { validDay, dayName } from './recall.js';
 import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
 import { Table } from './table.js';
@@ -380,21 +381,52 @@ $('try-voice').onclick = () => {
 
 // ---- memories and profile ----
 const longDate = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+// A day and month to choose from, with no year: these dates come round every year.
+function dayPicker(value = '') {
+  const month = make('select', { ariaLabel: 'Month' }, make('option', { value: '', textContent: 'Month' }), ...Array.from({ length: 12 }, (_, i) => make('option', { value: String(i + 1).padStart(2, '0'), textContent: new Date(2024, i, 1).toLocaleDateString(undefined, { month: 'long' }) })));
+  const day = make('select', { ariaLabel: 'Day' }, make('option', { value: '', textContent: 'Day' }), ...Array.from({ length: 31 }, (_, i) => make('option', { value: String(i + 1).padStart(2, '0'), textContent: i + 1 })));
+  [month.value, day.value] = value ? value.split('-') : ['', ''];
+  return { parts: [day, month], get value() { return `${month.value}-${day.value}`; }, clear() { month.value = day.value = ''; } };
+}
 function rows(id, items, none) {
-  $(id).replaceChildren(...(items.length ? items.map(({ text, small, forget, sure }) => {
-    const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button');
-    t.textContent = text; if (small) t.append(Object.assign(document.createElement('small'), { textContent: small }));
-    b.type = 'button'; b.textContent = 'Forget'; b.setAttribute('aria-label', `Forget: ${text}`);
+  if ($(id).querySelector('form')) return; // someone is typing in it; it is drawn again when they finish
+  $(id).replaceChildren(...(items.length ? items.map(({ text, small, day, forget, sure, edit }) => {
+    const li = make('li'), t = make('span', { textContent: text }); if (small) t.append(make('small', { textContent: small }));
+    const b = make('button', { type: 'button', textContent: 'Forget', ariaLabel: `Forget: ${text}` });
     b.onclick = () => { if (sure && b.textContent === 'Forget') { b.textContent = sure; b.setAttribute('aria-label', `${sure}: ${text}`); return; } forget(); };
-    li.append(t, b); return li;
-  }) : [Object.assign(document.createElement('li'), { className: 'none', textContent: none })]));
+    const change = make('button', { type: 'button', textContent: 'Edit', ariaLabel: `Edit: ${text}` });
+    change.onclick = () => {
+      const field = make('textarea', { value: text, rows: 2, maxLength: 600, ariaLabel: 'What she remembers' }), pick = day && dayPicker(day), wrong = make('small', { role: 'status' });
+      const cancel = make('button', { type: 'button', textContent: 'Cancel' }), form = make('form', {}, field, make('div', { className: 'row' }, ...(pick ? pick.parts : []), make('button', { className: 'primary', textContent: 'Save' }), cancel), wrong);
+      const done = () => { form.remove(); showMemories(); };
+      cancel.onclick = done;
+      form.onsubmit = async e => {
+        e.preventDefault(); if (!field.value.trim()) { wrong.textContent = 'Write something, or use Forget to remove it.'; return; }
+        if (pick && !validDay(pick.value)) { wrong.textContent = 'Choose a day and month that exist.'; return; }
+        if (await edit(field.value, pick?.value) || !mind.db) done(); else wrong.textContent = 'That couldn’t be saved. Try again.';
+      };
+      li.replaceChildren(form); field.focus();
+    };
+    li.append(t, change, b); return li;
+  }) : [make('li', { className: 'none', textContent: none })]));
 }
 function showMemories() {
-  rows('memory-list', [...mind.memory].reverse().map(m => ({ text: m.text, small: isNaN(new Date(m.at)) ? '' : longDate(m.at), forget: () => mind.forget(m.id) })), 'Nothing yet. Tell her about yourself, or add something here.');
-  rows('ahead-list', mind.coming.map(a => ({ text: a.text, small: a.on ? longDate(`${a.on}T00:00`) : '', forget: () => mind.drop('ahead', a.id) })), 'Nothing right now.');
-  rows('past-list', [...mind.past].reverse().map(p => ({ text: p.text, small: longDate(p.at), sure: 'Delete this chat?', forget: () => mind.forgetPast(p.id).then(drawLog) })), 'Nothing yet. She writes a short note once a chat is over.');
+  const editing = (name, id) => (text, day) => mind.edit(name, id, text, day), dates = mind.memory.filter(m => validDay(m.day)).sort((a, b) => a.day < b.day ? -1 : 1);
+  rows('memory-list', mind.memory.filter(m => !validDay(m.day)).reverse().map(m => ({ text: m.text, small: isNaN(new Date(m.at)) ? '' : longDate(m.at), edit: editing('memory', m.id), forget: () => mind.forget(m.id) })), 'Nothing yet. Tell her about yourself, or add something here.');
+  rows('date-list', dates.map(m => ({ text: m.text, small: `Every year on ${dayName(m.day)}`, day: m.day, edit: editing('memory', m.id), forget: () => mind.forget(m.id) })), 'None yet.');
+  rows('ahead-list', mind.coming.filter(a => !a.asked).map(a => ({ text: a.text, small: a.on ? longDate(`${a.on}T00:00`) : '', edit: editing('ahead', a.id), forget: () => mind.drop('ahead', a.id) })), 'Nothing right now.');
+  rows('past-list', [...mind.past].reverse().map(p => ({ text: p.text, small: longDate(p.at), sure: 'Delete this chat?', edit: editing('past', p.id), forget: () => mind.forgetPast(p.id).then(drawLog) })), 'Nothing yet. She writes a short note once a chat is over.');
   const on = mind.person.opens !== false; $('opens').setAttribute('aria-pressed', on); $('opens').textContent = on ? 'Speaks first: on' : 'Speaks first: off';
 }
+const newDay = dayPicker(); $('add-date').querySelector('button').before(...newDay.parts);
+$('add-date').onsubmit = async e => {
+  e.preventDefault(); const text = $('new-date').value.trim();
+  if (!text || !validDay(newDay.value)) { $('date-status').textContent = text ? 'Choose a day and month that exist.' : 'Say what the date is, such as “My birthday”.'; return; }
+  const how = await mind.learn(text, { typed: true, day: newDay.value });
+  if (how !== 'failed') { $('new-date').value = ''; newDay.clear(); }
+  $('date-status').textContent = { failed: 'That couldn’t be saved. Try again.', known: 'She already knows that.', visit: 'She’ll remember that for this visit only.' }[how] ?? 'She’ll remember that every year.';
+};
 $('opens').onclick = () => { mind.savePerson({ opens: mind.person.opens === false }); showMemories(); };
 $('add-memory').onsubmit = async e => {
   e.preventDefault(); const text = $('new-memory').value.trim(); if (!text) return;
