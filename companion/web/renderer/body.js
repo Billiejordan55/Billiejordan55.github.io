@@ -98,7 +98,7 @@ export class Body {
     if (typeof move === 'string') move = this.acting && isRecorded(move) ? recorded(move) : LIBRARY[move];
     if (!move) return;
     if (!queue) this.interrupt();
-    if (!this.acting && move.steps.some(s => s.clip)) move = { ...move, steps: move.steps.flatMap(s => s.clip ? unrecorded(s) : [s]) };
+    const missing = s => s.clip && LIBRARY[s.clip] && !this.acting?.can(s.clip); if (move.steps.some(missing)) move = { ...move, steps: move.steps.flatMap(s => missing(s) ? unrecorded(s) : [s]) };
     this.frozen = false;
     const used = new Set(), slots = new Set();
     move.steps.forEach(s => { s.joints.forEach(j => used.add(j.joint)); s.poses.forEach(q => slots.add(q.slot)); });

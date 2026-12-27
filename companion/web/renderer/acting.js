@@ -1,5 +1,6 @@
 // Chooses which recording of a real person plays: at rest, while she listens, while she talks, and for each gesture or emote.
 import { Spring } from './motion.js';
+import { plain } from './clips.js';
 import { keepTime, dancePulse } from './rhythm.js';
 import { SCENES, REST_POOL, CALM, FIDGETS, LISTEN, TALK, SEATED, SEATED_FIDGETS, DANCE_MOOD } from '../scenes.js';
 
@@ -14,6 +15,8 @@ export class Acting {
     this.main.start('idle_neutral_01'); this.over.start('idle_breathe_02', { loop: true });
   }
   has(name) { return !!SCENES[name]; }
+  // Whether anything here can play this scene.
+  can(name) { return !SCENES[name] || SCENES[name].clips.some(c => this.main.list[plain(c)]); }
   // Of these recordings, the ones that are here. The user's own body carries fewer than she does.
   held(names) { const l = names.filter(n => this.main.has(n)); return l.length ? l : names; }
 

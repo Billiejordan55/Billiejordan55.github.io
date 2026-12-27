@@ -18,11 +18,14 @@ import { Table } from './table.js';
 import { Wallet } from './wallet.js';
 import { slotOf } from './goods.js';
 import { Photo } from './photo.js';
+import { Music, musicCommand, musicPanel } from './music.js';
+import { Groove } from './renderer/groove.js';
+import { Record } from './renderer/record.js';
 
 const CHARACTER_BYTES = 19291172;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind();
-let body = null, you = null, sending = false, voice = null, talk = null, table = null;
+let body = null, you = null, sending = false, voice = null, talk = null, table = null, music = null;
 
 // ---- screens ----
 // Screen names double as address hashes, so no element may have one as its id, or the browser scrolls the page to it.
@@ -33,6 +36,7 @@ let screen = 'welcome', entered; const inside = new Promise(r => { entered = r; 
 function go(to) {
   if (!SCREENS[to] && to !== 'welcome') to = 'chat';
   screen = document.body.dataset.view = to;
+  if (to === 'welcome') music?.pause();
   if (to !== 'chat' && talk?.on) talk.press(); // the conversation ends when they leave it
   for (const id of ['store-page', 'memories-page', 'profile-page']) $(id).hidden = SCREENS[to] !== id;
   document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.go === to) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
@@ -95,7 +99,7 @@ async function start3D() {
   loader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'image-textures' }; });
   const { scene: model } = await loader.parseAsync(toGLB(JSON.parse(await download('character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; }))), '');
   dress(model, renderer); paintRoom(scene, mind.person.room);
-  scene.add(model); body = new Body(model); body.mood = 'warm'; follow.body = body; table.attach(body, scene, renderer, follow);
+  scene.add(model, record.disc); body = new Body(model); body.mood = 'warm'; follow.body = body; table.attach(body, scene, renderer, follow);
   you = new You({ scene, renderer, camera, canvas, follow, her: body, playing: what => screen !== 'welcome' && (what === 'seen' || !sheet() && !table.open), onWalk: () => $('hint').classList.add('done'),
     load: async kind => { const r = await fetch(`you/${kind}.json`); if (!r.ok) throw new Error(`you/${kind}.json: ${r.status}`); return (await loader.parseAsync(toGLB(await r.json()), '')).scene; },
     recordings: async kind => { const r = await fetch(`you/${kind}-motions.json`); if (!r.ok) throw new Error(`you/${kind}-motions.json: ${r.status}`); return r.json(); } });
@@ -108,12 +112,12 @@ async function start3D() {
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(t => { if (window.__manual) return; timer.update(t); frame(timer.getDelta()); });
 }
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; you.update(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.update(dt); table.after(dt); follow.update(dt); draw(); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; you.update(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); body.music = music.now(dt); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); follow.update(dt); draw(); }
 const faceAt = new THREE.Vector3();
 function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, Math.max(faceAt.distanceTo(camera.position), you.body ? follow.now.zoom : 0)); photo?.drawn(); }
 photo = new Photo({ body: () => body, you: () => window.__test.you, follow: () => follow, film: () => film, renderer: () => renderer, camera: () => camera, draw, name: () => mind.person.name, reframe: aim });
 $('open-photo').onclick = () => { if (talk?.on) talk.press(); photo.open(); };
-window.__test = { photo, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform };
+window.__test = { photo, get music() { return music; }, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform };
 $('reset-view').onclick = () => { if (you?.body && !table.open) you.follow(you.watching); else follow?.view('half'); };
 $('look-at').onclick = () => { you.follow(!you.watching); showYou(); };
 const showRoom = buildStore($('shelves'), {
@@ -123,6 +127,11 @@ const showRoom = buildStore($('shelves'), {
 const MOVES = { wave: 'Wave', wave_big: 'Big wave', cheer: 'Cheer', laugh: 'Laugh', laugh_hard: 'Laugh hard', giggle: 'Giggle', face_smile: 'Smile', face_wink: 'Wink', wave_small: 'Little wave', wave_goodbye: 'Wave goodbye', roll_eyes: 'Roll eyes', gasp: 'Gasp', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', hug: 'Hug', think: 'Think', tuck_hair: 'Tuck hair', look_around: 'Look around', stretch: 'Stretch', yawn: 'Yawn', roll_neck: 'Roll neck', act_annoyed: 'Annoyed', dance: 'Dance', dance_silly: 'Silly dance', dance_wild: 'Wild dance', dance_slow: 'Slow dance', disco: 'Disco', robot: 'Robot', salsa: 'Salsa', waltz: 'Waltz', twist: 'Twist', macarena: 'Macarena', charleston: 'Charleston', ballet: 'Ballet', spin: 'Spin', handstand: 'Handstand', cartwheel: 'Cartwheel', backflip: 'Backflip', splits: 'Splits', push_ups: 'Push-ups', bow: 'Bow', sit: 'Sit', crouch: 'Crouch', lie_down: 'Lie down', REST: 'Stand normally' };
 $('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRARY[m]).map(([m, name]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => perform(m) })));
 $('open-moves').onclick = () => { const open = $('moves').hidden; $('moves').hidden = !open; $('open-moves').setAttribute('aria-expanded', open); $('log').scrollTop = $('log').scrollHeight; aim(); };
+
+// ---- music ----
+music = new Music(new Audio(), { kept, busy: () => voice && voice.state !== 'idle' ? 'speaking' : talk?.on && ['starting', 'listening'].includes(talk.ears?.state) ? (talk.ears.words ? 'heard' : 'listening') : null });
+musicPanel(music, $('open-music')); mind.music = () => music.describe();
+const groove = new Groove(), record = new Record(), dance = () => { if (body?.danceTo) body.danceTo(); else perform('dance'); };
 
 function perform(action, opts) {
   if (!body) return;
@@ -236,11 +245,13 @@ async function send(spoken = false) {
   if (voice && voice.state !== 'idle') voice.stop();
   const answered = talk?.sent() ?? (() => {}); let speaking = null;
   if (table.hear(text)) { answered(); return; } // “hit me”, “stand”, “let’s play blackjack”
-  const quick = (you?.body && askedToWalk(text)) || quickMatch(text);
-  if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
+  const tune = musicCommand(text, music.on), quick = tune ? null : (you?.body && askedToWalk(text)) || quickMatch(text);
+  if (tune) { music.act(tune); if (tune.do === 'dance') { dance(); mind.lastMove = 'the ready-made move dance'; } }
+  if (quick === 'dance' && music.on) { dance(); mind.lastMove = 'the ready-made move dance'; }
+  else if (quick) { perform(quick); mind.lastMove = `the ready-made move ${quick}`; }
   sending = true; $('send').disabled = true; mind.aloud = !!speech;
-  const bubble = add('them waiting', '…'); let started = false, commanded = !!quick;
-  if (!quick) mind.readCommand(text, body && (you.body ? body.describe().replace(/(, )?body\.(x|z|turn) -?[\d.]+/g, '').replace(/^, /, '') || 'standing normally, facing the user' : body.describe())).then(c => {
+  const bubble = add('them waiting', '…'); let started = false, commanded = !!(quick || tune);
+  if (!commanded) mind.readCommand(text, body && (you.body ? body.describe().replace(/(, )?body\.(x|z|turn) -?[\d.]+/g, '').replace(/^, /, '') || 'standing normally, facing the user' : body.describe())).then(c => {
     if (!c) return;
     commanded = true; perform(c.action === 'stop' ? 'STOP' : c.action === 'rest' ? 'REST' : c.move);
   });
@@ -256,6 +267,7 @@ async function send(spoken = false) {
     if (/^(be|name):/.test(tag)) { changes.push(tag); return; } // applied once the whole reply has arrived
     if (/^face_/.test(tag) && body) { body.feel(tag.slice(5), 0.85, 30); return; } // her mood while she talks
     if (tag === 'play') { table.start(); return; }
+    if (/^music:/.test(tag)) { if (!tune) music.tag(tag); return; } // what they asked for outright is already done
     if (LIBRARY[tag] && body && !commanded && !body.busy) perform(tag); // never cuts across something the user asked for
   });
   try {
