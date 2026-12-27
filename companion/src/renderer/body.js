@@ -1,4 +1,4 @@
-import { Vector3 as V3, Quaternion as Q4, MathUtils } from 'three';
+import { Vector3 as V3, Quaternion as Q4, Matrix4, MathUtils } from 'three';
 import { JOINTS, HANDS, EXPRESSIONS, GAZE, LIBRARY, rest, isRecorded, recorded, unrecorded } from '../moves.js';
 import { SCENES, TONE, STILL_HANDS } from '../scenes.js';
 import { Clips } from './clips.js';
@@ -12,6 +12,10 @@ const X = new V3(1, 0, 0), Y = new V3(0, 1, 0), Z = new V3(0, 0, 1), DOWN = new 
 const rot = (axis, deg) => new Q4().setFromAxisAngle(axis, deg * Math.PI / 180);
 const chain = (...qs) => qs.reduce((a, b) => a.multiply(b), new Q4());
 const SPINE = ['Spine', 'Spine1', 'Spine2'];
+const WRIST = 0.036; // a wrist's height above a flat palm
+// What can touch the floor, and how thick it is there.
+const LEGS_AND_TRUNK = [['LeftFoot'], ['RightFoot'], ['LeftToeBase', 0.008], ['RightToeBase', 0.008], ['LeftLeg', 0.055], ['RightLeg', 0.055], ['Hips', 0.11], ['Head', 0.1], ['Spine2', 0.12]];
+const CONTACTS = [...LEGS_AND_TRUNK, ['LeftHand', WRIST], ['RightHand', WRIST], ['LeftForeArm', 0.045], ['RightForeArm', 0.045], ['LeftArm', 0.07], ['RightArm', 0.07]];
 const HAND = 0.184; // wrist to fingertip, in metres
 const FINGERS = { thumb: 'Thumb', index: 'Index', middle: 'Middle', ring: 'Ring', pinky: 'Pinky' };
 const ease = t => t * t * t * (10 - 15 * t + 6 * t * t);
@@ -47,7 +51,7 @@ export class Body {
     this.acting = null; this.C = {}; this.listening = false;
     this.s.calm.x = 1; this.frozen = false; this.effort = 0; this.breathAt = 0;
     this.stance = 0.7; this.stanceAt = 4; this.glance = [0, 0]; this.glanceAt = 3; this.beatAt = 0; this.beatGoal = { left: 0, right: 0 }; this.strokeGoal = 0; this.beatEnd = 0;
-    this.feet = null; this.plant = 0; this.hair = Hair.of(root);
+    this.feet = null; this.plant = 0; this.drift = { x: 0, z: 0 }; this.origin = null; this.contact = null; this.hair = Hair.of(root);
     this.touch = { left: {}, right: {} };
     this.expr = { neutral: 1 }; this.exprTarget = 'neutral'; this.gaze = [0, 0]; this.eyesClosed = 0; this.gazeName = 'viewer';
     this.queue = []; this.active = null; this.mood = 'neutral';
@@ -69,6 +73,7 @@ export class Body {
       this.leg[side] = { S, s, up: toDown(dir(`${S}UpLeg`, `${S}Leg`)), low: toDown(dir(`${S}Leg`, `${S}Foot`)) };
       const mid = dir(`${S}Hand`, `${S}HandMiddle1`), wide = p(`${S}HandIndex1`).clone().sub(p(`${S}HandPinky1`));
       const palm = new V3().crossVectors(mid, wide).normalize().multiplyScalar(s); // out of the palm
+      const p1 = palm.clone().addScaledVector(mid, -palm.dot(mid)).normalize(); Object.assign(this.arm[side], { mid, palm: p1, flat: new Q4().setFromRotationMatrix(new Matrix4().makeBasis(mid, p1.clone().negate(), new V3().crossVectors(mid, p1.clone().negate()))).invert() });
       for (const [f, F] of Object.entries(FINGERS)) for (const i of [1, 2, 3]) {
         const n = `${S}Hand${F}${i}`, d = dir(`${S}Hand${F}${Math.min(i, 2)}`, `${S}Hand${F}${Math.min(i, 2) + 1}`);
         const toward = f === 'thumb' ? p(`${S}HandPinky1`).clone().sub(p(n)).normalize().addScaledVector(palm, 0.6).normalize() : palm;
@@ -108,15 +113,19 @@ export class Body {
   stop() { this.interrupt(true); this.frozen = true; }
   relax(seconds = 0.9) {
     this.interrupt(); this.frozen = false; this.unwind();
-    const place = ['body.x', 'body.z', 'body.turn'], down = this.base['leftLeg.knee'] > 60 || this.base['rightLeg.knee'] > 60 || Math.abs(this.base['body.pitch']) > 30;
+    const place = ['body.x', 'body.z', 'body.turn'], down = this.base['leftLeg.knee'] > 60 || this.base['rightLeg.knee'] > 60 || this.tilt(this.base) > 30;
+    // Out of a handstand her feet come down before the rest of her comes up.
+    if (this.tilt(this.base) > 115 && Math.abs(this.base['body.roll']) < 40) { const s = Math.sign(this.base['body.pitch']); this.queue.push({ seconds: 0.7, hold: 0, joints: [['body.pitch', 138 * s], ...(s > 0 ? [['leftLeg.forward', 118], ['rightLeg.forward', 118], ['leftLeg.knee', 30], ['rightLeg.knee', 30], ['leftLeg.out', 1], ['rightLeg.out', 1]] : [])].map(([joint, value]) => ({ joint, value })), poses: [] }); }
     // Gets up first, then walks back.
     const up = { sit: 'sit_up', crouch: 'crouch_up' }[this.acting?.posture]; if (up) this.queue.push(clip(up));
-    if (down) this.queue.push({ seconds: 1.2, hold: 0, joints: Object.keys(JOINTS).filter(j => /^(body\.pitch|torso|head|(left|right)(Leg|Arm))/.test(j) && !place.includes(j)).map(joint => ({ joint, value: rest(joint) })), poses: [{ slot: 'leftTouch', value: 'none' }, { slot: 'rightTouch', value: 'none' }] });
+    if (down) this.queue.push({ seconds: 1.2, hold: 0, joints: Object.keys(JOINTS).filter(j => /^(body\.pitch|body\.roll|torso|head|(left|right)(Leg|Arm))/.test(j) && !place.includes(j)).map(joint => ({ joint, value: rest(joint) })), poses: [{ slot: 'leftTouch', value: 'none' }, { slot: 'rightTouch', value: 'none' }] });
     this.queue.push({ seconds, hold: 0, joints: Object.keys(JOINTS).filter(j => !/Reach\./.test(j)).map(joint => ({ joint, value: rest(joint) })),
       poses: [{ slot: 'leftTouch', value: 'none' }, { slot: 'rightTouch', value: 'none' }, { slot: 'expression', value: 'neutral' }, { slot: 'gaze', value: 'viewer' }] });
   }
   get busy() { return !!(this.active || this.queue.length); }
-  unwind() { const a = this.base['body.turn'], b = turnBy(a); this.base['body.turn'] = b; this.last.turn += b - a; }
+  unwind() { for (const j of ['body.turn', 'body.pitch', 'body.roll']) { const a = this.base[j], b = turnBy(a); this.base[j] = b; if (j === 'body.turn') this.last.turn += b - a; } }
+  // How far she is from upright, however many times she has turned over.
+  tilt(v) { const r = Math.PI / 180; return deg(Math.acos(clamp(Math.cos(v['body.pitch'] * r) * Math.cos(v['body.roll'] * r), -1, 1))); }
 
   // Her present position in the words the command reader uses, so "higher" or "the other hand" can be understood.
   describe() {
@@ -167,7 +176,8 @@ export class Body {
       if (step.clip) length = A.perform(step.clip, step.pace);
       if (step.back && A.posture !== 'stand') step = { ...step, back: { slots: step.back.slots, used: new Set([...step.back.used].filter(j => !/^body\./.test(j))) }, goals: null };
     }
-    if (step.back?.used.has('body.turn')) this.unwind();
+    if (step.back && ['turn', 'pitch', 'roll'].some(k => step.back.used.has(`body.${k}`))) this.unwind();
+    if ('body.x' in this.goals(step) || 'body.z' in this.goals(step)) this.origin = null;
     const to = { ...this.goals(step) };
     const poses = step.back ? [...step.back.slots].map(slot => ({ slot, value: slot === 'expression' ? 'neutral' : slot === 'gaze' ? 'viewer' : 'none' })) : step.poses;
     for (const { slot, value } of poses) {
@@ -244,6 +254,7 @@ export class Body {
       case 'other_hand': return [hips(0.0, 0.96, 0.165), 0.45]; case 'behind_back': return [hips(-0.02, 0.98, -0.19), 0.3];
       case 'knee': return [this.pos(`${S}Leg`).add(new V3(0, 0.05, 0.05).applyQuaternion(this.dHips)), 0.45];
       case 'reach': return [chest((v => 0.02 + v[`${side}Reach.out`])(this.v), 1.38 + this.v[`${side}Reach.up`], 0.02 + this.v[`${side}Reach.front`]), 0.5];
+      case 'floor': { const p = this.pos(`${S}Arm`); return [new V3(p.x, this.floorY + WRIST, p.z).add(new V3(0.03 * s, 0, 0).applyQuaternion(this.dChest).setY(0)), 0]; }
       case 'toes': return [this.pos(`${S}ToeBase`).add(new V3(0, 0.05, 0.03)), 0.95];
       default: return null;
     }
@@ -336,7 +347,7 @@ export class Body {
   }
 
   update(dt) {
-    dt = clamp(dt || 0, 0, 0.1); this.time += dt; const T = this.time, S = this.s;
+    dt = clamp(dt || 0, 0, 0.1); this.time += dt; const T = this.time, S = this.s; this.settle();
     this.advance(dt); this.idle(dt);
     const v = this.v, B = this.bones, calm = S.calm.x, still = 1 / Math.max(dt, 1e-4);
     const vx = (v['body.x'] - this.last.x) * still, vz = (v['body.z'] - this.last.z) * still, turning = (v['body.turn'] - this.last.turn) * still, speed = Math.hypot(vx, vz);
@@ -345,7 +356,7 @@ export class Body {
 
     // Her feet are planted while she stands, walks or turns. Poses that use the legs take over from that.
     let bent = 0; for (const s of SIDES) bent = Math.max(bent, Math.abs(v[`${s}Leg.forward`]), v[`${s}Leg.knee`], Math.abs(v[`${s}Leg.foot`]));
-    const plant = this.plant = (1 - smooth(2, 28, bent)) * (1 - smooth(3, 15, Math.abs(v['body.pitch']))) * (1 - smooth(0.002, 0.03, v['body.jump']));
+    const plant = this.plant = (1 - smooth(2, 28, bent)) * (1 - smooth(3, 10, this.tilt(v))) * (1 - smooth(0.002, 0.03, v['body.jump']));
     const W = this.watch(dt, plant, vx, vz), u = 1 - W, C = this.C; // W: how much of her body follows a recording
     // Walking with bent legs, where the feet aren't planted, falls back to a simple swing.
     this.gait += (clamp(speed / 0.7, 0, 1) * (1 - plant) - this.gait) * Math.min(1, dt * 8);
@@ -363,7 +374,7 @@ export class Body {
     const pull = k => clamp(v[`rightArm.${k}`], 0, 120) - clamp(v[`leftArm.${k}`], 0, 120), counterLean = pull('out') * 0.028, counterTwist = pull('forward') * 0.045;
 
     B.Hips.position.copy(this.rest.Hips.local);
-    const roll = shift * 2.8, dHips = chain(rot(Y, v['body.turn']), rot(X, v['body.pitch']));
+    const over = this.tilt(v), roll = shift * 2.8, dHips = chain(rot(Y, v['body.turn']), rot(Z, -v['body.roll']), rot(X, v['body.pitch']));
     this.set('Hips', chain(dHips, rot(Y, -arms * 14 + shift * 2.5), rot(Z, roll + w(2, 0.4) * 0.3), W ? part(C.Hips, W) : ONE));
     const bend = v['torso.bend'] - w(3, 0.31) * 0.7 + talk * 1.2 + speed * 1.8 * u, lean = v['torso.lean'] + counterLean + roll * 0.75 + w(4, 0.27) * 0.6, twist = v['torso.twist'] + counterTwist + arms * 24 - shift * 2 + w(5, 0.21) * 1.2 + S.beatTwist.x + clamp(rate * 0.05, -12, 12);
     const spine = SPINE.map((n, i) => { const d = chain(rot(Y, twist / 3), rot(X, bend / 3 + [0.25, -0.15, -0.9][i] * breath), rot(Z, -(lean + roll * 0.55) / 3), W ? part(C[n], W) : ONE); this.set(n, d); return d; });
@@ -383,7 +394,7 @@ export class Body {
     const nod = v['head.nod'] - S.lookPitch.x + breath * 0.55 + w(7, 0.43) * 1.1 + S.beatNod.x - upright - talk * 0.6, tilt = v['head.tilt'] - shift * 1.6 - counterLean * 0.6 + w(8, 0.33) * 1.5 + S.beatTilt.x;
     const neck = chain(rot(Y, turn * 0.42), rot(X, nod * 0.4), rot(Z, -tilt * 0.5), W ? part(C.Neck, W) : ONE); this.set('Neck', neck); this.set('Head', chain(rot(Y, turn * 0.58), rot(X, nod * 0.6), rot(Z, -tilt * 0.5), W ? part(C.Head, W) : ONE));
 
-    const lift = breath * 0.8, armW = { left: 0, right: 0 }; for (const side of SIDES) armW[side] = S.clips.x * S[`${side}Free`].x * (1 - smooth(20, 60, Math.abs(v['body.pitch'])));
+    const lift = breath * 0.8, armW = { left: 0, right: 0 }; for (const side of SIDES) armW[side] = S.clips.x * S[`${side}Free`].x * (1 - smooth(20, 60, over));
     // A raised arm lifts its shoulder too, which also keeps the sleeve from tearing.
     const swing = {}, raise = {};
     for (const side of SIDES) {
@@ -407,12 +418,14 @@ export class Body {
       if (W) { thigh.slerp(chain(base, C[`${l.S}UpLeg`]), W); knees.slerp(C[`${l.S}Leg`], W); } this.shift(`${l.S}UpLeg`, part(base, W));
       this.set(`${l.S}UpLeg`, thigh); this.set(`${l.S}Leg`, knees);
       // Feet stay level with the floor when standing; lying down or kneeling lets them follow the leg.
-      const level = new Q4().slerp(chain(q, rot(X, knee)), Math.max(smooth(30, 60, Math.abs(v['body.pitch'])), smooth(45, 85, knee - f)));
+      const level = new Q4().slerp(chain(q, rot(X, knee)), Math.max(smooth(30, 60, over), smooth(45, 85, knee - f)));
       const foot = chain(dLow.clone().invert(), level, rot(X, v[k + 'foot'])), toe = rot(X, -Math.max(0, v[k + 'foot']) * 0.7); if (W) { foot.slerp(C[`${l.S}Foot`], W); toe.slerp(C[`${l.S}ToeBase`], W); }
       this.set(`${l.S}Foot`, foot); this.set(`${l.S}ToeBase`, toe);
     }
     this.root.updateMatrixWorld(true);
     this.dHips = this.delta('Hips'); this.dChest = this.delta('Spine2'); this.dHead = this.delta('Head'); this.dSpine = this.delta('Spine');
+    // The floor as her legs and trunk find it, for a hand that is told to rest on it.
+    this.floorY = Infinity; for (const [n, r] of LEGS_AND_TRUNK) this.floorY = Math.min(this.floorY, this.pos(n).y - (r ?? this.ankle));
     this.dShoulder = { left: this.delta('LeftShoulder'), right: this.delta('RightShoulder') };
 
     for (const side of SIDES) {
@@ -423,7 +436,7 @@ export class Body {
         const t = this.target(side, name); if (!t) continue;
         const r = this.reach(side, t[0], t[1]);
         q.slerp(r.q, x); elbow += (r.elbow - elbow) * x;
-        const roll = name === 'other_hand' || name === 'knee' ? 70 : name === 'hip' ? 40 : name === 'reach' ? v[k + 'palm'] : 0; palm += (roll - palm) * x;
+        const roll = name === 'floor' ? 85 : name === 'other_hand' || name === 'knee' ? 70 : name === 'hip' ? 40 : name === 'reach' ? v[k + 'palm'] : 0; palm += (roll - palm) * x;
       }
       const dUp = q.clone().multiply(a.up), foreQ = chain(q, rot(X, -elbow), rot(Y, -a.s * palm)), dFore = foreQ.clone().multiply(a.fore);
       const fore = dUp.clone().invert().multiply(dFore), aw = armW[side], hand = chain(dFore.clone().invert(), foreQ, rot(X, v[k + 'wave'] + w(n + 2, 0.36) * 2), rot(Z, -a.s * (v[k + 'wrist'] - stroke * 8 + w(n + 3, 0.31) * 3)), a.hand);
@@ -442,14 +455,15 @@ export class Body {
     const probe = (n, r) => { const p = this.pos(n); low = Math.min(low, p.y - r); return p; };
     for (const S of ['Left', 'Right']) {
       const p = probe(`${S}Foot`, this.ankle); probe(`${S}ToeBase`, 0.008); probe(`${S}Leg`, 0.055); support.push(p);
-      probe(`${S}Arm`, 0.07); probe(`${S}Hand`, 0.03);
+      probe(`${S}Arm`, 0.07); probe(`${S}ForeArm`, 0.045); probe(`${S}Hand`, WRIST); probe(`${S}HandMiddle3`, 0.03 - (this.press?.[S] ?? 0) * 0.25);
     }
     probe('Hips', 0.11); probe('Head', 0.1); probe('Spine2', 0.12);
     let sx = 0, sz = 0, sw = 0;
     for (const p of support) { const w = Math.exp(-(p.y - this.ankle - low) / 0.05); sx += p.x * w; sz += p.z * w; sw += w; }
     const h = B.Hips.position, hips = this.acting?.main.pose.hips, off = new V3(v['body.x'], -low + v['body.jump'], v['body.z']), slid = new V3();
     if (W) { off.y += (hips[1] - this.rest.Hips.pos.y + v['body.jump'] - off.y) * W; off.add(new V3(hips[0], 0, hips[2]).applyQuaternion(rot(Y, v['body.turn'])).multiplyScalar(W)); }
-    if (Math.abs(v['body.pitch']) < 45 && sw > 1e-3) { off.x -= sx / sw * (1 - g) * (1 - plant); off.z -= (sz / sw - this.rest.LeftFoot.pos.z) * (1 - g) * (1 - plant); }
+    const centred = 1 - smooth(20, 50, over); if (centred && sw > 1e-3) { off.x -= sx / sw * (1 - g) * (1 - plant) * centred; off.z -= (sz / sw - this.rest.LeftFoot.pos.z) * (1 - g) * (1 - plant) * centred; }
+    this.flatten(low, over); this.pivot(off, low, smooth(12, 35, over) * (1 - smooth(0.01, 0.05, v['body.jump']))); off.x += this.drift.x; off.z += this.drift.z;
     if (plant > 0) { // hips slide over the standing leg, and go back as she bends forward
       const slide = new V3(shift * 0.034 - v['torso.lean'] / 40 * 0.05, 0, -v['torso.bend'] / 90 * 0.17 + w(9, 0.3) * 0.004).applyQuaternion(rot(Y, v['body.turn'])).multiplyScalar(plant); off.add(slide); slid.copy(slide);
     }
@@ -459,6 +473,37 @@ export class Body {
     if (W) this.sink(W);
     this.face(dt);
     if (this.hair) { this.root.updateMatrixWorld(true); this.hair.update(dt, this.pos('Head'), this.dHead, this.rest.Head.pos); }
+  }
+
+  // A hand that carries weight lies flat on the floor, fingers pointing where the arm lets them.
+  flatten(low, tilt) {
+    this.press ??= {};
+    for (const side of SIDES) {
+      const a = this.arm[side], S = a.S, wrist = this.pos(`${S}Hand`), fore = this.delta(`${S}ForeArm`), steep = Math.abs(wrist.clone().sub(this.pos(`${S}ForeArm`)).normalize().y);
+      const k = this.press[S] = smooth(0.2, 0.06, wrist.y - low) * smooth(25, 50, tilt) * smooth(0.35, 0.6, steep); if (k < 0.01) continue;
+      // Without the wrist's own bend, the fingers go on along the arm; bent back they point the way the back of the hand faces.
+      const straight = fore.clone().multiply(a.fore.clone().invert()).multiply(a.hand), v = this.touch[side].floor > 0.5 ? new V3(0, 1, 0).applyQuaternion(this.dChest).add(new V3(0, 0, -1).applyQuaternion(this.dChest)) : a.mid.clone().sub(a.palm).applyQuaternion(straight);
+      v.y = 0; if (v.length() < 0.05) continue; v.normalize();
+      const now = this.delta(`${S}Hand`).slerp(new Q4().setFromRotationMatrix(new Matrix4().makeBasis(v, Y, new V3().crossVectors(v, Y))).multiply(a.flat), k); this.set(`${S}Hand`, inv(fore).multiply(now));
+      for (const [n, f] of Object.entries(this.fingers)) if (f.joint.startsWith(side)) this.bones[n].quaternion.slerp(this.fingerFlat(n), k);
+    }
+  }
+  fingerFlat(n) { const r = this.rest[n]; return r.parentInv.clone().multiply(r.q); }
+
+  // Tipped over, she turns about whatever is touching the floor: the point that carries her stays where it is and the rest of her moves.
+  pivot(off, low, k) {
+    const at = {}, was = this.contact; let dx = 0, dz = 0, sum = 0;
+    for (const [n] of CONTACTS) { const p = this.pos(n); at[n] = [p.x + off.x - this.v['body.x'], p.y - low, p.z + off.z - this.v['body.z']]; }
+    if (was && k) for (const [n, r] of CONTACTS) { const w = Math.exp(-Math.max(0, at[n][1] - (r ?? this.ankle)) / 0.018); dx += w * (at[n][0] - was[n][0]); dz += w * (at[n][2] - was[n][2]); sum += w; }
+    if (sum > 1e-4) { this.drift.x -= dx / sum * k; this.drift.z -= dz / sum * k; } this.contact = at;
+  }
+  // Back on her feet, she stands where the move took her, and walks home once she has nothing else to do.
+  settle() {
+    const d = this.drift; if (this.plant > 0.6 && (d.x || d.z)) {
+      if (Math.hypot(d.x, d.z) > 0.05) this.origin ??= { x: this.base['body.x'], z: this.base['body.z'] };
+      for (const k of ['x', 'z']) { const j = `body.${k}`, a = this.active; this.base[j] += d[k]; this.last[k] += d[k]; this.v[j] += d[k]; if (a && j in a.to) { a.from[j] += d[k]; } d[k] = 0; }
+    }
+    if (this.origin && !this.busy && !this.frozen && this.plant > 0.95 && this.tilt(this.base) < 1) { const o = this.origin; this.origin = null; this.queue.push({ seconds: 1, hold: 0, joints: [{ joint: 'body.x', value: o.x }, { joint: 'body.z', value: o.z }], poses: [] }); }
   }
 
   // Puts the feet on their planted spots and lowers the hips as far as the legs need.

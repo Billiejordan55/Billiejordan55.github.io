@@ -102,14 +102,14 @@ export class FollowCamera {
   // When she walks toward or away from the viewer the camera stays put, so "come closer" really brings her closer.
   walk() {
     const v = this.body?.v; if (!v) return;
-    const x = v['body.x'] ?? 0, z = v['body.z'] ?? 0;
+    const x = (v['body.x'] ?? 0) + (this.body.drift?.x ?? 0), z = (v['body.z'] ?? 0) + (this.body.drift?.z ?? 0);
     if (this.walked) {
       const nearer = (x - this.walked.x) * Math.sin(this.now.yaw) + (z - this.walked.z) * Math.cos(this.now.yaw);
       for (const o of [this.goal, this.now]) o.zoom = clamp(o.zoom - nearer, Math.min(o.zoom, 0.55), FAR); // she stops short of the lens
     }
     this.walked = { x, z };
     // As she lies down the view lifts once, to see her from above rather than from her feet. After that it is the user's again.
-    const lying = Math.abs(v['body.pitch'] ?? 0) > 45; if (lying && !this.lying) this.goal.pitch = Math.max(this.goal.pitch, 0.85); this.lying = lying;
+    const flat = Math.max(Math.abs(Math.sin((v['body.pitch'] ?? 0) * Math.PI / 180)), Math.abs(Math.sin((v['body.roll'] ?? 0) * Math.PI / 180))), lying = flat > 0.95 && Math.abs(this.body?.speed?.['body.pitch'] ?? 0) + Math.abs(this.body?.speed?.['body.roll'] ?? 0) < 60; if (lying && !this.lying) this.goal.pitch = Math.max(this.goal.pitch, 0.85); this.lying = lying;
   }
 
   // Far out it looks at the middle of her body, close in at her face, with a smooth path between. Relative to where she stands.
