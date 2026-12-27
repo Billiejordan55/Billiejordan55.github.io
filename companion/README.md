@@ -43,6 +43,8 @@ The user can have a body and walk round the apartment, with Mira as someone else
 
 To rebuild the two characters: `python avatar/you.py <Rocketbox checkout> web/you man`, then `python motion/you.py read …` and `write …` (its first lines explain how), and the same for `woman`. `motion/you.txt` lists their recordings.
 
+`web/music.js` plays the music she and the user listen to together, holds the panel for choosing it, answers plain requests ("play some jazz") at once, and tells her what is playing. She changes it with a hidden `[[music: …]]` tag. It gets quieter while she speaks or Talk is listening. `src/renderer/groove.js` adds a small sway in time with it, and `body.music` holds the beat for dances. The tracks are ours: `music/make.py` writes `web/music/*.mp3` and `web/tracks.js`, with a line for each section saying what can be heard. That is all she knows of the sound, so keep it true when you change the notes. Tracks are fetched only when played.
+
 ## Her look
 
 `avatar/` builds the character in Blender from the Microsoft Rocketbox avatars plus hair, eyes and a jacket made here: run `textures.py`, `face.py` (the close-up face pictures), `build.py`, then `pack.py`, then `node glb-to-gltf.mjs`. After that, set `CHARACTER_BYTES` in `web/app.js` to the size of `web/character.json`. `src/renderer/look.js` holds the lighting, `skin.js` how light behaves on her skin, eyes and hair, and `film.js` the camera finish. The face uses ARKit shape names plus `viseme_*`.
