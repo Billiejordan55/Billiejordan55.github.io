@@ -1,5 +1,6 @@
 Character: head, hands, legs and body shape from the Microsoft Rocketbox avatar library, github.com/microsoft/Microsoft-Rocketbox (MIT, notice below).
-Recorded motion (web/motions.json): 70 recordings from the same library, converted by motion/convert.py (MIT, notice below).
+Recorded motion (web/motions.json): 82 recordings from the same library, converted by motion/convert.py (MIT, notice below).
+Recorded acrobatics, jumps and salsa (also in web/motions.json, names starting c_): 10 recordings from Carnegie Mellon University, converted by motion/cmu.py. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. It may be included in products, but not sold on by itself, even converted.
 The user's own characters and their recorded motion (web/you): Male_Adult_07 and Female_Adult_14 from the same library, made by avatar/you.py and motion/you.py (MIT, notice below).
 Eyes, hair, jacket, textures for them and lighting: made for this project (avatar/ and src/renderer/look.js).
 Ruby the dog: shape and skeleton from dm_control, github.com/google-deepmind/dm_control, Copyright The dm_control Authors, Apache License 2.0 (web/dog/LICENSE.txt). Changed here by dog/convert.py: new proportions, ears, eyelids, collar and coat. Her movement and fur are made for this project.

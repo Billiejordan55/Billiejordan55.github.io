@@ -68,6 +68,16 @@ test('sitting down stays, gestures fade in and out, and a freeze holds the pose'
   a.drop(); a.perform('sit_up'); run(5); assert.equal(a.posture, 'stand'); a.perform('dance'); run(2); assert.ok(run(1, { still: true }) < 1); run(1, { ahead: 1, moving: 1 }); a.drop(); run(1, { ahead: 1, moving: 1 }); assert.equal(a.mode, 'walk');
 });
 
+test('a recording that takes her somewhere says how far, and leaves her hips over her own spot', () => {
+  const file = JSON.parse(fs.readFileSync(new URL('../web/motions.json', import.meta.url))), a = new Acting(new Clips(file)), now = { talking: false, listening: false, tone: 'calm', ahead: 0, moving: 0, still: false, held: false };
+  for (const c of file.travels) assert.ok(file.clips[c], c);
+  for (const n of ['cartwheel', 'cartwheel_right']) {
+    a.drop(); for (let i = 0; i < 90; i++) a.update(1 / 60, now); assert.equal(a.main.path, null);
+    const s = a.perform(n); let path; for (let t = 0; t < s - 0.05; t += 1 / 60) { a.update(1 / 60, now); path = a.main.path; assert.ok(Math.hypot(a.main.pose.hips[0], a.main.pose.hips[2]) < 0.3); }
+    assert.ok(path[1] > 2 && path[1] < 3 && Math.abs(path[0]) < 0.4, `${n} ${path}`); for (let i = 0; i < 30; i++) a.update(1 / 60, now); assert.equal(a.main.path, null);
+  }
+});
+
 test('a dance lands on the beat of the music, whatever its tempo', async () => {
   const { keepTime } = await import('../src/renderer/rhythm.js');
   for (const bpm of [62, 95, 128, 174]) for (const gap of [0.5, 0.8, 1.2]) {
@@ -80,7 +90,7 @@ test('a dance lands on the beat of the music, whatever its tempo', async () => {
 test('named dances fill whole beats and come with a way to stop', () => {
   for (const n of ['disco', 'robot', 'salsa', 'waltz', 'twist', 'macarena', 'floss', 'charleston', 'ballet', 'headbang', 'air_guitar', 'ymca']) {
     assert.equal(quickMatch(`do the ${n.replace('_', ' ')}`) ?? n, n); assert.ok(LIBRARY[n].dance && LIBRARY[n].steps.every(s => s.beat), n);
-    assert.ok(cleanMove({ steps: [{ use: n }] }).steps.every(s => s.beat), n);
+    assert.ok(cleanMove({ steps: [{ use: n }] }).steps.every(s => s.beat || s.clip === n && SCENES[n].dance), n);
   }
 });
 

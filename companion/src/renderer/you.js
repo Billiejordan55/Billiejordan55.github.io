@@ -171,7 +171,7 @@ export class You {
     if (ANSWER[name] && !this.her.busy && !this.them.going) { clearTimeout(this.answer); this.answer = setTimeout(() => { if (!this.her.busy) this.perform(ANSWER[name]); }, 900); }
     return true;
   }
-  act(name) { return isRecorded(name) ? recorded(name) : from(this.body, LIBRARY[name]); }
+  act(name) { return isRecorded(name) && this.body.acting?.can(name) ? recorded(name) : from(this.body, LIBRARY[name]); }
   say(text) { this.body?.say(text.slice(0, 140)); }
   sit(seat) {
     if (!this.body) return; if (this.seated) { this.standUp(); return; }
@@ -185,7 +185,7 @@ export class You {
   // ---- what she does about it ----
   // Her moves are written for someone standing in the middle of the room facing the camera. Here they start from where she is.
   perform(action) {
-    const b = this.her, w = this.them, y = this.spot;
+    const b = this.her, w = this.them, y = this.spot; b.others = y ? [y, ...this.others] : this.others;
     if (action === 'STOP') { this.follows = false; w.halt(); b.stop(); return; }
     if (!y && !(this.aside && action === 'sit')) { this.follows = false; w.halt(); if (action === 'REST') b.relax(); else b.play(action); return; }
     if (action === 'REST') { w.halt(); b.relax(); stay(b); return; }
