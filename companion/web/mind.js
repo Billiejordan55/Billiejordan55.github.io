@@ -1,6 +1,7 @@
 // Chat, movement commands and memory, using the viewer's own Claude account and their private storage on this page.
 import { DEFAULTS, READER_PROMPT, system, situation, recall } from './prompts.js';
 import { cleanMove, FACE } from './moves.js';
+import { placeRules } from './outings.js';
 import { related, about, clip, away, dateOf, isoDay, dayStart, validDay, nearest, dayName } from './recall.js';
 import { manner } from './manner.js';
 import { code, languageRules, nameOf } from './language.js';
@@ -70,7 +71,7 @@ export const opening = (name, now) => `${HELLO[dayPart(now)] ?? 'Hi'}, I’m ${n
 const OPENING_RULES = said => `The two of you have just met, and you opened with: "${said}" If they answer it, even in a few words, become that. If they talk about something else, go along with it and don't ask again.`;
 
 // Tags that are acted on and never kept in the conversation.
-const HIDDEN = /\[\[(open|do|remember|forget|done|be|name|in|language):[\s\S]*?\]\]/g;
+const HIDDEN = /\[\[(open|do|go|remember|forget|done|be|name|in|language):[\s\S]*?\]\]/g;
 const usable = l => l.m.content && (!l.m.off || l.m.here);
 const tidy = (t, max) => typeof t === 'string' ? t.replace(/\[\[[\s\S]*?\]\]|\[\[|\]\]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
@@ -192,7 +193,7 @@ export class Mind {
     this.turns++; for (const id of this.unanswered?.m.raised ?? []) this.raised(id);
     const recent = this.recent();
     const about = this.surroundings();
-    const rules = `${system(this.person, this.dog)}${about && `\n\n${about}`}\n\n${BECOME_RULES}\n\n${this.keeps ? MEMORY_RULES : UNKEPT_RULES}\n\n${OPEN_RULES}${LENGTHS[this.length] && !this.calling ? `\n\n${LENGTHS[this.length]}` : ''}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.calling ? `\n\n${CALL_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${this.table ? TABLE_RULES(this.table()) : this.doing ? DOING_RULES(this.doing()) : `${PLAY_RULES}\n\n${DO_RULES}`}${this.music ? `\n\n${this.music()}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
+    const rules = `${system(this.person, this.dog)}${about && `\n\n${about}`}\n\n${BECOME_RULES}\n\n${this.keeps ? MEMORY_RULES : UNKEPT_RULES}\n\n${OPEN_RULES}${LENGTHS[this.length] && !this.calling ? `\n\n${LENGTHS[this.length]}` : ''}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.calling ? `\n\n${CALL_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${placeRules(this.place ?? 'home', this.going)}\n\n${this.table ? TABLE_RULES(this.table()) : this.doing ? DOING_RULES(this.doing()) : `${PLAY_RULES}\n\n${DO_RULES}${(this.place ?? 'home') === 'home' ? '' : ' All of these are at home, so starting one takes you both back there first.'}`}${this.music ? `\n\n${this.music()}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
     const turn = { role: 'user', content: text.slice(0, 8000), t: Date.now(), ...(spoken && { spoken }) };
     const { text: full } = await this.sample([{ role: 'user', content: rules }, ...recent.map(({ m }) => ({ role: m.role, content: m.lang ? `[[in: ${m.lang}]] ${m.content}` : m.content })), { role: 'user', content: turn.content }],
       { cache: false, effort: 'low', onText: ({ delta }) => onText(delta) });

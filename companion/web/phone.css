@@ -22,7 +22,8 @@ body { --kb: 0px; --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-in
   #fold::before { content: ''; width: 11px; height: 11px; border: solid var(--silk); border-width: 0 2px 2px 0; filter: drop-shadow(0 0 3px #000); transform: translateY(-3px) rotate(45deg); } #fold[aria-pressed=true]::before { transform: translateY(3px) rotate(-135deg); }
   .folded #fold { top: -40px; } :is(.playing, .doing) #fold { position: fixed; left: calc(12px + var(--sal)); top: calc(12px + var(--sat)); width: 44px; margin: 0; border-radius: 22px; background: #0c1316b3 !important; }
   .in-app #nav { padding-right: 84px; }
-  .typing :is(#views, #hint) { display: none !important; } .typing #chat-page header { display: none; }
+  #open-places, #places { display: none !important; } /* on phones, going out is in the Do list */
+  .typing :is(#views, #places, #hint) { display: none !important; } .typing #chat-page header { display: none; }
   #chat-page, .folded #chat-page { bottom: calc(var(--bar) + var(--kb)); } #chat-page { height: calc((100% - var(--kb)) * .5); }
   #log { flex-basis: 0; } .folded #log { flex-basis: auto; }
   #moves, #your-moves:not([hidden]) + #moves { flex: 0 1 auto; max-height: 34vh; overflow-y: auto; overscroll-behavior: contain; } #your-moves:not([hidden]) + #moves { max-height: 17vh; } #emotes { max-height: 100px; }
@@ -42,7 +43,8 @@ body { --kb: 0px; --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-in
   h1 { font-size: 26px; } h2 { font-size: 20px; }
   #nav { gap: 2px; padding: calc(4px + var(--sat)) 4px 4px calc(4px + var(--sal)); overflow-y: auto; scrollbar-width: none; } #nav button { flex: 0 1 auto; min-height: 44px; padding: 3px 0; gap: 0; font-size: 11px; line-height: 1.3; } #nav svg { width: 21px; height: 21px; }
   #views, .folded #views, .playing #views { top: calc(10px + var(--sat)); bottom: auto; left: calc(var(--rail) + 10px); } #more { top: 50px; bottom: auto; max-height: calc(100vh - 74px); grid-template-columns: 1fr 1fr; }
-  .playing #views, body:not([data-view=chat]) #views, .typing #views { display: none; }
+  #open-places, #places { display: none !important; }
+  .playing :is(#views, #places), body:not([data-view=chat]) :is(#views, #places), .typing :is(#views, #places) { display: none; }
   #chat-page { padding: calc(10px + var(--sat)) calc(12px + var(--sar)) 10px 0; bottom: var(--kb); } .folded #chat-page { inset: auto calc(10px + var(--sar)) var(--kb) auto; width: min(420px, 52vw); padding: 0 0 10px; margin: 0; }
   .folded #chat-page header { right: calc(12px + var(--sar)); top: calc(10px + var(--sat)); } #chat-page header { padding-bottom: 0; } #chat-page header button { min-height: 44px; } .typing:not(.folded) #chat-page header { display: none; }
   #log { padding-top: 24px; } #form { border-radius: 26px; } #input { max-height: 74px; }
