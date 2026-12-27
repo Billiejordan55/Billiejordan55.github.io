@@ -1,13 +1,13 @@
 {
   "name": "companion",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Mira on the Windows desktop",
   "main": "src/main.js",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "build": "mkdir -p build/web && esbuild src/page/desktop.js src/page/settings.js --bundle --format=iife --minify --outdir=build/web && cp src/page/*.html src/page/*.css src/page/worklet.js web/character.json web/motions.json web/words.txt web/look.json build/web/",
+    "build": "mkdir -p build/web && esbuild src/page/desktop.js src/page/settings.js --bundle --format=iife --minify --outdir=build/web && cp src/page/*.html src/page/*.css src/page/worklet.js web/character.json web/motions.json web/words.txt web/look.json build/web/ && if [ -f web/hair.json ]; then cp web/hair.json build/web/; fi",
     "start": "npm run build && electron .",
-    "dist": "npm run build && npm install --no-save --force --os=win32 --cpu=x64 sherpa-onnx-win-x64@2.0.4 && electron-builder --win zip --x64"
+    "dist": "npm run build && npm install --no-save --force --os=win32 --cpu=x64 sherpa-onnx-win-x64@2.0.4 && electron-builder --win --x64"
   },
   "author": "Jordan",
   "license": "ISC",

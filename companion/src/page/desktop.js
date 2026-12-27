@@ -14,6 +14,7 @@ import { moodOf } from '../../web/delivery.js';
 import { code } from '../../web/language.js';
 import { feeling } from '../feeling.js';
 import { Holo, Lens, EFFECTS } from './holo.js';
+import { complete, drawHer } from './extras.js';
 import { localClaude, explain } from './local.js';
 import { localVoice, localEars, speaks } from './sound.js';
 import { Pace } from './pace.js';
@@ -25,13 +26,14 @@ let settings = {}, hasKey = false, body = null, voice = null, talk = null, mind 
 let renderer, camera, scene, film, holo, lens; const pace = new Pace(), faceAt = new THREE.Vector3();
 async function start3D() {
   renderer = new THREE.WebGLRenderer({ canvas, alpha: true, premultipliedAlpha: true, antialias: false });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor(0, 0);
+  renderer.setPixelRatio(keepPace.fine = 2); // her window is small, so even an ordinary screen gets twice the dots: single hairs and her outline stay smooth
+  renderer.setClearColor(0, 0);
   scene = new THREE.Scene(); setTheScene(scene, renderer, null, { room: false }); setFloor({ blocks: {}, seats: [], bounds: [-12, 12, -12, 12] }); // no furniture to walk round
   renderer.toneMappingExposure = 1.35;
   camera = new THREE.PerspectiveCamera(24, 1, 0.5, 20); lens = new Lens(camera); lens.view(settings.view);
   film = new Film(renderer, { clear: true }); holo = new Holo(scene);
   const { scene: model } = await new GLTFLoader().loadAsync('character.json');
-  dress(model, renderer); scene.add(model); body = new Body(model); body.mood = 'warm';
+  await complete(model); dress(model, renderer); scene.add(model); body = new Body(model); body.mood = 'warm';
   fetch('motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(r.status))).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
   fetch('words.txt').then(r => r.ok ? r.text() : Promise.reject(new Error(r.status))).then(learnWords).catch(e => console.warn('Pronunciations not loaded.', e));
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); lens.resize(w, h); };
@@ -47,7 +49,7 @@ function frame(dt) {
   body.viewer = camera.position; body.update(dt); const walked = lens.update(dt, body); holo.update(dt, body, settings.effect);
   if (Math.abs(rest += walked) >= 1) { const px = Math.trunc(rest); rest -= px; desk.walk(px); }
   if (film.on) { film.print.uniforms.ghost.value = EFFECTS[settings.effect] ?? 0; film.print.uniforms.fade.value = lens.v.fade; }
-  body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, faceAt.distanceTo(camera.position)); feel(dt);
+  body.bones.Head.getWorldPosition(faceAt); drawHer({ scene, renderer, camera, film, body, hers: body.root, draw: () => film.render(scene, camera, faceAt.distanceTo(camera.position)) }); feel(dt);
 }
 let rest = 0;
 

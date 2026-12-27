@@ -68,7 +68,7 @@ function template() {
     tick('Speak aloud', 'speaks'), tick('Stay on top of other windows', 'onTop'),
     { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked }) },
     { type: 'separator' },
-    { label: 'Get her newest look', enabled: !updating, click: newestLook }, ...(fs.existsSync(data('look')) ? [{ label: 'Go back to her original look', click: oldLook }] : []),
+    ...(ownLook ? [] : [{ label: 'Get her newest look', enabled: !updating, click: newestLook }]), ...(fs.existsSync(data('look')) ? [{ label: 'Go back to her original look', click: oldLook }] : []),
     { label: 'Settings and memories…', click: openPanel },
     { label: 'Close', click: () => app.quit() },
   ];
@@ -79,6 +79,8 @@ function apply() { win.setAlwaysOnTop(!!settings.onTop, 'floating'); tell('setti
 // The page serves her model and movements from the app, or from the newer copy in the data folder when there is one.
 // look.json holds a number that goes up with each new look, so an older one on the page never replaces a newer one here.
 const lookIn = dir => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'look.json'), 'utf8')).version || 0; } catch { return 0; } };
+// A build with a look of its own says so there. The public page has nothing newer for it, so it never asks.
+const ownLook = (() => { try { return !!JSON.parse(fs.readFileSync(path.join(web, 'look.json'), 'utf8')).own; } catch { return false; } })();
 let updating = false;
 async function newestLook() {
   updating = true; act('note', 'Fetching her newest look…');
@@ -115,7 +117,7 @@ function lock(w) { w.removeMenu(); w.webContents.setWindowOpenHandler(() => ({ a
 const state = () => ({ settings, hasKey: !!claude.client, models: MODELS, docs: [...store.docs], side: sideOf(), canSpeak: fs.existsSync(path.join(models, 'voice')), canHear: fs.existsSync(path.join(models, 'ears')) });
 
 app.whenReady().then(() => {
-  if (fs.existsSync(data('look')) && lookIn(data('look')) <= lookIn(web)) fs.rmSync(data('look'), { recursive: true, force: true }); // the app has caught up with it
+  if (fs.existsSync(data('look')) && (ownLook || lookIn(data('look')) <= lookIn(web))) fs.rmSync(data('look'), { recursive: true, force: true }); // the app has caught up with it
   protocol.handle('app', req => {
     const name = path.normalize(decodeURIComponent(new URL(req.url).pathname)).replace(/^[\\/]+/, ''), newer = data('look', name);
     const file = LOOK.includes(name) && fs.existsSync(newer) ? newer : path.join(web, name);

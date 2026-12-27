@@ -1,5 +1,6 @@
 import { Vector3 as V3, MathUtils } from 'three';
 import { calm } from './calm.js';
+import { groundAt, wide } from './floor.js';
 
 // One continuous, free camera: drag to orbit, scroll or pinch to zoom, right-drag to slide the view off her.
 // It goes anywhere: through walls, under the floor, far away. Reset view is the way back.
@@ -12,6 +13,7 @@ const LENS = 2 * Math.tan(15 * Math.PI / 180); // height seen per metre of dista
 const WIDE = 4.9; // far enough to see all of her upside down
 const HOME = { yaw: 0, pitch: 0.03, zoom: 1.85 };
 const BEHIND = { pitch: 0.16, zoom: 3.7 }; // following the user's own character
+const RIDING = 6.8;
 const INSIDE = 0.5, OUTSIDE = 1.1; // their own character: nearer than the first it sees through their eyes, beyond the second from behind them, gliding in between
 const SEEN = { lens: 30, eyes: 62 }; // degrees seen from top to bottom, from outside and through their eyes
 const VIEWS = { face: 0.78, half: HOME.zoom, full: 3.9 };
@@ -51,6 +53,8 @@ export class FollowCamera {
     const m = this.now.zoom * LENS / this.tall, e = this.camera.matrixWorld.elements;
     this.slide.x += (e[4] * dy - e[0] * dx) * m; this.slide.y += (e[5] * dy - e[1] * dx) * m; this.slide.z += (e[6] * dy - e[2] * dx) * m;
   }
+  // In the saddle there is a whole horse to see, so the view stands further back, and comes nearer again afterwards.
+  ride(on) { if (on === !!this.riding) return; this.riding = on; if (this.within > 0.5) return; this.goal.zoom = on ? Math.max(this.goal.zoom, RIDING) : this.goal.zoom * BEHIND.zoom / RIDING; }
   // Follows someone else, gliding over to them.
   watch(body, chase = null) {
     const was = this.walked; this.body = body; this.chase = chase; this.walked = null; this.walk();
@@ -61,7 +65,7 @@ export class FollowCamera {
   recentre() { this.slide.set(0, 0, 0); this.held = null; }
   view(name) {
     this.other = null;
-    if (this.chase) { Object.assign(this.goal, BEHIND); this.face(this.body.v['body.turn']); this.recentre(); return; }
+    if (this.chase) { Object.assign(this.goal, BEHIND); if (this.riding) this.goal.zoom = RIDING; this.face(this.body.v['body.turn']); this.recentre(); return; }
     this.goal = { yaw: Math.round(this.goal.yaw / TURN) * TURN, pitch: HOME.pitch, zoom: VIEWS[name] ?? HOME.zoom };
     this.slide.set(0, 0, 0); this.held = null;
   }
@@ -131,7 +135,10 @@ export class FollowCamera {
     const within = this.within, lens = MathUtils.lerp(SEEN.lens, SEEN.eyes, within); if (lens !== camera.fov) { camera.fov = lens; this.key = ''; }
     this.frame(near(9));
     const flat = Math.cos(now.pitch), dir = this.tmp[2].set(Math.sin(now.yaw) * flat, Math.sin(now.pitch), Math.cos(now.yaw) * flat);
-    camera.position.copy(at).addScaledVector(dir, far); camera.lookAt(at);
+    camera.position.copy(at).addScaledVector(dir, far);
+    // Out in the hills it rises over the ground behind them. Dragged below level it goes under, as anywhere else.
+    if (wide()) { const p = camera.position, up = goal.pitch > 0 ? Math.max(0, groundAt(p.x, p.z) + 0.45 - p.y) : 0; this.over = first ? up : (this.over ?? 0) + (up - (this.over ?? 0)) * near(up > this.over ? 10 : 2.5); p.y += this.over; }
+    camera.lookAt(at);
     // The same direction from their eyes, with most of the bobbing of a walk taken out.
     const eyes = this.chase && this.spot('Head', this.tmp[3]);
     if (eyes) {
@@ -169,7 +176,7 @@ export class FollowCamera {
     if (l && r) out.addVectors(l, r).multiplyScalar(0.5).y -= 0.035;
     else if (head) out.copy(head).y += 0.09; else out.set(0, 1.56, 0);
     const far = clamp(Math.log(zoom / FACE) / Math.log(WHOLE / FACE), 0, 1) ** 1.4, hips = this.spot('Hips', a) ?? a.set(0, 0, 0);
-    a.set(hips.x, Math.max(0.2, out.y * 0.55) * (1 - this.back) + Math.max(0.45, hips.y) * this.back, hips.z); out.lerp(a, far);
+    const low = this.body?.level ?? 0; a.set(hips.x, low + Math.max(0.2, (out.y - low) * 0.55) * (1 - this.back) + Math.max(0.45, hips.y) * this.back, hips.z); out.lerp(a, far);
     out.x -= this.walked?.x ?? 0; out.z -= this.walked?.z ?? 0; return out;
   }
   // Fits the view into the part of the canvas that no panel covers, with her in its middle. A narrow part shows more above and below, so she still fits across.

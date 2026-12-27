@@ -6,12 +6,13 @@ Mira, a 3D companion you talk with. She lives in two places that share her body,
 
 She stands on the desktop as a hologram, in a window with no frame and a see-through background. Clicks go through everything except her. Drag moves her, right-drag turns her, scroll resizes her, a click opens the chat, right-click (or the icon by the clock) opens the menu, and Alt+Shift+M hides or shows her.
 
-- `npm install`, `sh get-models.sh` (voice and hearing, about 240 MB), then `npm start` to run, `npm test` to test, `npm run dist` to build the Windows zip.
+- `npm install`, `sh get-models.sh` (voice and hearing, about 240 MB), then `npm start` to run, `npm test` to test, `npm run dist` to build the Windows installer (on Linux this needs `wine` with its 32-bit part).
 - `src/main.js`: the window, menus, encrypted key, and files. It reads the pointer's position and nothing else about the screen. `src/place.js` holds the sums for the window's place and size.
 - `src/page/desktop.js`: the page inside the window. It decides whether the pointer is on her from the picture's own transparency. `pace.js` draws her 30 times a second while nothing happens and 60 otherwise. `holo.js` is the ring, the seat and the lens; the hologram effect is in `src/renderer/film.js` under `CLEAR`.
 - `src/page/local.js` stands in for claude.ai, so `web/mind.js` runs unchanged with the user's API key (`src/claude.js`) and files on the PC (`src/store.js`).
 - `src/speech.js` speaks (Supertonic) and listens (Moonshine) on the PC, in a process of its own that closes after five unused minutes. `src/page/sound.js` gives both the shape `web/voice.js` and `web/talk.js` expect.
 - Her look comes from `web/character.json` and `web/motions.json`. After a change there, rebuild. Raise the number in `web/look.json` with it. "Get her newest look" in the menu compares that number and fetches both from the public page into the data folder, and a copy that won't load is dropped. That works as long as material names and the skeleton stay the same; new materials need a new build.
+- `sh private-look.sh <folder>` builds the app with a look that isn't in this repository: the folder holds only the files that differ, and they go over a copy in `build-private/`. `src/page/extras.js` is where such a look adds parts and light of its own, and `"own": true` in its `web/look.json` turns off fetching a look from the public page.
 - Chats, memories and the encrypted key are in `%APPDATA%\companion`, not here.
 - The app is unsigned, so Windows warns on first start. Anyone sharing it must pass on the voice model's licence, see CREDITS.txt.
 
@@ -85,6 +86,8 @@ The jacket is part of her model. Every other outfit is fetched when she first pu
 - A new colour of something that exists needs only an entry in `OUTFITS` (wardrobe.js), one in `goods.js`, and a picture at `web/shop/<id>.webp`.
 - A new shape is cut in `wardrobe/pieces.py`, then `python wardrobe/build.py <Rocketbox checkout> web/character.json web/wardrobe <name>`. It needs Blender from pip (`bpy`), numpy, scipy and pillow. It stops with an error if skin that should always be covered would show.
 - The clothes are cut to her body, joints and neck. After changing any of these, run build.py again with no names. They hide the meshes named `brocade`, `buttons`, `trousers` and `hands`, and hang on the skeleton of the one named `skin`, so keep those names.
+- **Travelling clothes** (`traveller`) go on by themselves in Hollowmere and come off on leaving, unless something else is chosen there: `packFor()` and `outfitNow()` in `web/clothes.js`. Nothing is saved.
+- The user's own characters get the same cut over what they already wear: `python wardrobe/build.py <Rocketbox checkout> web/you/man.json web/wardrobe`, and again with `woman.json`. Their clothes underneath are hidden by the `covers` list in the file. Run it again if man.json or woman.json changes. Colours are in `YOURS` in wardrobe.js.
 
 ## Her lips
 
@@ -143,6 +146,16 @@ Everything in the apartment, on the beach and at the café can be clicked or tap
     python places/sky.py /tmp/places && python places/beach.py /tmp/places web/beach && python places/cafe.py /tmp/places web/cafe
 
 `places/` paints the skies, models each place in Blender and bakes its light (add `--draft` for a quick look). `src/renderer/places.js` fetches a place when someone goes there, puts the apartment and its light away, and frees the memory on leaving. `beach.js` and `cafe.js` draw them: the sea, the wind, the fire and the candles are worked out in shaders. In both, her seat stands where the sofa stands at home, so sitting works the same way. At the café, the bar melts away when the camera looks in from behind it, so the camera stays free. `web/outings.js` holds the requests that are acted on at once and what she is told about where she is; she can take you somewhere herself with a hidden `[[go: beach]]` tag. Other parts of the page can use `place.id` and `onPlace(fn)`.
+
+## The adventure world
+
+"Hollowmere" under "Go out", or asking for it, is a small open world of 300 by 300 metres: a village with a tavern to walk into, a stream with a bridge, a lake, woods, hills and a ruined watchtower. The two of them can ride there, sit by the tavern fire and take quests from the notice board.
+
+- `src/renderer/land.js` is the map: heights, roads, buildings, trees, seats and what blocks the way. Everything else reads it. `floor.js` measures a place this wide in 30 cm squares and lifts people onto the ground (`groundAt`); bodies are still posed on a flat floor at 0, and `Body.lift()` moves them afterwards.
+- `adventure/village.py` builds the buildings in Blender and bakes their light (about 3 minutes, `--quick` for a look), `textures.py` packs the surfaces and the sky, `leaves.py` paints the leaves, and `horse.py` fits out the horse. `src/renderer/adventure.js` draws it all: ground, grass, trees, water, fire and the tavern walls that melt away for the camera.
+- `src/renderer/horse.js` moves the horses: walk, trot and canter are worked out from when each hoof leaves the ground. `seat()` puts a person in the saddle. `web/riding.js` gets them on and off, steers, and keeps her horse beside the user's.
+- `web/quests.js` holds the quests and what stands in the world for them. Progress is kept in the user's `adventure` document. Coins are play coins, once for each quest.
+- `web/adventure.js` ties it to the page. E does what is nearest: the quest, a horse, the notice board, then sitting down. Riding, the tavern and the board are activities with `place: 'adventure'` in `web/activities.js`.
 
 ## Ruby
 

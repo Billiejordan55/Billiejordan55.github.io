@@ -3,3 +3,4 @@ build/web/
 release/
 models/
 __pycache__/
+build-private/

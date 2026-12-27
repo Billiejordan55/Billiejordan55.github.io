@@ -16,7 +16,7 @@ const WORDS = {
   'neon-avenue': 'synthwave|synth|synthy|electronic|eighties|80s|retro|energetic|driving|fast',
   'second-floor': 'disco|funky|funk|dance|dancing|upbeat|party|groovy|happy|lively',
 };
-const PLACES = { beach: 'salt-air', cafe: 'low-lamp', apartment: 'late-noodles' };
+const PLACES = { beach: 'salt-air', cafe: 'low-lamp', adventure: 'salt-air', apartment: 'late-noodles' };
 const plain = t => t.toLowerCase().replace(/[.!?,“”"]+/g, '').replace(/\s+/g, ' ').trim().replace(/^(hey |ok |okay |now |mira )+/, '')
   .replace(/^(please |can you |could you |will you |would you |can we |let's |lets )+/, '').replace(/( please| for me| for us| now| mira)+$/, '').trim();
 export function named(text) {

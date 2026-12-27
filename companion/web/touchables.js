@@ -97,7 +97,25 @@ const CAFE = [
   { id: 'city', what: 'the city lights below', moves: ['open_hands', 'face_amazed', 'face_dreamy'], lines: ['Every one of those lights is somebody’s evening.', 'I can almost see our place from here.', 'It looks quiet from up here, doesn’t it?'] },
   { id: 'sky', what: 'the dusk sky', moves: ['look_up', 'face_dreamy'], lines: ['That blue only lasts about ten minutes. We’re right on time.', 'Pretty. No, not you. Well, you too.'] },
 ];
-export const PLACES = { home: HOME, beach: BEACH, cafe: CAFE };
+// The village of Hollowmere. Horses and what a quest asks for are added by web/app.js.
+const ADVENTURE = [
+  { id: 'board', what: 'the notice board in the square', boxes: [[-4.6, -2.4, 0, 2.5, -9.85, -9.3]], start: 'board' },
+  { id: 'griffin', what: 'the Drowsy Griffin, the village tavern', boxes: [[-7.6, 7.6, 0, 9, -22.8, -12.4]], plain: true, moves: ['beckon', 'face_warm'], lines: ['The Drowsy Griffin. Warm fire, honest stew, terrible singing.', 'Shall we go in? I can smell the bread.', 'First round is on you.'] },
+  { id: 'hearth', what: 'the big fire in the tavern', boxes: [[-6.9, -5.3, 0, 3.0, -19.3, -15.9]], moves: ['hands_together', 'face_warm'], lines: ['Hold your hands out. There. Better.', 'I could listen to that crackle all night.'] },
+  { id: 'settle', what: 'the settle by the tavern fire', boxes: [[-4.0, -2.7, 0, 1.6, -18.95, -16.25]], sit: ['settle-left', 'settle-right'], join: true, moves: ['sit'], lines: ['Best seat in Hollowmere.', 'Shift over. I want some of that fire too.'] },
+  { id: 'bar', what: 'the bar in the tavern', boxes: [[2.0, 6.8, 0, 2.3, -21.8, -17.9], [-1.6, 1.5, 0, 2.2, -21.8, -20.7]], start: 'tavern' },
+  { id: 'bench', what: 'the bench in the square', boxes: [[-1.4, 1.4, 0, 1.0, -2.9, -1.4]], sit: ['bench-left', 'bench-right'], join: true, moves: ['sit'], lines: ['A sit in the sun first. Quests can wait.', 'You can see the whole village from here.'] },
+  { id: 'well', what: 'the village well', boxes: [[5.9, 8.1, 0, 3.0, 5.4, 7.6]], moves: ['look_down', 'think'], lines: ['Make a wish. Not out loud.', 'It’s deep. I dropped a stone once and never heard it land.'] },
+  { id: 'stall', what: 'the market stall', boxes: [[-10.5, -7.3, 0, 3.0, 2.3, 4.9]], moves: ['face_curious', 'look_around'], lines: ['Apples for the horses. We’ll pay on the way back.', 'Market day must be something here.'] },
+  { id: 'cart', what: 'the hay cart', boxes: [[-12.8, -10, 0, 2.2, -7.8, -5.1]], moves: ['shrug', 'giggle'], lines: ['Somebody left in a hurry.', 'I’ve slept in worse. Not much worse.'] },
+  { id: 'trough', what: 'the horses’ water trough', boxes: [[11.8, 13.4, 0, 0.8, -9.1, -8.0]], moves: ['nod'], lines: ['The horses know where it is, don’t worry.', 'Ruby will drink from that. Every time.'] },
+  { id: 'signpost', what: 'the signpost', boxes: [[4.4, 6.8, 0, 2.7, 1.4, 3.8]], moves: ['point_at_viewer', 'think'], lines: ['Woods, watchtower, lake. Pick one and I’ll follow you.', 'North is stones and old stories. I’m in if you are.'] },
+  { id: 'stable', what: 'the stable', boxes: [[13.7, 24.3, 0, 5.5, -15.3, -7.6]], moves: ['face_content', 'look_around'], lines: ['Hay and leather. Good smell.', 'Bramble has the best stall. Bramble insists.'] },
+  { id: 'smithy', what: 'the smithy', boxes: [[-22.4, -14.2, 0, 5.5, -14.9, -8.1]], moves: ['face_curious', 'cross_arms'], lines: ['The forge is still warm.', 'New shoes for Ash, one of these days.'] },
+  { id: 'hills', what: 'the hills all around', moves: ['look_around', 'face_dreamy'], lines: ['All that, and nowhere we have to be.', 'I want to see what’s behind that one.'] },
+  { id: 'sky', what: 'the wide sky', moves: ['look_up', 'face_dreamy'], lines: ['Riding weather.', 'That cloud looks like Ruby. Sort of.'] },
+];
+export const PLACES = { home: HOME, beach: BEACH, cafe: CAFE, adventure: ADVENTURE };
 export const PEOPLE = {
   mira: { id: 'mira', person: true, what: 'you, with a friendly tap on the arm to get your attention', moves: ['wave_small', 'giggle', 'tilt_head', 'wave', 'raise_eyebrow', 'face_curious', 'tuck_hair', 'shrug'], lines: ['Hey, you.', 'Yes? You have my full attention.', 'What’s up?', 'Hi. Again.', 'You rang?', 'Hm? I was miles away.'],
     enough: ['Okay, okay. I’m listening.', 'That tickles. Stop it.', 'Is this thing on? Yes. It’s on.'], enoughMoves: ['laugh', 'act_annoyed', 'hands_on_hips'] },

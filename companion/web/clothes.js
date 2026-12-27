@@ -7,6 +7,10 @@ const all = () => Object.values(GOODS).filter(g => g.kind === 'outfit');
 export const hasOutfit = (wallet, id) => GOODS[id]?.kind === 'outfit' && (GOODS[id].price === 0 && !GOODS[id].reward || wallet.owns(id));
 // Nothing chosen means the jacket she arrived in.
 export const outfitOf = ids => ids.findLast(id => slotOf(id) === 'outfit' && GOODS[id]) ?? FIRST_OUTFIT;
+// Some places have clothes of their own, which she changes into on arriving. They give way as soon as something else is chosen, and are never saved.
+let trip = null;
+export const packFor = (id, ids = []) => { trip = id ? { id, instead: outfitOf(ids) } : null; };
+export const outfitNow = ids => trip && outfitOf(ids) === trip.instead ? trip.id : outfitOf(ids);
 // Puts an outfit to use. False if it isn't theirs yet.
 export function putOn(wallet, id) {
   if (!wallet.ready || !hasOutfit(wallet, id)) return false;
@@ -25,7 +29,7 @@ export function outfitNamed(text) {
 }
 
 // What her instructions say about her clothes. She can only change into what is theirs.
-export function clothesRules(wallet, now = outfitOf(wallet.using)) {
+export function clothesRules(wallet, now = outfitNow(wallet.using)) {
   const mine = all().filter(g => g.id !== now && hasOutfit(wallet, g.id)), rest = all().filter(g => !g.reward && !hasOutfit(wallet, g.id)), on = now === FIRST_OUTFIT ? wallet.using.map(id => GOODS[id]).find(g => g?.kind === 'jacket')?.tell : null;
   return `Your clothes: you are wearing ${on ?? GOODS[now].tell}. This is what the user sees now, whatever was said about clothes earlier. In your wardrobe: ${mine.map(g => `${g.tell} [${g.id}]`).join('; ') || 'nothing else yet'}. When they ask you to change into one of these, or agree when you suggest it, say something short and end your reply with [[wear: its id]], such as [[wear: ${mine[0]?.id ?? FIRST_OUTFIT}]]. You change in a moment and out of sight, so never describe undressing. Don't use the tag when they only mention clothes, or for what you already have on. The tag is never shown.${rest.length ? ` In the store and not yours yet: ${rest.map(g => g.tell).join('; ')}. If they ask for one, say it's in the store, for play coins. Never push them to get it.` : ''} You have no other clothes. If they ask for something else, say you don't have it and offer something you do have.`;
 }
