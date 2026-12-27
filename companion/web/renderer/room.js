@@ -4,6 +4,8 @@ import * as THREE from 'three';
 // Metres: x to her left, y up, z the way she faces. Keep ROOM and SEAT in step with room/build.py.
 export const ROOM = { minX: -4, maxX: 4, minZ: -3.6, maxZ: 4.8, minY: 0, maxY: 3 };
 export const SEAT = { x: 0, y: 0.44, front: -1.9, back: -2.45 };
+// How strong the drawn glow round the neon is. Turn it down where a bloom pass adds its own: neonGlow.value = 0.3.
+export const neonGlow = { value: 1 };
 // What each room in the store does to the apartment: the light inside, the city outside, and the light on her edges.
 const MOODS = {
   dawn: { inside: [1, 1, 1], city: [1, 1, 1], rim: null },
@@ -177,13 +179,13 @@ function halos(list) {
     index.push(n, n + 1, n + 2, n, n + 2, n + 3);
   }
   const g = new THREE.BufferGeometry(); g.setIndex(index); for (const [k, v, n] of [['position', pos, 3], ['from', a, 3], ['to', b, 3], ['tint', col, 3], ['wide', size, 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  const m = new THREE.ShaderMaterial({ uniforms: { neonGlow }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: `attribute vec3 from, to, tint; attribute float wide; varying vec3 vTint, vA, vB, vP, vAt; varying float vWide;
       void main() { vec3 a = ( viewMatrix * vec4( from, 1.0 ) ).xyz, b = ( viewMatrix * vec4( to, 1.0 ) ).xyz; vec2 e = b.xy - a.xy; float l = length( e ); e = l > 1e-4 ? e / l : vec2( 1.0, 0.0 );
         vec3 p = mix( a, b, position.x ); p.xy += e * ( position.x * 2.0 - 1.0 ) * wide + vec2( -e.y, e.x ) * position.y * wide; p.z += 0.03; vP = p; vA = a; vB = b; vAt = mix( from, to, position.x ); vTint = tint; vWide = wide; gl_Position = projectionMatrix * vec4( p, 1.0 ); }`,
-    fragmentShader: `varying vec3 vTint, vA, vB, vP, vAt; varying float vWide; ${OPEN}
+    fragmentShader: `varying vec3 vTint, vA, vB, vP, vAt; varying float vWide; uniform float neonGlow; ${OPEN}
       void main() { vec2 q = vP.xy - vA.xy, e = vB.xy - vA.xy; float t = dot( q, e ) / max( dot( e, e ), 1e-6 ), l = length( q - e * clamp( t, 0.0, 1.0 ) ) / vWide; if ( dot( e, e ) > 1e-6 && ( t < 0.0 || t > 1.0 ) ) discard;
-        float g = max( 0.0, 1.0 - l ); gl_FragColor = vec4( vTint * ( g * g * 0.16 + pow( g, 6.0 ) * 0.3 ) * ( 1.0 - gone( vAt ) ), 1.0 ); }` });
+        float g = max( 0.0, 1.0 - l ); gl_FragColor = vec4( vTint * neonGlow * ( g * g * 0.16 + pow( g, 6.0 ) * 0.3 ) * ( 1.0 - gone( vAt ) ), 1.0 ); }` });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 1; return mesh;
 }
 
