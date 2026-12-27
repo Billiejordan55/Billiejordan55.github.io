@@ -108,7 +108,7 @@ export class Settings {
   }
 
   get(id) {
-    const o = ALL[id]; if (this.binds[id]) return this.binds[id].get();
+    const o = ALL[id]; if (this.binds[id]) return this.binds[id].get(); if (!o) return this.extra[id];
     if (o.part === 'gfx') { const p = PRESETS[this.get('gfx.preset')] ?? (this.get('gfx.preset') === 'auto' ? PRESETS.high : null); if (p) return p[id]; }
     return this.values[id] ?? o.start;
   }
