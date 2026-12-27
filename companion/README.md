@@ -29,6 +29,8 @@ When the user opens the page after four hours or more, she greets them first, to
 
 `web/voice.js` is her voice (browser version only). claude.ai speaks and listens (the `tts` and `dictation` page capabilities) and never gives the page any sound, so the mouth shapes are timed from the text and the playback position. `body.mouthShape` carries them to the face. `web/talk.js` keeps the conversation going: one press of Talk turns it on, and she listens again after each answer. That uses the browser's own speech recognition (the `speech` capability, Chrome or Edge). Where that is refused, such as in the Claude desktop app, it falls back to `dictation`, which needs a press for each turn.
 
+Calls are Talk with the microphone left open while she speaks. `web/echo.js` drops her own words when the microphone picks them up, so only the viewer can interrupt her. The page can't filter the sound itself, so headphones work best. `web/delivery.js` sets the speed of each line and the pause before it. Calls need the browser's recognition, so Chrome or Edge.
+
 She fills the window, and `aim()` in `web/app.js` frames her in whatever the current screen leaves clear. The screens (welcome, chat, store, memories, profile) are sections of `web/index.html`, switched by `go()`. `web/shop.js` holds the store. Everything in it works and is bought with play coins. The welcome page's sign-in buttons are still placeholders. There are no accounts and no payments, and nothing is collected.
 
 The store's parts:

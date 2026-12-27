@@ -142,8 +142,20 @@ export class You {
 
   // Puts their body away while something else has them seated and moves the camera, such as the card table, and brings it back afterwards.
   stepAside(on) {
-    if (on === this.aside) return; this.aside = on; this.keys.clear(); this.steer(0, 0); this.walker?.halt(); this.follows = false;
+    if (on === this.aside) return; this.aside = on; this.keys.clear(); this.steer(0, 0); this.walker?.halt(); this.follows = false; this.placed = null;
     if (on && this.body) this.camera3.watch(this.her); else if (!on) this.arrive({ x: -0.5, z: -0.3, turn: 180 });
+  }
+
+  // While put aside: sits them on a stool or chair at once, unseen. In the view the game starts with they stay hidden, so they never cover the cards; from anywhere else they are there.
+  sitAt(seat) {
+    if (!this.aside || !this.body || this.placed === this.body) return; this.placed = this.body; this.stand(seat);
+    this.body.seat = seat; this.body.play({ steps: [clip('sit', 1)], repeat: 1, after: 'hold' }); this.settled = 0;
+  }
+  beside(dt) {
+    const b = this.body, f = this.camera3, g = this.group; if (this.placed !== b) { g.visible = false; return; }
+    b.viewer = this.head(this.her, this.hers ??= new V3()); b.update(dt); this.settled += dt;
+    const away = Math.abs(turnBy(f.now.yaw / RAD + 180 - b.seat.turn)), eye = this.head(b, this.mine ??= new V3());
+    g.visible = !this.hidden && this.playing('seen') && this.settled > 5 && (away > 32 || f.now.zoom > 3.1) && eye.distanceTo(this.camera.position) > 0.42;
   }
 
   // The camera goes behind them, or back to her when they have no body or want to look at her.
@@ -248,7 +260,7 @@ export class You {
   // Before her body moves each frame, and after the last camera move.
   update(dt) {
     dt = Math.min(dt || 0, 0.1); this.attend(dt); this.ring.material.opacity = Math.max(0, this.ring.material.opacity - dt * 1.1);
-    const b = this.aside ? null : this.body, w = this.walker, h = this.her; h.viewer = b ? this.head(b, this.eyes ??= new V3()) : this.camera.position; if (!b) { this.lamp.intensity = 0; if (this.group) this.group.visible = false; return; }
+    const b = this.aside ? null : this.body, w = this.walker, h = this.her; h.viewer = b ? this.head(b, this.eyes ??= new V3()) : this.camera.position; if (!b) { this.lamp.intensity = 0; if (this.body) this.beside(dt); return; }
     if (document.body.classList.contains('shooting') && document.activeElement?.tagName === 'BUTTON') this.keys.clear();
     const k = this.keys, push = this.playing() ? Math.hypot(this.stick.x, this.stick.y) : 0, ahead = k.has('ahead') - k.has('back') + (push > 0.12 ? this.stick.y : 0), side = k.has('right') - k.has('left') + (push > 0.12 ? this.stick.x : 0);
     if (ahead || side) {

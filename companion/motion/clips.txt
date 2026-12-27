@@ -1,4 +1,4 @@
-# recording  from  to (seconds)  pictures a second  moved forward (metres)
+# recording  from  to (seconds)  pictures a second  moved forward (metres), or `walk`, or beat= seconds between the beats of a dance. m_ is a man's recording.
 # standing
 idle_breathe_02 0 10 8
 idle_neutral_01 0 15.6 10
@@ -45,7 +45,11 @@ gestic_talk_angry_01 0.5 16 15
 # gestures
 wave_01 0 5.6 24
 wave_02 0 8.4 24
+m_wave_01 0 2.9 24
+m_wave_02 0 6.2 24
 cheer_01 0 8 24
+m_cheer_04 0 6.7 24
+m_cheer_05 0 6.3 24
 cheer_04 0 6.7 24
 cheer_05 0 6.7 24
 claphands_01 0 5.5 24
@@ -56,12 +60,22 @@ gestic_laugh_extreme 0 12 20
 gestic_shrug_02 0 4.7 20
 gestic_thoughtful_01 0 9.5 15
 invite_sit 0 4.2 20
+# with things in her hands
+drink_drinking 0 12 15
+drink_idle 0 14 10
+newspaper_hand_idle 0 16 10
+work_mid 0 16 15
 # dancing
-dancing_affective 0 14 20
-dancing_cool 0 14 20
-dancing_neutral 0 16 20
-dancing_silly 0 15 20
-dancing_aggressive 0 12 20
+dancing_affective 0 30.6 20 beat=1.1
+dancing_cool 0 22.8 20 beat=0.8
+dancing_neutral 1.5 24 20 beat=0.93
+dancing_silly 0 33.6 20 beat=0.53
+dancing_aggressive 0 22.6 20 beat=1.2
+m_dancing_cool 0 29 20 beat=0.87
+m_dancing_neutral 0 21 20 beat=1.33
+m_dancing_silly 0 25.5 20 beat=0.73
+m_dancing_aggressive 0 25.4 20 beat=1.0
+
 # moving about
 walk_neutral_01 0 9 30 walk
 crouch_in 0 2.5 20

@@ -19,6 +19,7 @@
   <symbol id="i-store" viewBox="0 0 24 24"><path d="M12 8.5V7.7c1.3-.4 2-1.2 2-2.3a2 2 0 0 0-4 0M12 8.5l8.3 6.3c1.2.9.6 2.7-.9 2.7H4.6c-1.5 0-2.1-1.8-.9-2.7L12 8.5Z"/></symbol>
   <symbol id="i-memories" viewBox="0 0 24 24"><path d="M6 4.5h10.5A1.5 1.5 0 0 1 18 6v13.5H7.5A1.5 1.5 0 0 1 6 18V4.5Zm0 13.5a1.5 1.5 0 0 1 1.5-1.5H18M9.5 8.5h5"/></symbol>
   <symbol id="i-profile" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.7"/><path d="M4.8 19.5c.8-3.6 3.7-5.5 7.2-5.5s6.4 1.9 7.2 5.5"/></symbol>
+  <symbol id="i-call" viewBox="0 0 24 24"><path d="M6.5 3.5h3l1.5 4.5-2 1.5a12 12 0 0 0 5.5 5.5l1.5-2 4.5 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2z"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19.5v-15M5.5 11 12 4.5l6.5 6.5"/></symbol>
   <symbol id="i-move" viewBox="0 0 24 24"><circle cx="12" cy="4.7" r="1.9"/><path d="M4.5 6.5 9 10.2h6l4.5-3.7M9.5 10.2v5L7.5 21M14.5 10.2v5l2 5.8M9.5 15.2h5"/></symbol>
@@ -55,12 +56,17 @@
 <p id="hint"><span class="mouse"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or click to walk, <kbd>Shift</kbd> to run, <kbd>E</kbd> to sit, scroll in for first person, <kbd>Enter</kbd> to chat</span><span class="touch">Tap the floor to walk there. Pinch in for first person</span></p>
 
 <main id="chat-page">
-  <header><h1 id="name">Mira</h1><button id="speaks" aria-pressed="true" hidden>Voice on</button><button id="fold" aria-pressed="false">Hide chat</button></header>
+  <header><h1 id="name">Mira</h1><button id="start-call" hidden><svg><use href="#i-call"/></svg>Call</button><button id="speaks" aria-pressed="true" hidden>Voice on</button><button id="fold" aria-pressed="false">Hide chat</button></header>
   <div id="check-in" hidden><svg aria-hidden="true"><use href="#i-coin"/></svg><span id="check-in-text" role="status"></span><button type="button" id="check-in-take">Collect</button><button type="button" id="check-in-later" class="round" aria-label="Not now" title="Not now"><svg><use href="#i-close"/></svg></button></div>
   <div id="log" role="log" aria-live="polite"></div>
   <div id="your-moves" hidden><p class="label" id="emotes-label">You</p><div id="emotes" class="chips" role="group" aria-labelledby="emotes-label"></div><p class="label her">Mira</p></div>
   <div id="moves" role="group" aria-label="Moves" hidden></div>
   <div id="voice" hidden><span id="voice-status" role="status"></span><button id="hush" hidden>Stop talking</button></div>
+  <div id="call" role="group" aria-label="Call" hidden>
+    <p id="call-heard"></p>
+    <p><span id="call-status" role="status"></span> <span id="call-time"></span></p>
+    <div><button id="mute" aria-pressed="false"><svg><use href="#i-mic"/></svg><span id="mute-label">Mute</span></button><button id="hang-up"><svg><use href="#i-call"/></svg>Hang up</button></div>
+  </div>
   <form id="form">
     <button type="button" id="open-moves" class="round" aria-label="Moves" title="Moves" aria-expanded="false" aria-controls="moves"><svg><use href="#i-move"/></svg></button>
     <textarea id="input" rows="1" aria-label="Message" placeholder="Message Mira"></textarea>
