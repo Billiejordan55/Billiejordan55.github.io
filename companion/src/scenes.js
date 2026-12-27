@@ -1,10 +1,11 @@
 // Which recordings belong to what she does, and the face that goes with each. The names are the ones in motion/clips.txt.
 // face: [how far through, expression]. feet: 'still' keeps her feet planted. whole: uses her legs, so she gets up for it. end: how she is left.
-const quiet = { feet: 'still' };
+const quiet = { feet: 'still' }, dances = { dance: 20, look: 0.35, whole: true }; // dance: how many seconds it goes on for
 export const SCENES = {
-  wave: { clips: ['wave_01'], face: [[0, 'smile']], ...quiet },
-  wave_big: { clips: ['wave_02'], face: [[0, 'surprised'], [0.12, 'smile'], [0.4, 'laugh'], [0.7, 'smile']], ...quiet },
-  cheer: { clips: ['cheer_01', 'cheer_04', 'cheer_05'], face: [[0, 'surprised'], [0.1, 'laugh'], [0.85, 'smile']], whole: true },
+  wave: { clips: ['wave_01', 'm_wave_01', 'm_wave_02'], face: [[0, 'smile']], ...quiet },
+  wave_left: { clips: ['wave_01~', 'm_wave_01~', 'm_wave_02~'], face: [[0, 'smile']], ...quiet },
+  wave_big: { clips: ['wave_02', 'wave_02~'], face: [[0, 'surprised'], [0.12, 'smile'], [0.4, 'laugh'], [0.7, 'smile']], ...quiet },
+  cheer: { clips: ['cheer_01', 'cheer_04', 'cheer_05', 'm_cheer_04', 'm_cheer_05'], face: [[0, 'surprised'], [0.1, 'laugh'], [0.85, 'smile']], whole: true },
   clap: { clips: ['claphands_01', 'claphands_02'], face: [[0, 'smile']], ...quiet },
   giggle: { clips: ['gestic_laugh_low'], face: [[0, 'smile'], [0.08, 'laugh'], [0.8, 'smile']], shake: 0.6, ...quiet },
   laugh: { clips: ['gestic_laugh_loud'], face: [[0, 'smile'], [0.05, 'laugh'], [0.82, 'smile']], shake: 1, ...quiet },
@@ -23,13 +24,24 @@ export const SCENES = {
   check_nails: { clips: ['idle_finger_nail_01'], face: [[0, 'playful']], look: 0.1, ...quiet },
   act_annoyed: { clips: ['idle_angry_01'], face: [[0, 'annoyed']], look: 0.5, ...quiet },
   invite: { clips: ['invite_sit'], face: [[0, 'smile']], ...quiet },
-  dance: { clips: ['dancing_affective', 'dancing_cool', 'dancing_neutral'], face: [[0, 'smile'], [0.35, 'playful'], [0.6, 'smile']], look: 0.35, whole: true },
-  dance_silly: { clips: ['dancing_silly'], face: [[0, 'laugh'], [0.4, 'playful'], [0.7, 'laugh']], look: 0.35, whole: true },
-  dance_wild: { clips: ['dancing_aggressive'], face: [[0, 'playful'], [0.5, 'smile']], look: 0.25, whole: true },
+  dance: { clips: ['dancing_affective', 'dancing_cool', 'm_dancing_cool', 'dancing_silly', 'dancing_aggressive'], mood: true, ...dances, face: [[0, 'smile'], [0.35, 'playful'], [0.6, 'smile'], [0.85, 'delighted']] },
+  dance_slow: { clips: ['dancing_neutral', 'm_dancing_neutral', 'dancing_affective'], ...dances, face: [[0, 'warm'], [0.5, 'dreamy'], [0.8, 'smile']] },
+  dance_cool: { clips: ['dancing_cool', 'm_dancing_cool'], ...dances, face: [[0, 'smug'], [0.4, 'smile'], [0.7, 'playful']] },
+  dance_silly: { clips: ['dancing_silly', 'm_dancing_silly'], ...dances, face: [[0, 'laugh'], [0.4, 'playful'], [0.7, 'delighted']] },
+  dance_wild: { clips: ['dancing_aggressive', 'm_dancing_aggressive'], ...dances, face: [[0, 'determined'], [0.5, 'delighted']], look: 0.25 },
+  drink: { clips: ['drink_drinking'], face: [[0, 'warm']], ...quiet },
+  hold_drink: { clips: ['drink_idle'], face: [[0, 'content']], ...quiet },
+  read_paper: { clips: ['newspaper_hand_idle'], face: [[0, 'focused']], look: 0.1, ...quiet },
+  work_counter: { clips: ['work_mid'], face: [[0, 'focused']], look: 0.2, ...quiet },
   crouch: { clips: ['crouch_in'], end: 'crouch', whole: true },
   crouch_up: { clips: ['crouch_out'], end: 'stand', whole: true },
   sit_down: { clips: ['sit_down_chair_01'], end: 'sit', look: 0.3, whole: true },
   sit_up: { clips: ['sit_stand_up_chair_01'], end: 'stand', look: 0.5, whole: true },
+};
+// What she dances to calm, warm and bright music.
+export const DANCE_MOOD = {
+  calm: ['dancing_neutral', 'm_dancing_neutral', 'dancing_affective'], warm: ['dancing_affective', 'dancing_cool', 'm_dancing_cool', 'm_dancing_neutral'],
+  bright: ['dancing_cool', 'm_dancing_cool', 'dancing_silly', 'm_dancing_silly', 'dancing_aggressive', 'm_dancing_aggressive'],
 };
 export const REST_POOL = ['idle_breathe_02', 'idle_neutral_01', 'idle_neutral_02', 'idle_neutral_03', 'idle_neutral_05', 'idle_neutral_06', 'idle_neutral_09', 'idle_move_01', 'idle_waiting_01'];
 export const CALM = ['idle_breathe_02', 'idle_neutral_01']; // under a computed move, where a habit of her own would get in the way
@@ -43,6 +55,7 @@ export const TALK = {
   sad: ['gestic_talk_sad_01'], angry: ['gestic_talk_angry_01'],
 };
 // The way she talks follows her expression.
-export const TONE = { smile: 'bright', laugh: 'bright', playful: 'bright', surprised: 'bright', sad: 'sad', concerned: 'sad', angry: 'angry', disgusted: 'angry', annoyed: 'angry' };
+export const TONE = { smile: 'bright', laugh: 'bright', playful: 'bright', surprised: 'bright', sad: 'sad', concerned: 'sad', angry: 'angry', disgusted: 'angry', annoyed: 'angry',
+  delighted: 'bright', excited: 'bright', amazed: 'bright', smug: 'bright', proud: 'bright', disappointed: 'sad', hurt: 'sad', tearful: 'sad', guilty: 'sad', wistful: 'sad', furious: 'angry', frustrated: 'angry' };
 // Recordings whose fingers don't move. Hers are computed during these.
 export const STILL_HANDS = ['idle_breathe_02', 'idle_neutral_01', 'idle_neutral_02', 'idle_neutral_03', 'idle_neutral_05', 'idle_move_01', 'idle_roll_head_02', 'idle_shake_arms_01', 'gestic_listen_accept_01', 'gestic_listen_deny_03', 'walk_neutral_01', 'crouch_idle', 'sit_chair_breathe_01'];

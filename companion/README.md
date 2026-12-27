@@ -19,6 +19,8 @@ Movement: gestures, emotes, idling, talking, walking and sitting play recordings
 
 Memory has four parts, all in the viewer's private storage: `chat` (every message), `memory` (facts), `past` (a short note per chat, with `covers` saying which messages it stands for) and `ahead` (things she wants to ask about). When someone returns after four hours, one call writes the note and her opening line. In a long chat, the older part gets its note in the background, so replies carry the notes plus the latest messages rather than everything. `web/recall.js` finds older messages on the page itself, by shared words, and adds the few that fit to the prompt. Forgetting a fact marks the messages about it `off`, so they stay readable but she no longer uses them. Forgetting a past chat deletes its messages.
 
+A fact with a `day` ("MM-DD") comes round every year. She is told about it from a week ahead to three days after, and `marked` holds the last one she raised, so it comes up once a year. Something in `ahead` is offered only from two days before its date, one per visit, and `asked` stops it coming up twice. She marks both herself with a hidden `[[done: id]]`. The Memories page can edit every item.
+
 Her personality belongs to the user. On a first visit she asks what they'd like her to be. When they tell her in chat, her reply ends with a hidden `[[be: …]]` or `[[name: …]]` tag, which `web/mind.js` saves to the same place as Settings, along with the version before it for "go back". The Windows app changes personality only in Settings.
 
 She replies in the language of the user's latest message, or keeps to one when told ("let's speak Spanish"). Each reply starts with a hidden `[[in: es]]` tag, which sets the language for her voice and the microphone (`web/language.js`). Buttons and menus are English only.
@@ -29,7 +31,15 @@ When the user opens the page after four hours or more, she greets them first, to
 
 `web/voice.js` is her voice (browser version only). claude.ai speaks and listens (the `tts` and `dictation` page capabilities) and never gives the page any sound, so the mouth shapes are timed from the text and the playback position. `body.mouthShape` carries them to the face. `web/talk.js` keeps the conversation going: one press of Talk turns it on, and she listens again after each answer. That uses the browser's own speech recognition (the `speech` capability, Chrome or Edge). Where that is refused, such as in the Claude desktop app, it falls back to `dictation`, which needs a press for each turn.
 
-She fills the window, and `aim()` in `web/app.js` frames her in whatever the current screen leaves clear. The screens (welcome, chat, store, memories, profile) are sections of `web/index.html`, switched by `go()`. `web/shop.js` holds the store. Rooms are real: each gives her apartment another mood (`MOODS` in `src/renderer/room.js`) and is saved with her personality. The welcome page's sign-in buttons, every other store item and the membership are placeholders: no accounts, no payments, nothing collected.
+Calls are Talk with the microphone left open while she speaks. `web/echo.js` drops her own words when the microphone picks them up, so only the viewer can interrupt her. The page can't filter the sound itself, so headphones work best. `web/delivery.js` sets the speed of each line and the pause before it. Calls need the browser's recognition, so Chrome or Edge.
+
+She fills the window, and `aim()` in `web/app.js` frames her in whatever the current screen leaves clear. The screens (welcome, chat, store, memories, profile) are sections of `web/index.html`, switched by `go()`. `web/shop.js` holds the store. Everything in it works and is bought with play coins. The welcome page's sign-in buttons are still placeholders. There are no accounts and no payments, and nothing is collected.
+
+The store's parts:
+- `web/goods.js` lists every item, with its price, the camera spot that shows it and what Mira is told about it. To add an item, add a line here, something to show for it, and a picture in `web/shop/<id>.webp`.
+- `web/wallet.js` holds the coins and what is owned and in use, saved in the user's own `wallet` document. `spend()` and `earn()` are for anything else that uses coins. Everyone starts with 1,000, gets 200 for a daily check-in (every seventh pays 300 more, and missed days cost nothing), 10 a message for up to 10 messages a day, and can add 500 free at any time. Returning an item gives back its price.
+- `web/renderer/props.js` builds the pieces, accessories, jacket colours and effects. `Stage.show(ids)` shows exactly those. None of them adds a light to the scene.
+- `MOODS` in `src/renderer/room.js` holds the lights sold as rooms.
 
 `web/photo.js` is photo mode, opened from the Photo button. It hides everything outside `#stage`, holds her in a pose, and draws the framed part of the view again at 2400 pixels when the shutter is pressed. Its styles are settings on `Film` (`finish()` in `film.js`). Photos show only the 3D scene, and are saved to the user's device through the `downloads` capability, or as a normal download outside claude.ai. To add a pose, add a line to `POSES`; expressions come from `EXPRESSIONS` by themselves.
 
@@ -57,3 +67,7 @@ Everything in it is made here, with no outside models or pictures. `room/city.py
     python room/city.py /tmp/room && python room/build.py /tmp/room web/room
 
 `src/renderer/room.js` draws it. The light on the room is already in its pictures, so only she and the floor use live lights. The rain, the view through the wet glass and the reflections are worked out in shaders. The sides of the room dissolve as the camera passes them, and the city goes all the way round outside. `ROOM` holds the size of the room and `SEAT` the sofa: keep both in step with `build.py`.
+
+## Ruby
+
+Ruby is Mira's dog, in the browser version. `dog/convert.py` reshapes the dog from dm_control (Apache 2.0) and paints her coat from noise, then writes `web/dog/`; its first lines say how to run it. `src/renderer/dog.js` holds everything else: her fur, how she stands and walks, what she does when left alone (`decide`), and Mira petting her (`Petting`). In `web/app.js`, `tellDog('here')` gives her an instruction (the names are in `Dog.do`), and `tellDog('pet')` has Mira pet her. `askOfDog` picks out messages meant for her, and Mira can use tags such as `[[ruby: here]]`. She walks with `floor.js`, so a new piece of furniture there keeps her out of it; `setBlock` adds one for a while. She isn't in the Windows app yet.
