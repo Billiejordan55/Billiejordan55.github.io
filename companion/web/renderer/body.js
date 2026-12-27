@@ -2,6 +2,7 @@ import { Vector3 as V3, Quaternion as Q4, Matrix4, MathUtils } from 'three';
 import { JOINTS, HANDS, EXPRESSIONS, GAZE, LIBRARY, rest, isRecorded, recorded, unrecorded } from '../moves.js';
 import { SCENES, TONE, STILL_HANDS } from '../scenes.js';
 import { Clips, plain } from './clips.js';
+import { runUp, route } from './floor.js';
 import { Acting } from './acting.js';
 import { keepTime } from './rhythm.js';
 import { Spring, glide, through, wander, smooth, turnBy } from './motion.js';
@@ -51,7 +52,7 @@ export class Body {
     for (const j in JOINTS) { this.v[j] = this.base[j] = rest(j); this.speed[j] = 0; if (!j.startsWith('face.')) this.carry[j] = new Spring(); if (TRAIL[j]) this.trail[j] = new Spring(rest(j)); }
     const sp = n => Object.fromEntries(n.map(k => [k, new Spring()]));
     this.s = sp(['calm', 'soft', 'shift', 'sink', 'armSwing', 'turnRate', 'lookYaw', 'lookPitch', 'glanceYaw', 'glancePitch', 'talk', 'beatNod', 'beatTilt', 'beatTwist', 'leftBeat', 'rightBeat', 'leftStroke', 'rightStroke', 'clips', 'leftFree', 'rightFree', 'leftGrip', 'rightGrip', 'leftLift', 'rightLift', 'fingers', 'headYaw', 'headPitch']); this.s.leftFree.x = this.s.rightFree.x = 1;
-    this.acting = null; this.C = {}; this.listening = false; this.music = null; this.dancing = null; this.danceT = 0; this.beatPace = 1;
+    this.acting = null; this.C = {}; this.listening = false; this.music = null; this.others = []; this.dancing = null; this.danceT = 0; this.beatPace = 1;
     this.s.calm.x = 1; this.frozen = false; this.effort = 0; this.breathAt = 0;
     this.stance = 0.7; this.stanceAt = 4; this.glance = [0, 0]; this.glanceAt = 3; this.beatAt = 0; this.beatGoal = { left: 0, right: 0 }; this.strokeGoal = 0; this.beatEnd = 0;
     this.feet = null; this.plant = 0; this.drift = { x: 0, z: 0 }; this.origin = null; this.contact = null; this.hair = Hair.of(root);
@@ -101,7 +102,6 @@ export class Body {
     if (!move) return;
     if (!queue) this.interrupt();
     const missing = s => s.clip && LIBRARY[s.clip] && !this.acting?.can(s.clip); if (move.steps.some(missing)) move = { ...move, steps: move.steps.flatMap(s => missing(s) ? unrecorded(s) : [s]) };
-    move = { ...move, steps: move.steps.flatMap(s => SCENES[s.clip]?.from && !missing(s) ? [{ seconds: 0.6, hold: 0, joints: Object.entries(SCENES[s.clip].from).map(([joint, value]) => ({ joint, value })), poses: [] }, s] : [s]) };
     this.frozen = false;
     const used = new Set(), slots = new Set();
     move.steps.forEach(s => { s.joints.forEach(j => used.add(j.joint)); s.poses.forEach(q => slots.add(q.slot)); });
@@ -188,6 +188,14 @@ export class Body {
       if (step.clip === 'sit') { if (A.posture !== 'sit') { this.queue.unshift(...this.toSofa(step)); return; } step = { ...step, clip: null }; }
       else if (step.clip === 'crouch' && A.posture === 'crouch') step = { ...step, clip: null };
       if (A.posture !== 'stand' && this.needsLegs(step)) { this.queue.unshift(clip(A.posture === 'sit' ? 'sit_up' : 'crouch_up'), step); return; }
+      // Something that covers ground begins where there is room for it, and she walks back afterwards.
+      const goes = SCENES[step.clip]?.goes; if (goes && !step.placed) {
+        const b = this.base, at = { x: b['body.x'], z: b['body.z'], turn: b['body.turn'] }, to = runUp(at, goes, SCENES[step.clip].side, this.others), go = p => ({ seconds: 0.6, hold: 0, joints: Object.entries(p).map(([k, value]) => ({ joint: `body.${k}`, value })), poses: [] });
+        // Round the furniture, turning on the first stretch.
+        const walk = (a, b) => { const way = route([a.x, a.z], [b.x, b.z]); return way.length ? way.map(([x, z], i) => go(i === way.length - 1 ? b : { x, z, turn: b.turn })) : [go(b)]; };
+        const yaw = to && to.turn * Math.PI / 180, end = to && { x: to.x + Math.cos(yaw) * goes[0] + Math.sin(yaw) * goes[1], z: to.z - Math.sin(yaw) * goes[0] + Math.cos(yaw) * goes[1] };
+        this.queue.unshift(...(to ? [...walk(at, to), { ...step, placed: true }, ...walk(end, at)] : unrecorded(step))); return;
+      }
       if (step.clip) length = A.perform(step.clip, step.pace, step.forever);
       else if (step.under && !A.scene) A.perform(step.under, 1, true);
       if (step.back && A.posture !== 'stand') step = { ...step, back: { slots: step.back.slots, used: new Set([...step.back.used].filter(j => !/^body\./.test(j))) }, goals: null };
@@ -209,7 +217,9 @@ export class Body {
     }
     // A hand that starts reaching from rest goes straight to the spot instead of travelling by way of the last one.
     for (const side of SIDES) if (touch[side] === 'reach' && !this.touch[side].reach) for (const k of ['out', 'up', 'front']) { const j = `${side}Reach.${k}`; this.base[j] = to[j] ?? rest(j); this.speed[j] = 0; this.carry[j].x = this.carry[j].v = 0; }
-    const seconds = this.length(step, this.base), hold = Math.max(step.hold, 0) + Math.max(0, length - seconds), from = {}, v0 = {}, v1 = {};
+    // A recording that has just taken her somewhere isn't counted in `base` yet.
+    const g = this.path && new V3(this.path[0], 0, this.path[1]).applyQuaternion(rot(Y, this.v['body.turn'])), here = g ? { ...this.base, 'body.x': this.base['body.x'] + g.x, 'body.z': this.base['body.z'] + g.z } : this.base;
+    const seconds = this.length(step, here), hold = Math.max(step.hold, 0) + Math.max(0, length - seconds), from = {}, v0 = {}, v1 = {};
     // Look one step ahead, so she flows through a pose that she isn't asked to hold.
     const next = !hold && this.queue[0], then = next && this.goals(next), nextSeconds = next && this.length(next, { ...this.base, ...to });
     for (const j in to) {

@@ -61,6 +61,17 @@ export function clearLine(a, b, r = 0.25) {
   for (let i = 1; i < n; i++) if (!isFree(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, r - 0.01)) return false;
   return true;
 }
+// Where to begin something that covers ground, such as a cartwheel, so that it stays clear of furniture and `others` and ends about as far past { x, z } as it began before it.
+// goes: how far it takes her, in metres to her left and ahead. side: 1 to go to her left, -1 her right, 0 ahead. Where there is no room she steps back or forward a little (`lane`), then tries another way. If she is in a tight corner she comes out toward the middle of the floor first. Null if there is no room anywhere.
+export function runUp({ x, z, turn }, goes, side, others = []) {
+  const RAD = Math.PI / 180, far = Math.hypot(...goes), own = Math.atan2(goes[0], goes[1]) / RAD;
+  for (const out of [0, 0.35, 0.7, 1]) for (const off of [0, 180, 20, -20, 160, -160, 45, -45, 135, -135, 90, -90]) for (const lane of [0, -0.35, -0.7, 0.35]) for (const k of [0.5, 0.35, 0.65, 0.2, 0.8, 0, 1]) {
+    const way = turn + 90 * side + off, dx = Math.sin(way * RAD), dz = Math.cos(way * RAD), mid = [x + ((EDGE[0] + EDGE[1]) / 2 - x) * out + Math.sin(turn * RAD) * lane, z + ((EDGE[2] + EDGE[3]) / 2 - z) * out + Math.cos(turn * RAD) * lane], a = [mid[0] - dx * far * k, mid[1] - dz * far * k], b = [a[0] + dx * far, a[1] + dz * far];
+    const near = o => { const t = clamp((o.x - a[0]) * dx + (o.z - a[1]) * dz, 0, far); return Math.hypot(a[0] + dx * t - o.x, a[1] + dz * t - o.z) < 0.5 + (o.r ?? 0.25); };
+    if (!others.some(near) && clearLine([a[0] - dx * 0.1, a[1] - dz * 0.1], [b[0] + dx * 0.1, b[1] + dz * 0.1], 0.4)) return { x: a[0], z: a[1], turn: turn + ((way - own - turn + 540) % 360 + 360) % 360 - 180 };
+  }
+  return null;
+}
 function nearestOpen(g, x, z) {
   let best = -1, far = Infinity; const c = cell(x, z); if (g[c]) return c;
   for (let i = 0; i < g.length; i++) if (g[i]) { const p = at(i), d = Math.hypot(p[0] - x, p[1] - z); if (d < far) { far = d; best = i; } }
