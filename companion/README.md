@@ -55,6 +55,10 @@ To rebuild the two characters: `python avatar/you.py <Rocketbox checkout> web/yo
 
 `web/music.js` plays the music she and the user listen to together, holds the panel for choosing it, answers plain requests ("play some jazz") at once, and tells her what is playing. She changes it with a hidden `[[music: …]]` tag. It gets quieter while she speaks or Talk is listening. `src/renderer/groove.js` adds a small sway in time with it, and `body.music` holds the beat for dances. The tracks are ours: `music/make.py` writes `web/music/*.mp3` and `web/tracks.js`, with a line for each section saying what can be heard. That is all she knows of the sound, so keep it true when you change the notes. Tracks are fetched only when played.
 
+## Phones
+
+`src/renderer/quality.js` picks a graphics level from the device: computers get `full`, phones and tablets `phone` or `low` (add `?level=phone` to try one on a computer). Phones download smaller copies of the characters and recordings (`*-phone.json`), made by `avatar/pack-phone.py` and opened by `src/renderer/unpack.js`. Run that script again whenever `character.json`, `motions.json` or a file in `web/you/` changes, and set `CHARACTER_BYTES` in `web/app.js`; `test/phone.test.js` fails if a copy is out of date. `web/phone.css` holds the upright and sideways layouts, `web/touch.js` the walking stick and the room for the on-screen keyboard, and `web/phonevoice.js` the phone's own voice, offered only where hers isn't and off until asked for.
+
 ## Her look
 
 `avatar/` builds the character in Blender from the Microsoft Rocketbox avatars plus hair, eyes and a jacket made here: run `textures.py`, `face.py` (the close-up face pictures), `build.py`, then `pack.py`, then `node glb-to-gltf.mjs`. After that, set `CHARACTER_BYTES` in `web/app.js` to the size of `web/character.json`. `src/renderer/look.js` holds the lighting, `skin.js` how light behaves on her skin, eyes and hair, and `film.js` the camera finish. The face uses ARKit shape names plus `viseme_*`.

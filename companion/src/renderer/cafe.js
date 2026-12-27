@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SKY, skyDome, skyLight, bakedThings, leafy, pictures, json, unpack, swap } from './places.js';
+import { LEVEL } from './quality.js';
 
 // A rooftop café at dusk. The terrace, its light and the city come from places/cafe.py; the glass, the glowing bulbs, the candles and the leaves are drawn here.
 // Her bench stands where the sofa stands at home, so sitting down works the same way.
@@ -62,9 +63,9 @@ function plants(u, list) {
       side.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(along).normalize(); up.crossVectors(along, side); if (up.y < 0) up.negate(); up.addScaledVector(d, 0.8).normalize(); const i = p.length / 3;
       for (const [s, t] of [[-0.25, 0], [0.25, 0], [1, 0.45], [-1, 0.45], [0.12, 1], [-0.12, 1]]) { p.push(c.x + along.x * long * t + side.x * wide * s, c.y + along.y * long * t + side.y * wide * s, c.z + along.z * long * t + side.z * wide * s); n.push(up.x, up.y, up.z); tint.push(...colour, sway); }
       index.push(i, i + 1, i + 2, i, i + 2, i + 3, i + 3, i + 2, i + 4, i + 3, i + 4, i + 5); };
-    for (let i = 0; i < k.n; i++) {
+    for (let i = 0; i < k.n * (LEVEL.small ? 0.6 : 1); i++) {
       if (k.spike) { const a = r() * 6.28, o = r() * k.r; v.set(Math.cos(a) * o, -0.10, Math.sin(a) * o); d.set(Math.cos(a) * 0.35 * r(), 1, Math.sin(a) * 0.35 * r()).normalize(); const l = k.long * (0.7 + 0.6 * r()), shade = 0.6 + 0.6 * r(); quad(v, d.clone(), l, k.wide, k.c.map(c => c * shade), 0.6); if (i % 2) { v.addScaledVector(d, l); for (let q = 0; q < 2; q++) quad(v, d.clone(), 0.06, 0.008, [0.17 * shade, 0.095 * shade, 0.29 * shade], 1.2); } continue; }
-      d.set(r() - 0.5, r() - 0.42, r() - 0.5).normalize(); const o = k.r * (0.35 + 0.65 * Math.sqrt(r())), shade = (0.35 + 0.75 * o / k.r) * (0.75 + 0.5 * r()); v.copy(d).multiplyScalar(o); quad(v, d.clone().add(side.set(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(1.6)).normalize(), k.long * (0.7 + 0.6 * r()), k.wide, k.c.map(c => c * shade), 1);
+      d.set(r() - 0.5, r() - 0.42, r() - 0.5).normalize(); const o = k.r * (0.35 + 0.65 * Math.sqrt(r())), shade = (0.35 + 0.75 * o / k.r) * (0.75 + 0.5 * r()); v.copy(d).multiplyScalar(o); quad(v, d.clone().add(side.set(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(1.6)).normalize(), k.long * (0.7 + 0.6 * r()) * (LEVEL.small ? 1.25 : 1), k.wide * (LEVEL.small ? 1.25 : 1), k.c.map(c => c * shade), 1);
     }
     const g = new THREE.BufferGeometry(), here = list.filter(l => l[6] === id); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 4)); g.setIndex(index); if (!here.length) return;
     g.setAttribute('tone', new THREE.InstancedBufferAttribute(new Float32Array(here.map(l => l[5])), 1)); const m = new THREE.InstancedMesh(g, material, here.length), o = new THREE.Object3D(); here.forEach((l, i) => { o.position.set(l[0], l[1], l[2]); o.rotation.y = l[4]; o.scale.setScalar(l[3]); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.frustumCulled = false; group.add(m);
@@ -73,7 +74,7 @@ function plants(u, list) {
 }
 
 export async function build({ renderer, base }) {
-  const get = pictures(base, renderer), [data, sky, city, map, normal, light, deck, deckLight] = await Promise.all([json(`${base}cafe.json`), get('sky.webp', { colour: true }), get('city.webp', { colour: true, wide: true }), get('things.webp', { colour: true }), get('things-normal.webp'), get('things-light.webp', { colour: true, lod: false }), get('deck.webp', { colour: true }), get('deck-light.webp', { colour: true, lod: false })]);
+  const get = pictures(base, renderer), [data, sky, city, map, normal, light, deck, deckLight] = await Promise.all([json(`${base}cafe.json`), get('sky.webp', { colour: true }), get('city.webp', { colour: true, big: true }), get('things.webp', { colour: true, big: true }), get('things-normal.webp'), get('things-light.webp', { colour: true, lod: false }), get('deck.webp', { colour: true }), get('deck-light.webp', { colour: true, lod: false })]);
   sky.wrapS = city.wrapS = THREE.RepeatWrapping;
   const u = { time: { value: 20 }, skyMap: { value: sky }, skyFit: { value: new THREE.Vector2(1, 4) }, cityMap: { value: city }, cityFit: { value: new THREE.Vector2(...CITY.map(v => v * Math.PI / 180)) }, sunDir: { value: new THREE.Vector3(-0.6, 0.12, -0.78).normalize() }, sunGlow: { value: new THREE.Vector3() }, sunLight: { value: new THREE.Vector3(1.6, 1.1, 1.0) },
     feet: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, -9, 0, 0.1)) } };
@@ -84,7 +85,7 @@ export async function build({ renderer, base }) {
   const dome = skyDome(u, TOWN, 'town( d, 0.0 )'), bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.030, 12, 10).scale(1, 1.25, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.9, 1.35), toneMapped: false }), data.bulbs.length), o = new THREE.Matrix4(); data.bulbs.forEach((b, i) => bulbs.setMatrixAt(i, o.makeTranslation(...b))); bulbs.frustumCulled = false;
 
   // Lamps that go where she goes, as at home: the bulbs overhead in front of her, more of them behind, and the last of the sky from one side.
-  const lamps = [], lamp = (colour, power, from, to, angle, shadow) => { const l = new THREE.SpotLight(colour, power, 0, angle, 0.9, 2); l.userData = { from, to }; if (shadow) { l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -0.0006; l.shadow.normalBias = 0.016; l.shadow.camera.near = 0.6; l.shadow.camera.far = 8; l.shadow.radius = 4; } lamps.push(l); group.add(l, l.target); };
+  const lamps = [], lamp = (colour, power, from, to, angle, shadow) => { const l = new THREE.SpotLight(colour, power, 0, angle, 0.9, 2); l.userData = { from, to }; if (shadow) { l.castShadow = true; l.shadow.mapSize.setScalar(LEVEL.small ? 512 : 1024); l.shadow.bias = -0.0006; l.shadow.normalBias = 0.016; l.shadow.camera.near = 0.6; l.shadow.camera.far = 8; l.shadow.radius = 4; } lamps.push(l); group.add(l, l.target); };
   lamp('#ffcb96', 17, [-1.3, 2.9, 2.3], [0, 1.1, 0], 0.62, true); lamp('#ffb56e', 17, [1.7, 2.7, -1.9], [0, 1.4, 0], 0.6); lamp('#ff9f9a', 9, [-2.1, 1.9, -2.0], [0, 1.4, 0], 0.6); lamp('#a9b4e6', 5, [2.6, 1.7, 2.3], [0, 1.3, 0], 0.6);
   group.add(floor, things, tower, dome, bulbs, glows(u, data.bulbs, 0.17, [1.0, 0.52, 0.20], 0), flames(u, data.candles), glows(u, data.candles.map(([x, y, z]) => [x, y + 0.03, z]), 0.16, [1.0, 0.45, 0.13], 0.35), plants(u, data.leaves), ...panes(u));
 

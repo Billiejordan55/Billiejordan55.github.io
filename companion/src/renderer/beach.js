@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SKY, skyDome, skyLight, bakedThings, leafy, pictures, json, unpack, shorts, swap } from './places.js';
+import { LEVEL } from './quality.js';
 
 // A beach a few minutes before sunset. The scenery comes from places/beach.py; the sun, the sea and the fire are worked out here.
 // The sand is flat where people walk, the water is toward -z, and her log stands where the sofa stands at home, so sitting down works the same way.
@@ -74,17 +75,27 @@ function sandMaterial(u, sand, grain) {
 }
 
 function sea(u) {
+  // Phones get fewer points, and work out the shape of the waves at the points instead of at every pixel.
+  const small = LEVEL.small, step = small ? 0.24 : 0.16, side = small ? 40 : 75;
   // Rows of points close together where waves break, and further and further apart out to the horizon.
-  const rows = [], cols = []; for (let z = -6.2; z > -1400; z -= z > -34 ? 0.16 : 0.16 + (-34 - z) * 0.055) rows.push(z); rows.push(-1400); for (let i = 0; i <= 150; i++) { const t = i / 75 - 1; cols.push(Math.sinh(t * 5) / Math.sinh(5) * 1500); }
+  const rows = [], cols = []; for (let z = -6.2; z > -1400; z -= z > -34 ? step : step + (-34 - z) * 0.055 * step / 0.16) rows.push(z); rows.push(-1400); for (let i = 0; i <= side * 2; i++) { const t = i / side - 1; cols.push(Math.sinh(t * 5) / Math.sinh(5) * 1500); }
   const p = [], index = [], n = cols.length; for (const z of rows) for (const x of cols) p.push(x, 0, z);
   for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; index.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(index);
-  const m = new THREE.ShaderMaterial({ uniforms: u, transparent: true, toneMapped: false,
-    vertexShader: `varying vec3 vAt; ${COMMON}${WAVE} void main() { vAt = position; vAt.y = ${SEA.toFixed(2)} + wave( position.xz ).x; gl_Position = projectionMatrix * viewMatrix * vec4( vAt, 1.0 ); }`,
-    fragmentShader: `varying vec3 vAt; uniform float skyGain; uniform vec3 sunLight; ${SKY}${COMMON}${WAVE}
+  const m = new THREE.ShaderMaterial({ uniforms: u, defines: small ? { SMALL: 1 } : {}, transparent: true, toneMapped: false,
+    vertexShader: `varying vec3 vAt, vWave; varying vec2 vSlope; ${COMMON}${WAVE} void main() { vAt = position; vWave = wave( position.xz ); vAt.y = ${SEA.toFixed(2)} + vWave.x;
+      #ifdef SMALL
+        float e = 0.10 + length( cameraPosition - vAt ) * 0.006; vSlope = vec2( wave( position.xz + vec2( e, 0.0 ) ).x - vWave.x, wave( position.xz + vec2( 0.0, e ) ).x - vWave.x ) / e;
+      #endif
+      gl_Position = projectionMatrix * viewMatrix * vec4( vAt, 1.0 ); }`,
+    fragmentShader: `varying vec3 vAt, vWave; varying vec2 vSlope; uniform float skyGain; uniform vec3 sunLight; ${SKY}${COMMON}${WAVE}
       void main() {
-        vec2 p = vAt.xz; vec3 V = cameraPosition - vAt; float away = length( V ); V /= away; vec3 w = wave( p ); float e = 0.10 + away * 0.006, d = max( - p.y - 8.6, 0.0 );
-        vec2 slope = vec2( wave( p + vec2( e, 0.0 ) ).x - w.x, wave( p + vec2( 0.0, e ) ).x - w.x ) / e;
+        vec2 p = vAt.xz; vec3 V = cameraPosition - vAt; float away = length( V ); V /= away; float d = max( - p.y - 8.6, 0.0 );
+        #ifdef SMALL
+          vec3 w = vWave; vec2 slope = vSlope;
+        #else
+          vec3 w = wave( p ); float e = 0.10 + away * 0.006; vec2 slope = vec2( wave( p + vec2( e, 0.0 ) ).x - w.x, wave( p + vec2( 0.0, e ) ).x - w.x ) / e;
+        #endif
         // Three sizes of ripple slide across each other. Far off they blur into roughness.
         float f1 = exp( - away / 26.0 ), f2 = exp( - away / 110.0 ), f3 = exp( - away / 700.0 );
         vec2 a = texture2D( seaMap, p / 2.6 + vec2( 0.021, 0.085 ) * time ).rg - 0.5, b = texture2D( seaMap, mat2( 0.8, 0.6, -0.6, 0.8 ) * p / 7.9 + vec2( -0.018, 0.045 ) * time ).rg - 0.5, c = texture2D( seaMap, mat2( 0.6, -0.8, 0.8, 0.6 ) * p / 47.0 + vec2( 0.006, 0.013 ) * time ).rg - 0.5;
@@ -154,13 +165,14 @@ function fire(u) {
 }
 
 export async function build({ renderer, base }) {
-  const get = pictures(base, renderer), [data, sky, sand, grain, water, map, normal, light] = await Promise.all([json(`${base}beach.json`), get('sky.webp', { colour: true }), get('sand.webp'), get('grain.webp', { tile: true }), get('sea.webp', { tile: true }), get('things.webp', { colour: true }), get('things-normal.webp'), get('things-light.webp', { colour: true, lod: false })]);
+  const get = pictures(base, renderer), [data, sky, sand, grain, water, map, normal, light] = await Promise.all([json(`${base}beach.json`), get('sky.webp', { colour: true, big: true }), get('sand.webp'), get('grain.webp', { tile: true }), get('sea.webp', { tile: true }), get('things.webp', { colour: true, big: true }), get('things-normal.webp'), get('things-light.webp', { colour: true, lod: false })]);
   sky.wrapS = THREE.RepeatWrapping; water.anisotropy = 4;
   const sunColour = new THREE.Color(1, 0.50, 0.20), u = { time: { value: 20 }, seaMap: { value: water }, skyMap: { value: sky }, skyFit: { value: new THREE.Vector2(0.54, 4) }, sunDir: { value: toSun(SUN[1]) }, sunGlow: { value: new THREE.Vector3(9, 5.2, 2.1) }, sunLight: { value: new THREE.Vector3(1, 0.50, 0.20).multiplyScalar(12) }, skyGain: { value: 0.42 },
     feet: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, -9, 0, 0.1)) } };
   const group = new THREE.Group(); group.name = 'beach';
 
-  const { x: xs, z: zs, lo, size } = data.land, ys = shorts(data.land.y), p = [], index = []; zs.forEach((z, j) => xs.forEach((x, i) => p.push(x, lo + ys[j * xs.length + i] / 65535 * size, z)));
+  const every = LEVEL.small ? 2 : 1, keep = (_, i, a) => i % every === 0 || i === a.length - 1, wide = data.land.x.length, xs = data.land.x.filter(keep), zs = data.land.z.filter(keep), { lo, size } = data.land, ys = shorts(data.land.y), p = [], index = [];
+  data.land.z.forEach((z, j, a) => keep(z, j, a) && data.land.x.forEach((x, i, b) => { if (keep(x, i, b)) p.push(x, lo + ys[j * wide + i] / 65535 * size, z); }));
   // Stored heights are rounded, so the flat part is made exactly flat for her feet.
   for (let i = 0; i < p.length; i += 3) if (p[i + 2] > -5 && p[i + 2] < 7.8 && Math.abs(p[i]) < 9.4) p[i + 1] = 0;
   for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < xs.length - 1; i++) { const a = j * xs.length + i, b = a + xs.length; index.push(a, b, a + 1, a + 1, b, b + 1); }
@@ -169,9 +181,9 @@ export async function build({ renderer, base }) {
 
   const things = bakedThings(unpack(data.things), { map, light, normal, top: 4 }), dome = skyDome(u);
   const sun = new THREE.DirectionalLight(sunColour, 11), glow = new THREE.PointLight('#ff8a3c', 5, 9, 1.8), soft = new THREE.DirectionalLight('#ffe6d2', 2.1);
-  sun.position.copy(toSun(LIGHT)).multiplyScalar(40); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 2.5; Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 8.5, bottom: -2.5, near: 5, far: 75 });
+  sun.position.copy(toSun(LIGHT)).multiplyScalar(40); sun.castShadow = true; sun.shadow.mapSize.setScalar(LEVEL.small ? 1024 : 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 2.5; Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 8.5, bottom: -2.5, near: 5, far: 75 });
   glow.position.set(FIRE[0], 0.42, FIRE[1]); soft.position.set(-1.8, 1.7, 3.2);
-  group.add(ground, sea(u), things, palms(u, data), grass(u, data.grass), dome, ...fire(u), sun, sun.target, soft, soft.target, glow);
+  group.add(ground, sea(u), things, palms(u, data), grass(u, LEVEL.small ? data.grass.filter((_, i) => i % 8 === 0).map(([x, y, z, s]) => [x, y, z, s * 1.25]) : data.grass), dome, ...fire(u), sun, sun.target, soft, soft.target, glow);
 
   const bounce = new THREE.Mesh(new THREE.CircleGeometry(40, 32).rotateX(-Math.PI / 2).translate(0, -1.4, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.24, 0.165, 0.105) })), environment = skyLight(renderer, dome, [bounce]);
   const still = matchMedia('(prefers-reduced-motion: reduce)'), feet = [['LeftFoot', 0.09], ['RightFoot', 0.09], ['Hips', 0.17], ['LeftLeg', 0.08]], at = new THREE.Vector3();
