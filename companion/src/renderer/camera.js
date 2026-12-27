@@ -154,7 +154,7 @@ export class FollowCamera {
   walk() {
     const v = this.body?.v; if (!v) return;
     const x = (v['body.x'] ?? 0) + (this.body.drift?.x ?? 0), z = (v['body.z'] ?? 0) + (this.body.drift?.z ?? 0);
-    if (this.walked && !this.chase && !this.body.tumbling && !this.body.active?.home) { // a tumble carries the camera along
+    if (this.walked && !this.chase && !this.other && !this.body.tumbling && !this.body.active?.home) { // a tumble carries the camera along
       const nearer = (x - this.walked.x) * Math.sin(this.now.yaw) + (z - this.walked.z) * Math.cos(this.now.yaw);
       for (const o of [this.goal, this.now]) o.zoom = clamp(o.zoom - nearer, Math.min(o.zoom, 0.55), FAR); // she stops short of the lens
     }
