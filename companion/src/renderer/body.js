@@ -630,7 +630,7 @@ export class Body {
       const to = n === goal ? (own ? this.moodW : 1) * settled : 0, w = (this.expr[n] ?? 0) + (to - (this.expr[n] ?? 0)) * Math.min(1, dt * (own ? 3.5 : 7));
       if (w < 0.004 && !to) delete this.expr[n]; else this.expr[n] = w;
     }
-    for (const [n, w] of Object.entries(this.expr)) if (n !== 'neutral' || !this.natural) for (const [m, x] of Object.entries(EXPRESSIONS[n])) out[m] = (out[m] ?? 0) + x * w;
+    for (const [n, w] of Object.entries(this.expr)) for (const [m, x] of Object.entries((this.natural && NATURAL[n]) || EXPRESSIONS[n])) out[m] = (out[m] ?? 0) + x * w;
     out.browInnerUp = (out.browInnerUp ?? 0) + (this.browNow = (this.browNow ?? 0) + ((this.brow ? 0.28 : 0) - (this.browNow ?? 0)) * Math.min(1, dt * 9));
     // A laugh shakes her jaw and cheeks, and a face at rest is never quite still.
     this.laughing = (this.laughing ?? 0) + ((scene?.shake && goal === 'laugh' ? scene.shake : 0) - (this.laughing ?? 0)) * Math.min(1, dt * 6);
@@ -642,7 +642,7 @@ export class Body {
     this.blink = Math.max(0, this.blink - dt / 0.2);
     const lid = Math.sin(this.blink * Math.PI);
     this.eyesClosed += ((this.gazeName === 'closed' ? 1 : 0) - this.eyesClosed) * Math.min(1, dt * 10);
-    for (const s of ['Left', 'Right']) out[`eyeBlink${s}`] = clamp(Math.max(out[`eyeBlink${s}`] ?? 0, this.natural ? lid : 0.1 + lid * 0.9, this.eyesClosed), 0, 1);
+    for (const s of ['Left', 'Right']) out[`eyeBlink${s}`] = clamp(Math.max(out[`eyeBlink${s}`] ?? 0, 0.1 + lid * 0.9, this.eyesClosed), 0, 1);
     if (T > this.saccadeAt) { this.saccade = [(Math.random() - 0.5) * 5, (Math.random() - 0.5) * 3]; this.saccadeAt = T + 0.8 + Math.random() * 2.2; }
 
     // Looking at the viewer: turn the eyes back by however far the head has turned from the camera.
@@ -675,6 +675,8 @@ export class Body {
     for (const m of this.meshes) for (const [n, i] of Object.entries(m.morphTargetDictionary)) m.morphTargetInfluences[i] = clamp(out[n] ?? 0, /^mouth(Stretch|Dimple)/.test(n) ? -1 : 0, 1) * this.gain(n);
   }
 }
+// A natural face already rests in a slight smile, so its everyday looks add little to it.
+const NATURAL = { neutral: {}, warm: { mouthSmileLeft: 0.18, mouthSmileRight: 0.18, browInnerUp: 0.05 } };
 // This face's shapes are gentle, so some are pushed past their usual limit, and her lips rest just closed.
 const GAIN = { mouthSmile: 2.9, mouthFrown: 1.8, cheekSquint: 2.6, browDown: 1.8, browInnerUp: 1.5, browOuterUp: 1.7, eyeWide: 1.6, eyeSquint: 1.4, noseSneer: 1.6, mouthPucker: 1.8, mouthStretch: 1.4, mouthShrugLower: 1.3 };
 // How much of an expression's mouth is left while she speaks. The rest makes room for her lips.

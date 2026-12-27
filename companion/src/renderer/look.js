@@ -20,6 +20,7 @@ export function dress(model, renderer) {
       const maps = {}; for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (m[k]) { maps[k] = m[k]; m[k].anisotropy = sharp; }
       if (n === 'skin' && m.emissiveMap && m.aoMap) { maps.close = m.emissiveMap; maps.fine = m.aoMap; maps.close.anisotropy = maps.fine.anisotropy = sharp; } // the close-up pictures, see avatar/pack.py
       if (m.userData.opening) maps.opening = m.userData.opening; // where the lids are, for a model that says so
+      if (m.userData.bounce) maps.bounce = m.userData.bounce; // light that her chest and clothes throw back up under the chin
       made[n] = Object.assign(MADE[n](maps), { name: n });
     }
     if (made[n]) o.material = made[n];

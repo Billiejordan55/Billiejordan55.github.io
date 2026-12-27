@@ -39,10 +39,10 @@ export function skin(o) {
       skinSmooth = normalize( mix( skinSmooth, normal, 0.6 ) );
       normal = normalize( normal + ( tbn[ 0 ] * skinFine.x - tbn[ 1 ] * skinFine.y ) * ${face ? '0.55' : '0.4'} );`);
     f = swap(f, '#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\nclearcoatNormal = normal;');
-    f = swap(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 1.0 - 0.92 * skinInside; clearcoatSpecularIndirect *= 1.0 - 0.92 * skinInside; sheenSpecularIndirect *= 1.0 - skinInside;'); // no room to reflect in there
+    f = swap(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 1.0 - 0.92 * skinInside; clearcoatSpecularIndirect *= 1.0 - 0.92 * skinInside; sheenSpecularIndirect *= 1.0 - skinInside;' + (o.bounce ? `\n{ float under = smoothstep( 0.35, -0.9, dot( normal, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) ) ); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3( 1.0, 0.78, 0.66 ) * ${o.bounce.toFixed(3)} * under; }` : '')); // no room to reflect in there
     s.fragmentShader = swap(f, '#include <lights_physical_pars_fragment>', SKIN_LIGHT);
   };
-  m.customProgramCacheKey = () => `skin-${face}`; return m;
+  m.customProgramCacheKey = () => `skin-${face}-${o.bounce ?? 0}`; return m;
 }
 let pores;
 function poreTexture() {

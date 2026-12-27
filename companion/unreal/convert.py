@@ -9,8 +9,9 @@
 # 3. The rest pose: she is posed like the present character, at her own proportions, so recorded and described moves carry over.
 # A real export (27 December 2026, Unreal 5.8.4) has about 24,000, 12,000, 6,000 and 2,500 points in the face at --lod 0 to 3, and 30,000, 7,600, 3,300 and 1,000 in the body.
 # textures.json: {"skin": {"map": "Head_Basecolor.png", "normal": "Head_Normal.png", "rough": "Head_SRMF.png", "size": 2048}, ...}, with the names in MATERIAL below.
+# Optional there: "tint" (red, green, blue, applied to light) and "rich" (1 leaves the colour as strong) for skin; "full" below 1 for thicker lashes; "iris" for eyes.
 # Epic's SRMF picture holds roughness in green and metal in blue, which is where the page's file format wants them.
-# --brows paints eyebrows drawn as curves (12 points a hair) onto the skin picture: Epic's export has none. --under-clothes leaves out the shoulders, trunk and legs, for use with --keep clothes.
+# --brows paints eyebrows drawn as curves (12 points a hair) onto the skin picture: Epic's export has none. --strips takes finished hair instead of curves (an .npz of position, normal, uv, color and index, in metres in the head file's space) and --scalp darkens the skin under it. --under-clothes leaves out the shoulders, trunk and legs, for use with --keep clothes.
 # --shapes swaps in another head made on the same points: an .npz in the head file's units, axes and finest point order, with names (the shapes), and for each of head, teeth, eyelashes,
 # eyeLeft and eyeRight that differs, X_rest (points, 3) and X_move (shapes, points, 3), plus eyeLeft_centre and eyeRight_centre. Joints, weights and picture layout stay the head file's, so its neck must still meet the body.
 # Hair and clothes aren't in Epic's export. --curves adds hair drawn as curves (hair.py). --keep takes parts by material name from the present character and moves them to her new proportions;
@@ -165,10 +166,11 @@ def skeleton(path):  # names, parents and rest positions of the present characte
     return [N[i]['name'] for i in order], {N[i]['name']: N[up[i]]['name'] if up.get(i) in joints else None for i in order}, np.array([world(i)[:3, 3] for i in order])
 
 def curls(out, a, names, shift, report):  # hair from curves drawn on her resting head, in the picture and colour of the present hair
-    import hair
-    P, N, UV, C, I = hair.strips(a.curves, a.curves_share, a.curves_to); h = names.index('Head'); g = out.g; keep(out, a.present, ['hair'], names, np.zeros((len(names), 3)), [], paint_only=True)
+    if a.strips: P, N, UV, C, I = (np.load(a.strips)[k] for k in ('position', 'normal', 'uv', 'color', 'index'))
+    else: import hair; P, N, UV, C, I = hair.strips(a.curves, a.curves_share, a.curves_to)
+    h = names.index('Head'); g = out.g; keep(out, a.present, ['hair'], names, np.zeros((len(names), 3)), [], paint_only=True)
     J = np.zeros((len(P), 4), 'u1'); J[:, 0] = h; W = np.zeros((len(P), 4), 'f4'); W[:, 0] = 1
-    prim = {'attributes': {'POSITION': out.acc((P + shift[h]).astype('f4'), 'VEC3', 34962), 'NORMAL': out.acc(N.astype('f4'), 'VEC3', 34962), 'TEXCOORD_0': out.acc(UV.astype('f4'), 'VEC2', 34962), 'COLOR_0': out.acc(np.c_[(C * 255).round(), np.full(len(C), 255)].astype('u1'), 'VEC4', 34962, True),
+    prim = {'attributes': {'POSITION': out.acc((P + shift[h]).astype('f4'), 'VEC3', 34962), 'NORMAL': out.acc(N.astype('f4'), 'VEC3', 34962), 'TEXCOORD_0': out.acc(UV.astype('f4'), 'VEC2', 34962), 'COLOR_0': out.acc(C.astype('f4'), 'VEC3', 34962) if C.max() > 1 else out.acc(np.c_[(C * 255).round(), np.full(len(C), 255)].astype('u1'), 'VEC4', 34962, True),
             'JOINTS_0': out.acc(J, 'VEC4', 34962), 'WEIGHTS_0': out.acc(W, 'VEC4', 34962)}, 'indices': out.acc(I.ravel().astype('u4'), 'SCALAR', 34963), 'material': len(g['materials']) - 1}
     g['meshes'].append({'name': 'hair', 'primitives': [prim]}); g['nodes'].append({'name': 'hair', 'mesh': len(g['meshes']) - 1, 'skin': 0}); g['nodes'][0]['children'].append(len(g['nodes']) - 1); report.append(f'hair from curves: {len(P)} points, {len(I)} triangles')
 
@@ -217,16 +219,27 @@ def shaded(path, skin, image):  # hair colour under the hair, so that the skin d
     many = cKDTree(roots).query_ball_point(cloud, .004, return_length=True); full = np.median(many[many > 0]); at = np.clip((where * [n, -n] + [0, n]).astype(int), 0, n - 1); ink = np.zeros((n, n)); np.maximum.at(ink, (at[:, 1], at[:, 0]), np.clip(many / full, 0, 1))
     ink = Image.fromarray((ink * 235).astype('u1')).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1.5)).resize(image.size, Image.BICUBIC); image.paste(Image.new('RGB', image.size, (38, 26, 20)), (0, 0), ink); return image
 
+def under(shade, UV, lp, lt, tri, image):  # hair colour on the scalp, from one number per point of the finest head: 0 bare, 1 under hair
+    from PIL import Image, ImageFilter; n = 1024; ink = np.zeros((n, n), 'f4'); xy = UV[lt[tri]] * [n, -n] + [0, n]; v = shade[lp[tri]]
+    for t, k in zip(xy[v.max(1) > 0], v[v.max(1) > 0]):
+        x0, y0 = np.maximum(np.floor(t.min(0)).astype(int) - 1, 0); x1, y1 = np.minimum(np.ceil(t.max(0)).astype(int) + 2, n); X, Y = np.meshgrid(np.arange(x0, x1) + .5, np.arange(y0, y1) + .5); (ax, ay), (bx, by), (cx, cy) = t; d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        if abs(d) < 1e-9: continue
+        a = ((by - cy) * (X - cx) + (cx - bx) * (Y - cy)) / d; b = ((cy - ay) * (X - cx) + (ax - cx) * (Y - cy)) / d; c = 1 - a - b; hit = np.minimum(np.minimum(a, b), c) > -.35; box = ink[y0:y1, x0:x1]; box[hit] = np.maximum(box[hit], (a * k[0] + b * k[1] + c * k[2])[hit])
+    m = np.asarray(Image.fromarray((ink.clip(0, 1) * 255).astype('u1')).filter(ImageFilter.GaussianBlur(1)).resize(image.size, Image.BICUBIC), 'f4')[..., None] / 255; p = np.asarray(image, 'f4') / 255
+    lin = p ** 2.2; return Image.fromarray(((lin * (1 - m + m * np.array([.10, .078, .068]))) ** (1 / 2.2) * 255).round().clip(0, 255).astype('u1'))
+
 def picture(out, spec, key):
     from PIL import Image
     p = spec[key] if isinstance(spec[key], Image.Image) else Image.open(spec[key]); size = spec.get('size', 2048); p = p.convert('RGBA' if p.mode in ('RGBA', 'LA') and key == 'map' and p.getchannel('A').getextrema()[0] < 255 else 'RGB')
     if spec.get('shrink'): small = p.resize((round(p.width * spec['shrink']), round(p.height * spec['shrink'])), Image.LANCZOS); p.paste(p.getpixel((2, 2)), (0, 0, p.width, p.height)); p.paste(small, ((p.width - small.width) // 2, (p.height - small.height) // 2))
+    if key == 'map' and 'tint' in spec: a = np.asarray(p, float) / 255; rgb = np.clip(a[..., :3] ** 2.2 * spec['tint'], 0, 1); grey = rgb.mean(2, keepdims=True); a[..., :3] = np.clip(grey + (rgb - grey) * spec.get('rich', 1), 0, 1) ** (1 / 2.2); p = Image.fromarray((a * 255).round().astype('u1'), p.mode)
+    if key == 'map' and 'full' in spec: a = p.getchannel('A'); p.putalpha(a.point([min(255, round(255 * (x / 255) ** spec['full'])) for x in range(256)]))  # lashes: thicker hairs
     p = p.resize((size, round(size * p.height / p.width)), Image.LANCZOS) if p.width > size else p
     o = io.BytesIO(); p.save(o, 'WEBP', quality={'map': 90, 'normal': 88, 'rough': 80}[key], method=6); g = out.g; g.setdefault('images', []).append({'bufferView': out.view(o.getvalue()), 'mimeType': 'image/webp'}); g.setdefault('samplers', [{}])
     g.setdefault('textures', []).append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g['images']) - 1}}}); g['extensionsUsed'] = g['extensionsRequired'] = ['EXT_texture_webp']; return {'index': len(g['textures']) - 1}
 
 def main():
-    a = argparse.ArgumentParser(); [a.add_argument(x) for x in ('head', 'body', 'present', 'out')]; a.add_argument('--lod', type=int, default=1); a.add_argument('--body-lod', type=int, default=1); a.add_argument('--textures'); a.add_argument('--keep', nargs='*', default=[]); a.add_argument('--curves'); a.add_argument('--curves-share', type=float, default=1); a.add_argument('--curves-to', type=json.loads); a.add_argument('--brows'); a.add_argument('--shapes'); a.add_argument('--under-clothes', action='store_true'); a = a.parse_args()
+    a = argparse.ArgumentParser(); [a.add_argument(x) for x in ('head', 'body', 'present', 'out')]; a.add_argument('--lod', type=int, default=1); a.add_argument('--body-lod', type=int, default=1); a.add_argument('--textures'); a.add_argument('--keep', nargs='*', default=[]); a.add_argument('--curves'); a.add_argument('--curves-share', type=float, default=1); a.add_argument('--curves-to', type=json.loads); a.add_argument('--brows'); a.add_argument('--shapes'); a.add_argument('--strips'); a.add_argument('--scalp'); a.add_argument('--under-clothes', action='store_true'); a = a.parse_args()
     names, parent, want = skeleton(a.present); rigs = {'head': Rig(a.head), 'body': Rig(a.body)}; have = np.full((len(names), 3), np.nan)
     for rig in (rigs['body'], rigs['head']):  # the head file places the head, neck and eyes
         for i, n in enumerate(rig.names):
@@ -271,20 +284,22 @@ def main():
             if kind not in kinds:
                 kinds.append(kind); mat = {'name': kind, 'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': 0.5}}
                 if kind == 'eyes' and kind in spec: spec[kind]['shrink'] = tight
-                if kind == 'skin' and (a.brows or a.curves) and 'map' in spec.get(kind, {}):
+                if kind == 'skin' and (a.brows or a.curves or a.scalp) and 'map' in spec.get(kind, {}):
                     from PIL import Image
                     spec[kind]['map'] = Image.open(spec[kind]['map']).convert('RGB'); here = X, UV, lp, lt, tri
                     if a.curves and not a.curves_to: spec[kind]['map'] = shaded(a.curves, here, spec[kind]['map'])
+                    if a.scalp: spec[kind]['map'] = under(np.load(a.scalp), *(src[4:8] if src else (UV, lp, lt, tri)), spec[kind]['map'])
                     if a.brows: spec[kind]['map'] = painted(a.brows, here, spec[kind]['map'])
                 if 'map' in spec.get(kind, {}): mat['pbrMetallicRoughness']['baseColorTexture'] = picture(out, spec[kind], 'map')
                 if 'normal' in spec.get(kind, {}): mat['normalTexture'] = picture(out, spec[kind], 'normal')
                 if 'rough' in spec.get(kind, {}): mat['pbrMetallicRoughness'] |= {'metallicRoughnessTexture': picture(out, spec[kind], 'rough'), 'roughnessFactor': 1}
+                if kind in ('skin', 'hands'): mat['extras'] = {'bounce': .16}
                 if kind == 'eyes': mat['extras'] = {'opening': [.3, -.6]}  # where the page shades her lids, set by eye on a real MetaHuman; the page's own numbers left a black line under the eye
                 g['materials'].append(mat)
             prim['material'] = kinds.index(kind); g['meshes'].append({'name': name, 'primitives': [prim], **({'extras': {'targetNames': list(target), 'natural': True}} if target else {})})
             g['nodes'].append({'name': name, 'mesh': len(g['meshes']) - 1, 'skin': 0}); g['nodes'][0]['children'].append(len(g['nodes']) - 1); report.append(f'{name}: {len(lp)} points, {len(tri)} triangles, {len(target)} shapes')
     if a.keep: keep(out, a.present, a.keep, names, at - want, report)
-    if a.curves: curls(out, a, names, at - have, report)
+    if a.curves or a.strips: curls(out, a, names, at - have, report)
     out.save(a.out); print('\n'.join(report)); print(f'{os.path.getsize(a.out) / 1e6:.1f} MB')
 
 if __name__ == '__main__': main()
