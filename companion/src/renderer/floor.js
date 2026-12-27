@@ -2,12 +2,26 @@ import { ROOM } from './room.js';
 
 // Where there is room to stand in the apartment, for everyone who walks about in it.
 // Each block is the floor a piece of furniture covers, with any gap behind or beside it that is too small to stand in: [min x, max x, min z, max z] in metres. Keep them in step with room/build.py.
-export const BLOCKS = {
+export const BLOCKS = {}, SEATS = [];
+const HOME = {
   sofa: [-1.18, 1.18, -3.6, -1.9], lamp: [1.18, 1.77, -3.6, -2.45], sideTable: [-1.84, -1.18, -3.6, -2.21],
   cabinet: [-4, -3.44, -2.25, 0.45], shelves: [3.67, 4, 0.04, 2.36], armchair: [2.3, 3.22, -1.22, -0.28], lowTable: [-2.86, -2.24, 0.35, 1.45],
   leftPlant: [-2.95, -2.55, -3.6, -2.55], rightPlant: [3.15, 4, -3.6, -2.55], kitchen: [-4, 0.23, 4.14, 4.8],
 };
-const EDGE = [ROOM.minX, ROOM.maxX, ROOM.minZ + 0.35, ROOM.maxZ]; // the curtains hang in front of the window
+// Places to sit. x, z: where someone stands before sitting back. turn: the way they face, in degrees, 0 being toward +z. high: the top of the seat.
+// by: words for where that is. The middle of the sofa is hers.
+const HOME_SEATS = [
+  { id: 'sofa-left', x: 0.62, z: -1.75, turn: 0, high: 0.44, by: 'beside you on the sofa' }, { id: 'sofa-right', x: -0.62, z: -1.75, turn: 0, high: 0.44, by: 'beside you on the sofa' },
+  { id: 'armchair', x: 2.36, z: -0.54, turn: -62, high: 0.42, by: 'in the armchair' },
+];
+const HOME_BOUNDS = [ROOM.minX, ROOM.maxX, ROOM.minZ + 0.35, ROOM.maxZ]; // the curtains hang in front of the window
+const CELL = 0.1, EDGE = []; let W = 0, H = 0; const grids = new Map();
+// Changes the floor for another place. With nothing given it is her apartment again. bounds: [min x, max x, min z, max z].
+export function setFloor({ blocks = HOME, bounds = HOME_BOUNDS, seats = HOME_SEATS } = {}) {
+  for (const k in BLOCKS) delete BLOCKS[k]; Object.assign(BLOCKS, blocks); SEATS.splice(0, SEATS.length, ...seats); EDGE.splice(0, 4, ...bounds);
+  W = Math.round((EDGE[1] - EDGE[0]) / CELL); H = Math.round((EDGE[3] - EDGE[2]) / CELL); grids.clear();
+}
+setFloor();
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export function isFree(x, z, r = 0.25) {
@@ -30,11 +44,10 @@ export function keepOut(x, z, r = 0.25, others = []) {
     x = clamp(x, EDGE[0] + r, EDGE[1] - r); z = clamp(z, EDGE[2] + r, EDGE[3] - r);
     if (Math.hypot(x - was[0], z - was[1]) < 1e-5) break;
   }
-  return [x, z];
+  return isFree(x, z, r - 1e-3) ? [x, z] : at(nearestOpen(open(r), x, z)); // wedged between two pieces of furniture
 }
 
 // ---- finding a way round the furniture ----
-const CELL = 0.1, W = Math.round((EDGE[1] - EDGE[0]) / CELL), H = Math.round((EDGE[3] - EDGE[2]) / CELL), grids = new Map();
 const at = i => [EDGE[0] + (i % W + 0.5) * CELL, EDGE[2] + (Math.floor(i / W) + 0.5) * CELL];
 const cell = (x, z) => clamp(Math.floor((x - EDGE[0]) / CELL), 0, W - 1) + W * clamp(Math.floor((z - EDGE[2]) / CELL), 0, H - 1);
 const open = r => { let g = grids.get(r); if (!g) grids.set(r, g = Uint8Array.from({ length: W * H }, (_, i) => isFree(...at(i), r) ? 1 : 0)); return g; };
