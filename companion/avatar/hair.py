@@ -161,7 +161,7 @@ def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11):
     around = lambda p: Vector((p.x - mid.x, (p.y - mid.y) * .8, max(0, p.z - mid.z))).normalized()
     line = lambda a: float(np.interp(abs(a) / math.pi, [0, .22, .34, .42, .5, .6, .75, 1], [.76, .68, .42, .12, .05, -.30, -.55, -.62]))  # height of the hairline, as in grow()
     def lock_path(u, side, t0, lift, length, ph, swing, rows, turn=None):
-        th = lerp(.86, 2.25, u); top = Vector((.10 + .02 * side, -math.cos(th), math.sin(th))).normalized(); a0 = math.atan2(top.x, -top.y); el0 = math.asin(top.z); az = side * math.radians(turn or lerp(50, 188, u ** .85)); pts = []
+        th = lerp(.86, 2.25, u); top = Vector((.10 - .035 * side, -math.cos(th), math.sin(th))).normalized(); a0 = math.atan2(top.x, -top.y); el0 = math.asin(top.z); az = side * math.radians(turn or lerp(50, 188, u ** .85)); pts = []
         for i in range(9):
             t = lerp(t0, 1, i / 8); s = t ** 1.15; d = top.lerp(Vector((math.sin(az), -math.cos(az), -.10)), s).normalized(); a = math.atan2(d.x, -d.y); el = math.asin(max(-1, min(1, d.z)))
             if t < .93: el = max(el, line(a) + .04)
@@ -170,16 +170,16 @@ def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11):
         for i in range(1, rows + 1):
             t = i / rows; w = .35 + .65 * t; ang = ph + 2 * math.pi * length * t / .125
             p = p + Vector((0, 0, -step)) + out * step * (.16 - .50 * t) + Vector((0, fore * step * .42 * smooth(.15, .5, t) * smooth(1, .6, t), 0))
-            q = p + out * (math.cos(ang) * .0125 * w) + Vector((-out.y, out.x, 0)) * (math.sin(ang) * .0155 * w + swing * t); pts.append(clear(q, .0035 + lift * .8))
+            q = p + out * (math.cos(ang) * .0085 * w) + Vector((-out.y, out.x, 0)) * (math.sin(ang) * .0105 * w + swing * t); pts.append(clear(q, .0035 + lift * .8))
         for _ in range(1): pts[9:-1] = [(pts[i - 1] + pts[i] * 2 + pts[i + 1]) / 4 for i in range(9, len(pts) - 1)]
         return pts
     clumps = [((j + U(.1, .9)) / 34, side, U(0, 6.3), U(-.012, .012), U(-.03, .03)) for side in (1, -1) for j in range(34)]
-    for layer, (count, wide, lift, locks, tone) in enumerate([(230, .0210, .0030, (0, 1), .56), (300, .0145, .0085, (0, 1, 2), .66), (330, .0095, .0135, (1, 2, 2, 3), .76), (170, .0055, .0170, (3, 4, 5), .88)]):
+    for layer, (count, wide, lift, locks, tone) in enumerate([(230, .0210, .0030, (0, 1), .56), (300, .0145, .0085, (0, 1, 2), .66), (380, .0095, .0125, (2, 2, 3, 3), .72), (320, .0065, .0150, (3, 4, 4, 5), .80)]):
         for i in range(count):
-            if layer: u, side, ph, sw, dl = rnd.choice(clumps); u += N(0, .014); ph += N(0, .30); sw += N(0, .004)
+            if layer: u, side, ph, sw, dl = rnd.choice(clumps); u += N(0, .014); ph += N(0, .55); sw += N(0, .004)
             else: side = 1 if i % 2 else -1; u, ph, sw, dl = (i // 2 + rnd.random()) / (count / 2), U(0, 6.3), 0, 0
             u = min(1, max(0, u)); pts = lock_path(u, side, U(0, .45) if layer < 2 else U(0, .12), lift + U(0, .004), lerp(.255, .300, u) + dl + U(-.03, .012), ph, sw, 13)
-            strip(pts, wide * U(.8, 1.2), rnd.choice(locks), around, .10 if layer else .5, tone + .20 * rnd.random())
+            strip(pts, wide * U(.8, 1.2), rnd.choice(locks), around, .10 if layer else .5, tone + .10 * rnd.random())
     for i in range(110):  # the crown, where hair from both sides crosses over
         side = 1 if i % 2 else -1; strip(lock_path(U(.55, .92), side, 0, .015 + U(0, .005), .30 + U(-.04, .01), U(0, 6.3), U(-.01, .01), 13, U(140, 196)), .0135 * U(.8, 1.2), rnd.choice((0, 1, 2, 2)), around, .1, .68 + .2 * rnd.random())
     # Curtain fringe: thick at the parting, opening over the brows and falling into the hair beside the face.
@@ -192,9 +192,10 @@ def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11):
         return r
     for i in range(330):
         side = 1 if i % 2 else -1; q = 1.5 * rnd.random() ** .8; k = round(q * 7) / 7; q = max(0, lerp(q, k, .45)); part = .008; deep = U(0, 1); bow = U(.85, 1.15); lift = U(0, .004)
-        root = skin(Vector((part * 8 * .1 + side * (.03 + .50 * q), -.62 + .22 * deep, .84 + .06 * deep)), .002); tx = side * (.020 + .054 * min(1, q) ** .7 + N(0, .0025)); drop = 1.634 - .092 * q ** 1.2 + N(0, .004 + .008 * min(1, q))
+        root = skin(Vector((part * 8 * .1 + side * (.03 + .50 * q), -.46 + .20 * deep, .90 + .04 * deep)), .004); tx = side * (.020 + .054 * min(1, q) ** .7 + N(0, .0025)); drop = 1.634 - .092 * q ** 1.2 + N(0, .004 + .008 * min(1, q))
         pts = bez([root, skin(Vector((side * (.06 + .55 * q), -.86, .74)), .010 * bow), face(side * min(.066, .006 + .052 * q), 1.672, .0095 * bow + lift), face(tx * .92, lerp(drop, 1.672, .42), .0075 * bow + lift), face(tx * 1.02, lerp(drop, 1.672, .10), .0060 + lift), face(min(.076, abs(tx) * 1.16) * side, drop, .0065 + lift)], 13)
-        strip(pts, U(.0035, .0085), rnd.choice([3, 4, 4, 5, 5, 6, 6]), around, .1, .70 + .25 * rnd.random())
+        pts = [clear(p, .0030 + lift * .8 + .003 * math.sin(math.pi * k / 12)) for k, p in enumerate(pts)]
+        strip(pts, U(.0035, .0085), rnd.choice([2, 2, 3, 3, 4, 4, 5, 6] if q > .12 else [4, 5, 5, 6]), around, .1, .70 + .12 * rnd.random())
     # Fine hairs along the hairline and a few loose ones over the top.
     for i in range(170):
         a = U(-1.45, 1.45); e = line(a) - U(0, .05); d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))); up = Vector((d.x * 1.0 + .25 * (1 if a > 0 else -1), .35, d.z + .25))

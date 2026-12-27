@@ -163,7 +163,7 @@ head.data.calc_loop_triangles(); ROUND = np.mean([np.linalg.norm(old[old[:, 0] *
 new_face = Face(co(head.data.vertices), np.array([t.vertices[:] for t in head.data.loop_triangles]), EYES, ROUND, f'{MAKEHUMAN}/makehuman/data')
 for o in (head, lashes): reshape(o, new_face)
 reshape(legs, lambda P: slim_shape(P, JOINTS))
-for v, n in [(v, v.normal.copy()) for v in legs.data.vertices]: v.co -= n * .007 * min(1, max(0, (v.co.z - .872) / .015))  # tucked in where the jacket covers them
+for v, n in [(v, v.normal.copy()) for v in legs.data.vertices]: v.co -= n * .007 * min(1, max(0, (v.co.z - .900) / .025))  # tucked in where the jacket covers them
 
 # ---- eyes ----
 eyes = []
@@ -294,8 +294,11 @@ def high(co, w):
         if n in w: w['Spine2'] = w.get('Spine2', 0) + w.pop(n) * .85
     return w
 w = bmesh.new(); w.from_mesh(waist.data); w.normal_update()
-for v in w.verts: v.co += v.normal * (.0035 - .003 * min(1, max(0, (.93 - v.co.z) / .06)))
-for z, n in ((1.06, 1), (.876, -1)): bmesh.ops.bisect_plane(w, geom=w.verts[:] + w.edges[:] + w.faces[:], plane_co=(0, 0, z), plane_no=(0, 0, n), clear_outer=True)
+legs.data.calc_loop_triangles(); print('legs up to', max(v.co.z for v in legs.data.vertices)); under = BVHTree.FromPolygons([v.co[:] for v in legs.data.vertices], [t.vertices[:] for t in legs.data.loop_triangles])
+for v in w.verts:  # it settles onto the legs and slips just inside them, so that no edge shows
+    p = v.co + v.normal * .0035; q, n, _, d = under.find_nearest(v.co, .05); k = min(1, max(0, (.935 - v.co.z) / .035)); k = k * k * (3 - 2 * k)
+    v.co = p.lerp(q + n * (.0030 - .0050 * min(1, max(0, (.910 - v.co.z) / .050))), k) if q and k else p
+for z, n in ((1.06, 1), (.850, -1)): bmesh.ops.bisect_plane(w, geom=w.verts[:] + w.edges[:] + w.faces[:], plane_co=(0, 0, z), plane_no=(0, 0, n), clear_outer=True)
 bmesh.ops.delete(w, geom=[f for p in sorted(islands(w), key=len)[:-1] for f in p], context='FACES'); uvl = w.loops.layers.uv.new('UVMap')
 for f in w.faces:
     f.smooth = True

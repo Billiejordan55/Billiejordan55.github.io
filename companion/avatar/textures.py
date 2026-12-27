@@ -59,12 +59,12 @@ save(mix(iris, scl, 1 / (1 + np.exp(-(ang - IR) / 1.0))), 'eye.png')
 W, H = 256, 2048; img = np.zeros((H, W * 8, 4), np.float32)
 base = np.array([.175, .118, .084]); warm = np.array([.36, .245, .160])
 for c in range(8):
-    dense = [190, 150, 110, 80, 52, 34, 20, 9][c]; layer = Image.new('RGBA', (W * 2, H), (0, 0, 0, 0)); cols = np.zeros((H, W, 3), np.float32); A = np.zeros((H, W), np.float32)
+    dense = [330, 270, 210, 140, 90, 56, 30, 12][c]; layer = Image.new('RGBA', (W * 2, H), (0, 0, 0, 0)); cols = np.zeros((H, W, 3), np.float32); A = np.zeros((H, W), np.float32)
     lay = Image.new('L', (W * 2, H)); 
     order = rng.permutation(dense); shade = np.zeros((H, W * 2), np.float32); D = Image.new('F', (W * 2, H), 0.0); d1, d2 = ImageDraw.Draw(lay), ImageDraw.Draw(D)
     for i in order:
-        x0 = 30 + (W * 2 - 60) * (i + rng.uniform(0, 1)) / dense; pull = rng.uniform(.0, .30) + (.18 if c > 4 else 0); ln = rng.uniform(.72, 1.0) if c > 1 else rng.uniform(.9, 1.0); st = rng.uniform(0, .05); ph, am, fr = rng.uniform(0, 6.3), rng.uniform(1, 10), rng.uniform(2, 6)
-        ys = np.linspace(st, ln, 40); xs = x0 + (W - x0) * pull * ys ** 2 + am * ys * np.sin(ph + fr * ys); w = 6 if c < 3 else 5; tone = rng.uniform(0, 1) ** 1.6
+        x0 = 30 + (W * 2 - 60) * (i + rng.uniform(0, 1)) / dense; pull = rng.uniform(.0, .55) + (.18 if c > 4 else 0); ln = 1 - rng.uniform(0, 1) ** 1.4 * (.45 if c < 2 else .55); st = rng.uniform(0, .05); ph, am, fr = rng.uniform(0, 6.3), rng.uniform(1, 10), rng.uniform(2, 6)
+        ys = np.linspace(st, ln, 40); xs = x0 + (W - x0) * pull * ys ** 2 + am * ys * np.sin(ph + fr * ys); w = 4 if c < 3 else 3; tone = .18 + .62 * rng.uniform(0, 1) ** 1.3
         P = [(float(a), float(b * H)) for a, b in zip(xs, ys)]; d1.line(P, fill=255, width=w); d2.line(P, fill=float(tone), width=w)
     A = np.asarray(lay.filter(ImageFilter.GaussianBlur(.6)).resize((W, H), Image.LANCZOS), np.float32) / 255
     T = np.asarray(D.resize((W, H), Image.BILINEAR), np.float32); yy = np.linspace(0, 1, H)[:, None]

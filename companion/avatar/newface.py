@@ -9,10 +9,10 @@ from scipy.spatial import cKDTree
 
 # How far each MakeHuman shape is applied. '@' stands for left and right.
 DESIGN = {'caucasian-female-young': 1, 'universal-female-young-averagemuscle-averageweight': 1, 'female-young-averagemuscle-averageweight-idealproportions': .6,
-    'head-oval': .70, 'head-invertedtriangular': .45, 'head-fat-decr': .45, '@-cheek-bones-incr': .62, '@-cheek-inner-decr': .25, 'chin-width-decr': .70, 'chin-jaw-drop-decr': .45, 'chin-triangle': .35, 'chin-prominent-incr': .15,
+    'head-oval': .85, 'head-invertedtriangular': .45, 'head-fat-decr': .45, '@-cheek-bones-incr': .45, '@-cheek-inner-decr': .25, 'chin-width-decr': .70, 'chin-jaw-drop-decr': .45, 'chin-triangle': .35, 'chin-prominent-incr': .15,
     'nose-scale-horiz-decr': .55, 'nose-scale-vert-decr': .15, 'nose-point-up': .20, 'nose-hump-decr': .5, 'nose-point-width-decr': .2, 'nose-nostrils-width-decr': .4, 'nose-width3-decr': .3, 'nose-volume-decr': .3, 'nose-scale-depth-decr': .2,
-    'mouth-lowerlip-volume-incr': .55, 'mouth-upperlip-volume-incr': .55, 'mouth-lowerlip-height-incr': .30, 'mouth-upperlip-height-incr': .40, 'mouth-angles-up': .55, 'mouth-cupidsbow-incr': .3, 'mouth-scale-horiz-incr': .15,
-    '@-eye-scale-incr': .45, '@-eye-height2-incr': .55, '@-eye-corner2-up': .55, 'eyebrows-trans-up': .4, 'eyebrows-angle-up': .3}
+    'mouth-lowerlip-volume-incr': .55, 'mouth-upperlip-volume-incr': .55, 'mouth-lowerlip-height-incr': .30, 'mouth-upperlip-height-incr': .40, 'mouth-angles-up': .75, 'mouth-cupidsbow-incr': .3, 'mouth-scale-horiz-incr': .15,
+    '@-eye-trans-in': .45, '@-eye-scale-incr': .80, '@-eye-height2-incr': .65, '@-eye-corner2-up': .55, 'eyebrows-trans-up': .4, 'eyebrows-angle-up': .3}
 
 # The same places on the front of both faces (x, z): first on the Rocketbox head, then on MakeHuman's plain young woman scaled to the same eyes.
 PAIRS = [((.0152, 1.6095), (.0150, 1.6103)), ((.0330, 1.6168), (.0320, 1.6170)), ((.0240, 1.6152), (.0235, 1.6153)), ((.0412, 1.6150), (.0388, 1.6166)), ((.0474, 1.6100), (.0440, 1.6110)),
@@ -41,7 +41,7 @@ def makehuman(data, weights):
     return np.c_[V[:, 0], -V[:, 2], V[:, 1]], F, G
 
 def small_jaw(P, narrow=.095, short=.0050):  # tapers the face from the cheekbones down and lifts the chin; the mouth keeps its width
-    x, y, z = P.T; back = (1 - smooth(.060, .105, y)); low = 1 - smooth(1.530, 1.545, z); w = (1 - smooth(1.545, 1.600, z)) * smooth(1.478, 1.506, z) * back * np.maximum(low, smooth(.016, .040, np.abs(x)))
+    x, y, z = P.T; back = (1 - smooth(.060, .105, y)); low = 1 - smooth(1.530, 1.545, z); w = (1 - smooth(1.540, 1.618, z)) * smooth(1.478, 1.506, z) * back * np.maximum(low, smooth(.016, .040, np.abs(x)))
     return np.c_[x * (1 - narrow * w), y, z + short * (1 - smooth(1.524, 1.548, z)) * smooth(1.482, 1.510, z) * back]
 
 class Face:

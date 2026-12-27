@@ -643,11 +643,12 @@ export class Body {
     if (T > this.saccadeAt) { this.saccade = [(Math.random() - 0.5) * 5, (Math.random() - 0.5) * 3]; this.saccadeAt = T + 0.8 + Math.random() * 2.2; }
 
     // Looking at the viewer: turn the eyes back by however far the head has turned from the camera.
-    let [yaw, pitch] = GAZE[this.gazeName];
+    let [yaw, pitch] = GAZE[this.gazeName], meet = 0.4; // `meet`: how far each eye turns in, so that both land on the same spot
     if (this.gazeName === 'viewer' && this.viewer) {
-      const d = this.viewer.clone().sub(this.pos('Head').add(new V3(0, 0.09, 0))).applyQuaternion(this.dHead.clone().invert());
+      const from = this.bones.LeftEye && this.bones.RightEye ? this.pos('LeftEye').add(this.pos('RightEye')).multiplyScalar(0.5) : this.pos('Head').add(new V3(0, 0.09, 0));
+      const d = this.viewer.clone().sub(from); meet = Math.min(5, deg(Math.atan2(0.0315, d.length()))); d.applyQuaternion(this.dHead.clone().invert());
       const side = deg(Math.atan2(d.x, d.z)), seen = 1 - smooth(65, 110, Math.abs(side)); // gives up when you're behind her
-      yaw = clamp(side, -34, 34) * seen; pitch = clamp(deg(Math.atan2(d.y, Math.hypot(d.x, d.z))), -26, 26) * seen;
+      yaw = clamp(side, -34, 34) * seen; pitch = clamp(deg(Math.atan2(d.y, Math.hypot(d.x, d.z))) / 0.8, -26, 26) * seen;
     }
     const f = Math.min(1, dt * 24);
     const [gx, gy] = this.gazeName === 'viewer' ? this.glance : [0, 0];
@@ -657,7 +658,7 @@ export class Body {
       eyeLookUpLeft: Math.max(0, u), eyeLookUpRight: Math.max(0, u), eyeLookDownLeft: Math.max(0, -u), eyeLookDownRight: Math.max(0, -u) });
 
     // The eyeballs turn in their sockets; the shapes above move the lids with them.
-    for (const S of ['LeftEye', 'RightEye']) if (this.bones[S]) this.set(S, chain(rot(Y, this.gaze[0]), rot(X, -this.gaze[1] * 0.8)));
+    for (const S of ['LeftEye', 'RightEye']) if (this.bones[S]) this.set(S, chain(rot(Y, this.gaze[0] + (S === 'LeftEye' ? -1 : 1) * meet), rot(X, -this.gaze[1] * 0.8)));
 
     // While she speaks, `mouthShape` is where her mouth should be, set every frame by voice.js; without sound, the text itself drives it.
     if (this.mouthShape) this.reader.clear();
