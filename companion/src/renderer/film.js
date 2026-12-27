@@ -77,6 +77,7 @@ void main() {
 export class Film {
   constructor(renderer, { clear = false } = {}) {
     this.quality = { contact: LEVEL.contact, glow: true, blur: 1, grain: true, samples: LEVEL.samples }; // the settings screen may change these while running
+    this.bright = 1;
     this.renderer = renderer; this.on = renderer.capabilities.isWebGL2 && !!(renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
     if (!this.on) return;
     const target = (o = {}) => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, ...o });
@@ -97,17 +98,17 @@ export class Film {
   }
   // focus: metres from the lens to her face
   render(scene, camera, focus = 2) {
-    const r = this.renderer; if (!this.on) return r.render(scene, camera);
+    const r = this.renderer, q = this.quality; if (!this.on) { const was = r.toneMappingExposure; r.toneMappingExposure = was * this.bright; r.render(scene, camera); r.toneMappingExposure = was; return; }
     const { x: w, y: h } = r.getDrawingBufferSize(this.size), part = n => [Math.max(1, Math.round(w / n)), Math.max(1, Math.round(h / n))];
     if (this.was !== `${w}x${h}`) { this.was = `${w}x${h}`; this.shot.setSize(w, h); this.shade.setSize(...part(2)); for (const t of [this.a1, this.b1]) t.setSize(...part(4)); for (const t of [this.a2, this.b2]) t.setSize(...part(12)); }
-    const q = this.quality; if (this.shot.samples !== q.samples) { this.shot.samples = q.samples; this.shot.dispose(); }
+    if (this.shot.samples !== q.samples) { this.shot.samples = q.samples; this.shot.dispose(); }
     r.setRenderTarget(this.shot); r.render(scene, camera);
     const p = this.print.uniforms; this.eye.clip.value.set(camera.near, camera.far); this.eye.unproject.value.copy(camera.projectionMatrixInverse);
     this.shading.uniforms.size.value.set(...part(2)); this.shading.uniforms.reach.value = camera.projectionMatrix.elements[0] / 2; if (q.contact) this.pass(this.shading, this.shade);
     const soften = (from, to, dx, dy, knee = 0) => { const u = this.blurring.uniforms; u.map.value = from.texture; u.by.value.set(dx / to.width, dy / to.height); u.knee.value = knee; this.pass(this.blurring, to); };
     if (q.glow) { soften(this.shot, this.b1, 1, 0, 0.9); soften(this.b1, this.a1, 0, 1); soften(this.a1, this.b2, 1, 0); soften(this.b2, this.a2, 0, 1); soften(this.a2, this.b2, 2.2, 0); soften(this.b2, this.a2, 0, 2.2); }
     p.use.value.set(+q.contact, +q.glow, +q.grain);
-    p.size.value.set(w, h); p.sharpAt.value = focus; p.blur.value = Math.min(1.1, 1.0 / Math.max(0.3, focus)) * this.soft * q.blur; p.time.value = (p.time.value + 0.0167) % 60; p.exposure.value = r.toneMappingExposure * this.light;
+    p.size.value.set(w, h); p.sharpAt.value = focus; p.blur.value = Math.min(1.1, 1.0 / Math.max(0.3, focus)) * this.soft * q.blur; p.time.value = (p.time.value + 0.0167) % 60; p.exposure.value = r.toneMappingExposure * this.light * this.bright;
     this.pass(this.print, null);
   }
 }

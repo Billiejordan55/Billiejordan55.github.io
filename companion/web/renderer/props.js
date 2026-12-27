@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { furnish } from './floor.js';
+import { goneAt } from './room.js';
 
 // Everything bought in the store that can be seen: pieces for the apartment, things she wears, colours for her jacket, and effects.
 // Each is built the first time it is wanted. None adds a light, so the room costs the same to draw however full it is.
@@ -104,7 +105,7 @@ const PIECES = {
 };
 
 // The floor each covers, so that nobody walks through it: [min x, max x, min z, max z].
-const FLOOR = { fish_tank: [1.98, 2.86, -3.6, -2.5], telescope: [-2.4, -1.7, -3.6, -2.38], arcade: [-4, -3.14, 2.3, 2.98], holo_planet: [-2.45, -2.05, -1.15, -0.75] };
+export const FLOOR = { fish_tank: [1.98, 2.86, -3.6, -2.5], telescope: [-2.4, -1.7, -3.6, -2.38], arcade: [-4, -3.14, 2.3, 2.98], holo_planet: [-2.45, -2.05, -1.15, -0.75] };
 
 // ---- worn on her head ---- written where they sit while she stands in her first pose. Her eyes are at (±0.03, 1.613, 0.029).
 const WORN = {
@@ -163,7 +164,7 @@ export class Stage {
   moment(id, seconds) { if (id === 'confetti') return this.confetti(); if (this.on.has(id)) return; const m = EFFECTS[id](); m.floats = true; m.life = seconds; m.from = this.t; this.shots.push(m); this.scene.add(m.root); }
   tick(dt) {
     this.t += dt; const t = matchMedia('(prefers-reduced-motion: reduce)').matches ? 3 : this.t, c = this.camera.position, x = this.body?.v['body.x'] ?? 0, z = this.body?.v['body.z'] ?? 0;
-    const past = { window: c.z < -3.1, left: c.x < -3.4, right: c.x > 3.4, ceiling: c.y > 2.75 };
+    const past = { window: goneAt({ x: 0, y: 1, z: -3.6 }) > 0.4, left: goneAt({ x: -4, y: 1, z: 0 }) > 0.4, right: goneAt({ x: 4, y: 1, z: 0 }) > 0.4, ceiling: goneAt({ x: 0, y: 2.9, z: 0 }) > 0.4 };
     for (const id of this.on) { const m = this.made[id]; if (!m) continue; if (this.away && id in PIECES) continue; if (m.side) m.root.visible = !past[m.side]; if (m.floats) m.root.position.set(x, 0, z); m.tick?.(t, this); }
     this.shots = this.shots.filter(m => { const age = this.t - m.from; if (age < m.life) { if (!age) m.root.position.set(x, 0, z); m.tick(m.floats ? this.t : age); return true; } this.scene.remove(m.root); m.root.geometry.dispose(); m.root.material.dispose(); return false; });
   }

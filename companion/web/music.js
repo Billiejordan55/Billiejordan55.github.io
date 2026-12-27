@@ -159,10 +159,10 @@ export function musicPanel(music, button) {
   const volume = el('input', { type: 'range', id: 'music-volume', min: 0, max: 100, step: 1, oninput: () => music.setVolume(volume.value / 100) });
   const list = el('ul', {}, ...TRACKS.map(t => el('li', {}, el('button', { type: 'button', value: t.id, onclick: () => music.play(t.id) }, el('span', { textContent: t.title }), el('small', { textContent: sentence(t.about.split(';')[0]) })))));
   const panel = el('section', { id: 'music-panel', hidden: true }, title, about, status, el('div', { className: 'row' }, play, next, el('label', {}, 'Volume', volume)), list);
-  status.setAttribute('role', 'status'); panel.setAttribute('aria-label', 'Music'); button.setAttribute('aria-controls', panel.id); button.after(panel);
+  status.setAttribute('role', 'status'); panel.setAttribute('aria-label', 'Music'); button.setAttribute('aria-controls', panel.id); (button.closest('#views') ?? button.parentElement).append(panel);
   const show = on => {
     panel.hidden = !on; button.setAttribute('aria-expanded', on); if (!on) return;
-    const b = button.parentElement.getBoundingClientRect(), below = b.top < innerHeight / 2; // the buttons sit at the top or the bottom, depending on the screen
+    const b = panel.parentElement.getBoundingClientRect(), below = b.top < innerHeight / 2; // the buttons sit at the top or the bottom, depending on the screen
     Object.assign(panel.style, below ? { top: `${b.bottom + 8}px`, bottom: 'auto', maxHeight: `${innerHeight - b.bottom - 24}px` } : { bottom: `${innerHeight - b.top + 8}px`, top: 'auto', maxHeight: `${b.top - 24}px` });
     panel.style.left = `${Math.max(12, Math.min(b.left, innerWidth - panel.offsetWidth - 12))}px`;
   };
@@ -172,9 +172,9 @@ export function musicPanel(music, button) {
     play.textContent = music.on ? 'Pause' : 'Play'; button.classList.toggle('playing', music.playing); if (document.activeElement !== volume) volume.value = Math.round(music.volume * 100);
     list.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.value === music.id && music.on));
   };
-  button.setAttribute('aria-expanded', false); button.onclick = () => show(panel.hidden);
+  button.setAttribute('aria-expanded', false); button.onclick = () => { show(panel.hidden); if (!panel.hidden) play.focus({ preventScroll: true }); };
   addEventListener('pointerdown', e => { if (!panel.hidden && !panel.contains(e.target) && !button.contains(e.target)) show(false); });
-  panel.addEventListener('keydown', e => { if (e.key === 'Escape') { show(false); button.focus(); } });
+  panel.addEventListener('keydown', e => { if (e.key === 'Escape') { show(false); (button.checkVisibility() ? button : document.getElementById('open-more')).focus(); } });
   addEventListener('resize', () => show(!panel.hidden)); music.watch(draw); draw();
   return { show };
 }

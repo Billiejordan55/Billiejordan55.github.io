@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Body } from '../renderer/body.js';
 import { dress, setTheScene, keepPace } from '../renderer/look.js';
+import { setFloor } from '../renderer/floor.js';
 import { Film } from '../renderer/film.js';
 import { LIBRARY, quickMatch } from '../moves.js';
 import { Mind, opening } from '../../web/mind.js';
@@ -25,7 +26,8 @@ let renderer, camera, scene, film, holo, lens; const pace = new Pace(), faceAt =
 async function start3D() {
   renderer = new THREE.WebGLRenderer({ canvas, alpha: true, premultipliedAlpha: true, antialias: false });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor(0, 0);
-  scene = new THREE.Scene(); setTheScene(scene, renderer, { room: false }); renderer.toneMappingExposure = 1.35;
+  scene = new THREE.Scene(); setTheScene(scene, renderer, null, { room: false }); setFloor({ blocks: {}, seats: [], bounds: [-12, 12, -12, 12] }); // no furniture to walk round
+  renderer.toneMappingExposure = 1.35;
   camera = new THREE.PerspectiveCamera(24, 1, 0.5, 20); lens = new Lens(camera); lens.view(settings.view);
   film = new Film(renderer, { clear: true }); holo = new Holo(scene);
   const { scene: model } = await new GLTFLoader().loadAsync('character.json');
@@ -101,7 +103,7 @@ function withButton(p, label, f) { const b = Object.assign(document.createElemen
 const trouble = e => { const p = add('note', explain(e)); if (['no_key', 'bad_key', 'no_model', 'sampling_disabled'].includes(e?.code)) withButton(p, 'Open Settings', () => desk.openSettings()); };
 
 // Splits streamed text into words to show and [[tags]] to act on, even when a tag arrives in pieces.
-const LONG = /^\[\[(be|name|remember|forget|done|in|language):/;
+const LONG = /^\[\[(be|name|remember|forget|done|in|language|open|do|go|room|wear):/;
 function tagReader(onWords, onTag) {
   let buf = '';
   return (d, end) => {
@@ -132,6 +134,8 @@ async function send() {
     bubble.textContent += w; if (speech) speech.feed(w); else body?.say(w); log.scrollTop = log.scrollHeight; wake();
   }, tag => {
     if (/^(remember|forget|done|language):/.test(tag)) return; // mind.reply() deals with these
+    if (/^open:/.test(tag)) { desk.openSettings(); return; }
+    if (/^(do|go|room|wear):/.test(tag)) return; // only in the browser version
     if (/^in:/.test(tag)) { const l = code(tag.slice(3)); if (l) { bubble.lang = l; if (speech && speaks(l)) speech.language = l; else speech = null; } return; } // in other languages she only writes
     if (speech) speech.mood = moodOf(tag) ?? speech.mood;
     if (/^face_/.test(tag)) { body?.feel(tag.slice(5), 0.85, 30); return; }

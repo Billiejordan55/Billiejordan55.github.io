@@ -3,7 +3,7 @@ import { Body } from './body.js';
 import { Clips } from './clips.js';
 import { Acting } from './acting.js';
 import { turnBy } from './motion.js';
-import { keepOut, route, SEATS } from './floor.js';
+import { keepOut, route, routeRound, SEATS, roomOf, seatIn, seatFor, inReach } from './floor.js';
 import { LIBRARY, isRecorded, recorded, rest } from '../moves.js';
 
 // The user's own character: a person who walks round the apartment, seen from behind like in an MMO. Mira is someone else in the same room.
@@ -31,7 +31,7 @@ export class Walker {
   get going() { return this.path.length > 0; }
   get up() { return (this.body.acting?.posture ?? 'stand') === 'stand'; }
   // Walks round the furniture to a place, then turns to `face` and calls `then`.
-  goTo(x, z, { face = null, then = null, pace = null } = {}) { this.getUp(); this.path = route([this.x, this.z], [x, z], ROUND); this.face = face; this.then = then; this.hurry = pace; if (!this.path.length) this.arrived(); }
+  goTo(x, z, { face = null, then = null, pace = null } = {}) { if (this.body.queue?.some(s => s.clip === 'sit_down')) this.body.interrupt(); this.getUp(); if (this.body.low) { this.body.interrupt(); this.body.queue.push(this.body.rise()); } this.path = route([this.x, this.z], [x, z], ROUND); this.face = face; this.then = then; this.hurry = pace; this.round = false; this.past = 0; if (!this.path.length) this.arrived(); }
   halt() { this.path = []; this.face = this.then = null; }
   arrived() { const { then } = this; this.path = []; this.then = null; then?.(); }
   // Leaves a seat before walking anywhere.
@@ -40,19 +40,24 @@ export class Walker {
 
   update(dt, others) {
     const b = this.body.base; let want = this.steer, wish = 0;
-    if (this.body.busy && !this.up) { this.speed = 0; return; }
+    if (this.body.busy && (!this.up || this.body.low || this.body.acting?.scene?.name === 'sit_down')) { this.speed = 0; return; }
+    if (this.path.length && !this.up) this.getUp(); // asked to go while still sitting down
     if (want) wish = want.speed;
     else if (this.path.length) {
       const [x, z] = this.path[0], far = Math.hypot(x - this.x, z - this.z), last = this.path.length === 1;
       if (far < (last ? 0.05 : 0.18)) { this.path.shift(); if (!this.path.length) { this.arrived(); } return; }
       want = { turn: Math.atan2(x - this.x, z - this.z) / RAD }; wish = last ? Math.min(this.hurry ?? this.pace, 0.25 + far * 3) : this.hurry ?? this.pace;
-      // Someone is standing in the way of the last step: near enough is good enough.
-      this.stuck = this.speed > 0.2 && this.moved < 0.3 * this.speed * dt ? (this.stuck ?? 0) + dt : 0; if (this.stuck > 0.6) { this.stuck = 0; this.arrived(); return; }
+      // Someone is standing in the way. Close to the end: near enough is good enough. Before that: round them, or if there is no way round, squeezing past.
+      this.stuck = this.speed > 0.2 && this.moved < 0.3 * this.speed * dt ? (this.stuck ?? 0) + dt : 0; if (this.stuck > 0.6) {
+        this.stuck = 0; if (last && far < 0.5) { this.arrived(); return; }
+        const end = this.path.at(-1), way = this.round ? [] : routeRound([this.x, this.z], end, ROUND, others); this.round = true;
+        if (way.length && Math.hypot(way.at(-1)[0] - end[0], way.at(-1)[1] - end[1]) < 0.3) this.path = way; else { this.past = 1.6; this.round = false; }
+      }
     } else if (this.face !== null) { want = { turn: this.face }; if (Math.abs(turnBy(this.face - this.turn)) < 2) this.face = null; }
     this.speed += clamp(wish - this.speed, -dt * 9, dt * 5); if (this.speed < 0.02) this.speed = 0;
     let off = 0;
     if (want) { off = turnBy(want.turn - this.turn); b['body.turn'] += clamp(off * Math.min(1, dt * 10), -dt * 520, dt * 520); this.off = off; if (Math.abs(b['body.turn']) > 540) this.body.unwind(); }
-    if (!this.speed) return;
+    if (!this.speed) return; if (this.past > 0) { this.past -= dt; others = []; }
     // Turns on the spot first when the way lies behind, so nobody walks sideways.
     const go = this.speed * Math.max(0, Math.cos(turnBy(off) * RAD)) * dt, a = b['body.turn'] * RAD, [x, z] = keepOut(this.x + Math.sin(a) * go, this.z + Math.cos(a) * go, ROUND, others);
     const dx = x - this.x, dz = z - this.z, far = Math.hypot(dx, dz), most = Math.max(go, dt); // eases out of furniture and people rather than jumping
@@ -171,30 +176,43 @@ export class You {
     if (ANSWER[name] && !this.her.busy && !this.them.going) { clearTimeout(this.answer); this.answer = setTimeout(() => { if (!this.her.busy) this.perform(ANSWER[name]); }, 900); }
     return true;
   }
-  act(name) { return isRecorded(name) ? recorded(name) : from(this.body, LIBRARY[name]); }
+  act(name) { return isRecorded(name) && this.body.acting?.can(name) ? recorded(name) : from(this.body, LIBRARY[name]); }
   say(text) { this.body?.say(text.slice(0, 140)); }
   sit(seat) {
-    if (!this.body) return; if (this.seated) { this.standUp(); return; }
-    seat ??= SEATS.filter(s => this.free(s)).map(s => [Math.hypot(s.x - this.walker.x, s.z - this.walker.z), s]).sort((a, b) => a[0] - b[0])[0]?.[1]; if (!seat) return;
+    if (!this.body) return; if (this.seated) { this.standUp(); return; } if (seat && this.byHer(seat)) seat = null;
+    const here = roomOf(this.walker), near = SEATS.filter(s => this.free(s) && !this.byHer(s)), same = near.filter(s => roomOf(s) === here); seat ??= (same.length ? same : near).map(s => [Math.hypot(s.x - this.walker.x, s.z - this.walker.z), s]).sort((a, b) => a[0] - b[0])[0]?.[1]; if (!seat) return;
     // The last step goes straight to the seat, which is nearer the furniture than walking allows.
-    this.walker.goTo(seat.x, seat.z, { then: () => { this.seat = seat; this.body.seat = seat; if (this.camera3.within > 0.5) this.camera3.face(seat.turn); this.body.play({ steps: [clip('sit', 1)], repeat: 1, after: 'hold' }); } });
+    this.toward = seat; this.walker.goTo(seat.x, seat.z, { then: () => { this.seat = seat; this.body.seat = seat; if (this.camera3.within > 0.5) this.camera3.face(seat.turn); this.body.play({ steps: [clip('sit', 1)], repeat: 1, after: 'hold' }); } });
   }
   free(s) { return !this.others.some(o => Math.hypot(o.x - s.x, o.z - s.z) < 0.3); }
+  // Whether she sits there or is on her way to it, and whether they do.
+  byHer(s) { const w = this.them; return Math.hypot(w.x - s.x, w.z - s.z) < 0.35 || this.her.seat === s && w.going; }
+  byThem(s) { return !!this.body && (this.seated === s || this.toward === s && this.walker.going || Math.hypot(this.walker.x - s.x, this.walker.z - s.z) < 0.35); }
   standUp() { if (this.seated) { this.walker.getUp(); this.seat = null; } }
 
   // ---- what she does about it ----
   // Her moves are written for someone standing in the middle of the room facing the camera. Here they start from where she is.
-  perform(action) {
-    const b = this.her, w = this.them, y = this.spot;
+  perform(action, ask = null) { // ask: where she was told to sit, from askedToSit() in web/rooms.js. Returns false when that is taken
+    const b = this.her, w = this.them, y = this.spot; b.others = y ? [y, ...this.others] : this.others;
     if (action === 'STOP') { this.follows = false; w.halt(); b.stop(); return; }
-    if (!y && !(this.aside && action === 'sit')) { this.follows = false; w.halt(); if (action === 'REST') b.relax(); else b.play(action); return; }
+    // She sits in the room the user is in, or her own when they have no body. The sofa is for the living room and for what is done on it.
+    const sofa = this.sofa, plan = typeof action !== 'string' ? action : isRecorded(action) ? recorded(action) : LIBRARY[action];
+    if (plan?.steps[0]?.clip === 'sit' && w.up) { const room = roomOf(y ?? w); b.seat = !this.sofa && room && room !== 'living' ? seatIn(room, w, s => !this.free(s) || y && this.byThem(s)) : null; } this.sofa = false;
+    if (plan?.steps.some(s => s.clip === 'sit') && !this.aside && !sofa && (ask || y && this.seated)) {
+      const got = seatFor(ask ?? {}, { from: w, room: roomOf(y ?? w), theirs: y && (this.seated ?? this.toward), taken: s => !this.free(s) || !!y && s.id !== 'sofa' && this.byThem(s) }); this.follows = false;
+      if (got.full) { const s = got.full, a = (s.turn ?? 0) * RAD; w.goTo(...keepOut(s.x + Math.sin(a) * 0.35 + Math.cos(a) * 0.6, s.z + Math.cos(a) * 0.35 - Math.sin(a) * 0.6, ROUND, y ? [y] : [])); return false; }
+      const s = got.seat ?? { x: 0, z: -1.75 }; if (!w.up && (b.seat ?? null) === got.seat) { b.play(plan); return; }
+      w.goTo(s.x, s.z, { then: () => { b.seat = got.seat; b.play(plan); } }); return;
+    }
+    const far = !y && !this.aside && (b.seat || (roomOf(w) ?? 'living') !== 'living'); // alone in another room, where moves must not take her back to the middle of the living room
+    if (!y && !(this.aside && action === 'sit') && (!far || /^(come_closer|follow|stay|step_back)$/.test(action))) { this.follows = false; w.halt(); if (action === 'REST') b.relax(); else b.play(far && plan ? from(b, plan) : action); return; }
     if (action === 'REST') { w.halt(); b.relax(); stay(b); return; }
     if (action === 'come_closer') { this.come(0.85); return; }
     if (action === 'follow') { this.follows = true; this.come(1.1); return; }
     if (action === 'stay') { this.follows = false; w.halt(); return; }
     if (action === 'step_back') { const a = w.turn * RAD, [x, z] = keepOut(w.x - Math.sin(a) * 0.7, w.z - Math.cos(a) * 0.7, ROUND, [y]); this.follows = false; b.play({ steps: [step(1.2, { 'body.x': x, 'body.z': z })], repeat: 1, after: 'hold' }); return; }
-    if (action === 'hug' && !this.seated) { this.come(0.92, () => b.play(from(b, LIBRARY.hug))); return; }
-    const move = typeof action === 'string' ? isRecorded(action) ? recorded(action) : LIBRARY[action] : action; if (!move) return;
+    if (action === 'hug' && y && !this.seated) { this.come(0.92, () => b.play(from(b, LIBRARY.hug))); return; }
+    const move = plan; if (!move) return;
     if (move.steps[0]?.clip === 'sit' && w.up) { this.follows = false; const s = b.seat ?? { x: 0, z: -1.75 }; w.goTo(s.x, s.z, { then: () => b.play(move) }); return; }
     w.halt(); b.play(from(b, move));
   }
@@ -207,8 +225,9 @@ export class You {
     w.goTo(x, z, { then: () => { w.face = face(); then?.(); } });
   }
   attend(dt) {
-    const w = this.them, b = this.her, y = this.spot; if (!y) { if (w.going) w.update(dt, this.others); return; }
+    const w = this.them, b = this.her, y = this.spot; if (!y) { if (w.going || w.face !== null && !b.busy) w.update(dt, this.others); return; }
     const dx = y.x - w.x, dz = y.z - w.z, d = Math.hypot(dx, dz), to = Math.atan2(dx, dz) / RAD;
+    if (b.low && !w.going) { w.face = null; w.speed = 0; return; } // on the floor she stays as she lies
     if (this.follows && !b.busy && !w.going && d > 1.9) this.come(1.1);
     // She turns to face them once they have moved well round her, and her eyes and head follow all the while.
     if (!b.busy && !b.frozen && w.up && !w.going && w.face === null && d > 0.3) { this.away = Math.abs(turnBy(to - w.turn)) > 32 ? this.away + dt : 0; if (this.away > 0.45) { this.away = 0; w.face = to; } }
@@ -218,21 +237,22 @@ export class You {
   // Tells the chat where they both are, in plain words.
   describe() {
     if (!this.spot) return '';
-    const y = this.spot, w = this.them, d = Math.hypot(y.x - w.x, y.z - w.z), off = Math.abs(turnBy(Math.atan2(w.x - y.x, w.z - y.z) / RAD - y.turn));
-    const where = this.seated ? (this.her.acting?.posture !== 'sit' && this.seated.id.startsWith('sofa') ? 'sitting on the sofa' : `sitting ${this.seated.by}`) : `standing ${d < 1.1 ? 'close to you' : `about ${Math.round(d)} metre${Math.round(d) === 1 ? '' : 's'} from you`}${off > 100 ? ', facing away' : ''}`;
+    const rooms = [roomOf(this.spot), roomOf(this.them)], y = this.spot, w = this.them, d = Math.hypot(y.x - w.x, y.z - w.z), off = Math.abs(turnBy(Math.atan2(w.x - y.x, w.z - y.z) / RAD - y.turn));
+    const where = this.seated ? (this.her.acting?.posture !== 'sit' && this.seated.id.startsWith('sofa') ? 'sitting on the sofa' : `sitting ${this.seated.by}`) : rooms[0] !== rooms[1] ? 'in another room, within earshot' : `standing ${d < 1.1 ? 'close to you' : `about ${Math.round(d)} metre${Math.round(d) === 1 ? '' : 's'} from you`}${off > 100 ? ', facing away' : ''}`;
     const did = this.lately && this.body.time - this.lately.at < 25 ? ` They just ${this.lately.text}.` : '';
     return `The user is here in the room with you, in a body of their own that they walk around in. Right now they are ${where}${this.walker.speed > 0.3 ? ', walking' : ''}${this.follows ? ', and you are following them around' : ''}.${did} You can both see each other, so you don't need to describe it. Mention it only when it fits.`;
   }
 
   // ---- keys, clicks and taps ----
   listen() {
-    const KEYS = { KeyW: 'ahead', KeyS: 'back', KeyA: 'left', KeyD: 'right', ShiftLeft: 'run', ShiftRight: 'run' }, typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || !!document.querySelector('dialog[open]');
+    this.keyFor = code => KEYS[code]; // the user can put these on other keys, see web/wiring.js
+    const KEYS = { KeyW: 'ahead', KeyS: 'back', KeyA: 'left', KeyD: 'right', ShiftLeft: 'run', ShiftRight: 'run', KeyE: 'sit' }, typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || !!document.querySelector('dialog[open]');
     addEventListener('keydown', e => {
       if (!this.body || typing() || e.ctrlKey || e.metaKey || e.altKey || !this.playing()) return;
-      if (KEYS[e.code]) { this.keys.add(KEYS[e.code]); if (e.code.startsWith('Key')) e.preventDefault(); }
-      else if (e.code === 'KeyE' && !e.repeat) { e.preventDefault(); this.sit(); }
+      const does = this.keyFor(e.code); if (!does) return;
+      if (does !== 'run') e.preventDefault(); if (does !== 'sit') this.keys.add(does); else if (!e.repeat) this.sit();
     });
-    addEventListener('keyup', e => this.keys.delete(KEYS[e.code]));
+    addEventListener('keyup', e => this.keys.delete(this.keyFor(e.code)));
     addEventListener('blur', () => this.keys.clear()); document.addEventListener('focusin', () => { if (typing()) this.keys.clear(); });
     // A click that isn't a drag walks there. A double click runs.
     let from = null; const c = this.canvas;
@@ -241,19 +261,13 @@ export class You {
     c.addEventListener('dblclick', () => { if (this.body && this.walker.going) this.walker.hurry = RUN; });
   }
   click(e) {
-    if (!this.body || !this.playing() || this.first?.(e) || this.watching) return; // first(event): anything clickable in the room goes before walking, and returns true when it was hit
+    if (!this.body || !this.playing() || this.first?.(e) || this.watching) return; // first(event): people and things go before walking, and it returns true when one was hit
     const box = this.canvas.getBoundingClientRect(), ray = new Raycaster(); ray.setFromCamera(new Vector2((e.clientX - box.left) / box.width * 2 - 1, 1 - (e.clientY - box.top) / box.height * 2), this.camera);
-    const at = (y, out = new V3()) => ray.ray.intersectPlane(new Plane(new V3(0, 1, 0), -y), out), w = this.them;
-    // On her: walk up to her. On a seat: sit there. On the floor: go there.
-    const near = new V3(); ray.ray.distanceSqToSegment(new V3(w.x, 0.1, w.z), new V3(w.x, 1.6, w.z), undefined, near);
-    const floor = at(0);
-    if (Math.hypot(near.x - w.x, near.z - w.z) < 0.24) { const s = this.spot, d = Math.hypot(s.x - w.x, s.z - w.z) || 1; this.walk(w.x + (s.x - w.x) / d * 0.95, w.z + (s.z - w.z) / d * 0.95, () => { this.walker.face = Math.atan2(w.x - this.walker.x, w.z - this.walker.z) / RAD; }); return; }
-    const seat = SEATS.find(s => { const p = at(s.high); return p && this.free(s) && Math.hypot(p.x - (s.x - Math.sin(s.turn * RAD) * 0.42), p.z - (s.z - Math.cos(s.turn * RAD) * 0.42)) < 0.36; });
-    if (seat) { if (this.seated) this.standUp(); this.sit(seat); return; }
+    const floor = ray.ray.intersectPlane(new Plane(new V3(0, 1, 0), 0), new V3()); // people and seats are found by web/react.js, through first()
     if (floor) this.walk(floor.x, floor.z);
   }
   walk(x, z, then) {
-    if (Math.hypot(x, z) > 9) return; this.standUp(); this.walker.goTo(x, z, { then }); this.onWalk(); const end = this.walker.path.at(-1);
+    if (!inReach(x, z)) return; this.standUp(); this.walker.goTo(x, z, { then }); this.onWalk(); const end = this.walker.path.at(-1);
     if (end) { this.ring.position.set(end[0], 0.012, end[1]); this.ring.material.opacity = 0.9; }
   }
 

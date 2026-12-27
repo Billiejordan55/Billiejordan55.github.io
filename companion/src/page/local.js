@@ -19,8 +19,12 @@ export function localClaude(desk, { docs, hasKey }) {
 
   let last = 0; const waiting = new Map(); desk.onDelta((id, delta) => waiting.get(id)?.(delta));
   const ask = async (input, quick, onText) => {
-    const id = ++last; if (onText) waiting.set(id, onText);
-    try { const r = await desk.sample(id, input, quick); if (r.code) throw r; return r.text; } finally { waiting.delete(id); }
+    const id = ++last; let got = 0; if (onText) waiting.set(id, d => { got += d.length; onText(d); });
+    try {
+      const r = await desk.sample(id, input, quick); if (r.code) throw r;
+      if (onText && got < r.text.length) onText(r.text.slice(got)); // the whole reply can overtake its last pieces, which are then ignored
+      return r.text;
+    } finally { waiting.delete(id); }
   };
   const sample = async (input, { onText } = {}) => { let text = ''; return { text: await ask(input, false, onText && (delta => { text += delta; onText({ delta, text }); })), truncated: false }; };
   sample.json = async (input, { modelTier } = {}) => {

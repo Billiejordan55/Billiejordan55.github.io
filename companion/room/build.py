@@ -1,4 +1,5 @@
-# Builds Mira's apartment: models it, bakes its lighting with Cycles, and writes web/room/ (room.json and four pictures).
+# Builds Mira's apartment: models it, bakes its lighting with Cycles, and writes web/room/ (room.json and its pictures, then the same for each room in rooms.py).
+# Add --only=bedroom,games to bake just some of them (the living room is `room`). The others still light them and are lit by them.
 #   pip install bpy numpy pillow opencv-python-headless
 #   python room/city.py /tmp/room && python room/build.py /tmp/room web/room
 # Coordinates below are the app's own: x to her left, y up, z the way she faces, in metres.
@@ -6,7 +7,7 @@ import bpy, base64, json, math, random, sys, os
 import numpy as np, cv2
 from PIL import Image
 
-TMP, OUT = sys.argv[1:3]; DRAFT = '--draft' in sys.argv; os.makedirs(OUT, exist_ok=True)
+TMP, OUT = sys.argv[1:3]; DRAFT = '--draft' in sys.argv; ONLY = next((a[7:].split(',') for a in sys.argv if a.startswith('--only=')), None); os.makedirs(OUT, exist_ok=True)
 SIZE = 1024 if DRAFT else 2048; SPP = 24 if DRAFT else 64
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S = bpy.context.scene; rnd = random.Random(4); C = S.collection
@@ -99,11 +100,27 @@ def lamp(x, y, z, w, d, colour, watts, to):
 AMBER, PINK, CYAN, WARM = (1, .42, .11), (1, .07, .34), (.08, .75, 1), (1, .62, .32)
 
 # Shell
-box('ceiling', 0, H, .6, 8.4, .1, 8.8); box('concrete', X0 - .05, 0, .6, .1, H, 8.6); box('concrete', X1 + .05, 0, .6, .1, H, 8.6); box('concrete', 0, 0, Z1 + .05, 8.2, H, .1)
+THICK = .12  # how thick the walls between the rooms are. Openings are [from, to, bottom, top] along the wall, and floor.js has the same ones.
+def wall(m, along, at, thick, a, b, holes=(), top=H):
+    """A wall along x or z whose near face is at `at`, with openings cut out of it."""
+    def piece(a0, a1, y0, y1):
+        if a1 - a0 < 1e-3 or y1 - y0 < 1e-3: return
+        c, w = (a0 + a1) / 2, a1 - a0; box(m, *((c, y0, at + thick / 2, w, y1 - y0, abs(thick)) if along == 'x' else (at + thick / 2, y0, c, abs(thick), y1 - y0, w)), bevel=0)
+    x = a
+    for h0, h1, y0, y1 in sorted(holes): piece(x, h0, 0, top); piece(h0, h1, 0, y0); piece(h0, h1, y1, top); x = h1
+    piece(x, b, 0, top)
+def lining(along, at, thick, h, m='metal', w=.035):
+    """A slim frame round an opening, with a sill where it reaches the floor."""
+    h0, h1, y0, y1 = h; d = abs(thick) + .05; c = at + thick / 2
+    for a, y, l, t in ((h0 + w / 2, y0, w, y1 - y0), (h1 - w / 2, y0, w, y1 - y0), ((h0 + h1) / 2, y1 - w, h1 - h0, w), ((h0 + h1) / 2, y0 - (.012 if y0 == 0 else 0), h1 - h0, .015 if y0 == 0 else w)):
+        box(m, *((a, y, c, l, t, d) if along == 'x' else (c, y, a, d, t, l)), bevel=.002)
+TO_BEDROOM, TO_BALCONY, TO_GAMES, TO_KITCHEN, HATCH = (3.05, 4.05, 0, 2.25), (-2.55, -1.62, 0, 2.3), (2.65, 3.75, 0, 2.3), (1.8, 2.8, 0, 2.24), (-2.85, .1, .985, 1.57)
+box('ceiling', 0, H, .6, 8.24, .1, 8.64); wall('concrete', 'z', X0, -THICK, Z0 - .1, Z1 + THICK, [TO_BEDROOM]); wall('concrete', 'z', X1, THICK, Z0 - .1, Z1 + THICK, [TO_BALCONY, TO_GAMES]); wall('concrete', 'x', Z1, THICK, X0, X1, [HATCH, TO_KITCHEN])
+lining('z', X0, -THICK, TO_BEDROOM); lining('z', X1, THICK, TO_BALCONY); lining('z', X1, THICK, TO_GAMES); lining('x', Z1, THICK, TO_KITCHEN); lining('x', Z1, THICK, HATCH)
 for x in (-2.4, .2, 2.8): box('ceiling', x, H - .16, .6, .22, .16, 8.4, .008)
-for z in (-2.2, -.2, 1.8, 3.8):  # seams between the concrete panels
+for z in (-.2, 1.8, 3.9):  # seams between the concrete panels
     box('metal', X1 - .004, 0, z, .012, H, .012, 0)
-box('metal', X1 - .004, 1.55, .6, .012, .012, 8.4, 0)
+[box('metal', X1 - .004, 1.55, (a + b) / 2, .012, .012, b - a, 0) for a, b in ((-3.6, -2.6), (-1.57, 2.6), (3.8, 4.8))]
 # Window: low sill, slim dark frame, off-centre bars so none stands behind her head
 box('concrete', 0, 0, Z0 + .06, 8, .22, .24, .01); box('concrete', 0, 2.78, Z0 + .02, 8, .22, .2, .01)
 for x in (X0 + .05, -2.25, 1.62, X1 - .05): box('metal', x, .22, Z0 + .03, .07, 2.56, .12)
@@ -167,30 +184,49 @@ def plant(x, z, h, n, w):
         grid('leaf', f, 4, 14)
 plant(-2.75, -2.75, 1.75, 15, .075); plant(3.35, -2.75, 1.35, 12, .065)
 
-# Behind the viewer: a small kitchen and the front door
+# Behind the viewer: the counter, open to the kitchen behind it, and the way through
 box('cabinet', -1.75, .1, Z1 - .32, 3.9, .8, .6, .004); box('metal', -1.75, 0, Z1 - .3, 3.8, .1, .5); box('counter', -1.75, .9, Z1 - .33, 3.96, .04, .66, .006, 2); box('cabinet', -1.75, 1.6, Z1 - .19, 3.9, .75, .36, .004)
 [box('metal', x, .12, Z1 - .624, .006, .76, .006, 0) for x in np.arange(-3.05, .1, .65)]; [box('metal', x, 1.62, Z1 - .374, .006, .72, .006, 0) for x in np.arange(-3.05, .1, .65)]
 glow([(-3.6, 1.592, Z1 - .33), (.1, 1.592, Z1 - .33)], .006, WARM, 26); cyl('metal', -2.3, .94, Z1 - .22, .012, .3, 12); box('metal', -2.3, 1.22, Z1 - .3, .022, .022, .2); cyl('brass', -.7, .94, Z1 - .3, .09, .15, top=.06); [cyl('ceramic', -1.2 + i * .12, .94, Z1 - .2, .04, .09, top=.045) for i in range(3)]; box('walnut', -3.2, .94, Z1 - .14, .28, .4, .02, .006, 2, 0, None, 8)
-box('metal', 2.3, 0, Z1 - .03, 1.12, 2.24, .08, .006); box('door', 2.3, 0, Z1 - .06, 1.0, 2.18, .06, .006); box('metal', 2.68, 1.0, Z1 - .11, .02, .3, .03); glow([(1.7, .02, Z1 - .05), (1.7, 2.28, Z1 - .05), (2.9, 2.28, Z1 - .05), (2.9, .02, Z1 - .05)], .006, CYAN, 9)
+glow([(1.7, .02, Z1 - .05), (1.7, 2.28, Z1 - .05), (2.9, 2.28, Z1 - .05), (2.9, .02, Z1 - .05)], .006, CYAN, 9)
 glow([(3.1, 1.25, Z1 - .02), (3.1, 1.33, Z1 - .02)], .012, (1, .05, .04), 12)
 
 # Light that comes in from the city: teal overall, with signs' colour from both sides
 lamp(0, 1.5, Z0 + .22, 7.4, 2.5, (.32, .72, .85), 62, (0, .9, 4)); lamp(2.9, 1.3, Z0 + .22, 1.6, 2, (1, .16, .42), 26, (-1, .6, 2)); lamp(-3, .7, Z0 + .22, 1.4, 1, (1, .45, .16), 12, (1, .8, 2)); lamp(0, 2.9, 1.2, 1.2, 1.2, (.75, .86, .92), 13, (0, 0, .6))
 w = bpy.data.worlds.new('w'); S.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.01, .016, .02, 1)
 
+# ---- the other rooms ----
+SETS = {'room': (PARTS, GLOW)}; FLOORS = {'room': ((X0, X1, Z0, Z1), FLOOR, FLOOR_GLOSS)}
+exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rooms.py')).read(), 'rooms.py', 'exec'))
+
 # ---- join, unwrap, bake ----
 def select(*obs):
     bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in obs]; bpy.context.view_layer.objects.active = obs[0]
-for o in PARTS:
-    select(o); bpy.ops.object.convert(target='MESH'); bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    a = o.data.attributes.new('gloss', 'FLOAT', 'POINT'); a.data.foreach_set('value', [o['gloss']] * len(o.data.vertices)); [o.data.uv_layers.remove(l) for l in list(o.data.uv_layers)]
-select(*PARTS); bpy.ops.object.join(); room = bpy.context.object; room.data.uv_layers.new(name='uv')
-bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.0008, scale_to_bounds=False); bpy.ops.uv.average_islands_scale()
-bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(margin=.0009, rotate=True, shape_method='AABB'); bpy.ops.object.mode_set(mode='OBJECT')
-me = bpy.data.meshes.new('floor'); me.from_pydata([P(X0, 0, Z1), P(X1, 0, Z1), P(X1, 0, Z0), P(X0, 0, Z0)], [], [(0, 1, 2, 3)]); l = me.uv_layers.new(); l.data.foreach_set('uv', [0, 0, 1, 0, 1, 1, 0, 1]); floor = bpy.data.objects.new('floor', me); C.objects.link(floor)
-fm = bpy.data.materials.new('floor'); fm.use_nodes = True; im = bpy.data.images.new('fl', 2048, 2048, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(np.dstack([FLOOR, np.ones((2048, 2048), np.float32)])[::-1].ravel()); ti = fm.node_tree.nodes.new('ShaderNodeTexImage'); ti.image = im
-bs = fm.node_tree.nodes['Principled BSDF']; bs.inputs['Roughness'].default_value = 1; bs.inputs['Specular IOR Level'].default_value = 0; fm.node_tree.links.new(ti.outputs[0], bs.inputs['Base Color']); me.materials.append(fm)
-print('triangles', sum(len(p.vertices) - 2 for p in room.data.polygons))
+def join(parts):
+    for o in parts:
+        select(o); bpy.ops.object.convert(target='MESH'); bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        a = o.data.attributes.new('gloss', 'FLOAT', 'POINT'); a.data.foreach_set('value', [o['gloss']] * len(o.data.vertices)); [o.data.uv_layers.remove(l) for l in list(o.data.uv_layers)]
+    select(*parts); bpy.ops.object.join(); o = bpy.context.object; o.data.uv_layers.new(name='uv')
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.0008, scale_to_bounds=False); bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(margin=.0009, rotate=True, shape_method='AABB'); bpy.ops.object.mode_set(mode='OBJECT'); return o
+def lay_floor(name, box_, image):
+    x0, x1, z0, z1 = box_; h, w = image.shape[:2]; me = bpy.data.meshes.new(name); me.from_pydata([P(x0, 0, z1), P(x1, 0, z1), P(x1, 0, z0), P(x0, 0, z0)], [], [(0, 1, 2, 3)]); l = me.uv_layers.new(); l.data.foreach_set('uv', [0, 0, 1, 0, 1, 1, 0, 1]); o = bpy.data.objects.new(name, me); C.objects.link(o)
+    m = bpy.data.materials.new(name); m.use_nodes = True; im = bpy.data.images.new(name, w, h, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(np.dstack([image, np.ones((h, w), np.float32)])[::-1].astype(np.float32).ravel()); t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = im
+    bs = m.node_tree.nodes['Principled BSDF']; bs.inputs['Roughness'].default_value = 1; bs.inputs['Specular IOR Level'].default_value = 0; m.node_tree.links.new(t.outputs[0], bs.inputs['Base Color']); me.materials.append(m); return o
+ground = {n: lay_floor(f'floor-{n}', b, im) for n, (b, im, _) in FLOORS.items()}
+PICK = next((a for a in sys.argv if a.startswith('--look')), None)
+if PICK:  # quick renders to judge the modelling, instead of the bake. --look=1,3 picks some
+    cd = bpy.data.cameras.new('c'); cam = bpy.data.objects.new('c', cd); C.objects.link(cam); S.camera = cam; cd.lens_unit = 'FOV'; cd.angle = math.radians(75); S.render.resolution_x, S.render.resolution_y = 720, 405; S.cycles.samples = 24; S.render.engine = 'CYCLES'; S.cycles.use_denoising = True; S.view_settings.view_transform = 'AgX'
+    from mathutils import Vector
+    for i, (a, b) in enumerate(VIEWS):
+        if '=' in PICK and str(i) not in PICK[7:].split(','): continue
+        cam.location = P(*a); cam.rotation_euler = (Vector(P(*b)) - cam.location).to_track_quat('-Z', 'Y').to_euler(); S.render.filepath = f'{TMP}/look{i}.png'; bpy.ops.render.render(write_still=True)
+    sys.exit()
+
+wanted = [n for n in SETS if not ONLY or n in ONLY]
+# Only what is baked needs unwrapping. The rest just casts light and shadow.
+solid = {n: join(SETS[n][0]) for n in wanted}
+for n, o in solid.items(): print(n, 'triangles', sum(len(p.vertices) - 2 for p in o.data.polygons))
 
 S.render.engine = 'CYCLES'; S.cycles.device = 'CPU'; S.cycles.max_bounces = 5; S.cycles.diffuse_bounces = 5; S.cycles.sample_clamp_indirect = 3; S.render.bake.margin = 6
 def bake(o, kind, size, spp, colour):
@@ -213,20 +249,22 @@ GAIN = 1.7  # overall exposure of the baked room
 def save(a, name, q=90):  # stored at half brightness, so the app doubles it and keeps highlights
     a = np.clip(a * GAIN / 2, 0, 1); s = np.where(a < .0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - .055); s += (np.random.default_rng(1).random(s.shape) - .5) / 255
     Image.fromarray((np.clip(s, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{OUT}/{name}', quality=q, method=6)
-hd = SIZE * 2
-colour = bake(room, 'c', hd, 4, True); raw = bake(room, 'l', SIZE, SPP, False); np.savez(f'{TMP}/raw.npz', colour=colour.astype(np.float16), light=raw.astype(np.float16)); light = calm(raw); save(colour * cv2.resize(light, (hd, hd), interpolation=cv2.INTER_LINEAR), 'room.webp', 88)
-fl = calm(bake(floor, 'l', 1024, SPP, False)); save(FLOOR * cv2.resize(fl, (2048, 2048), interpolation=cv2.INTER_CUBIC).clip(0), 'floor.webp', 88)
-Image.fromarray((FLOOR_GLOSS * 255).astype(np.uint8)).resize((512, 512), Image.BOX).save(f'{OUT}/floor-gloss.webp', quality=85)
+for n in wanted:  # the living room is the largest, so it gets the largest pictures
+    size = SIZE if n == 'room' else SIZE * 5 // 8; hd = SIZE * 2 if n == 'room' else SIZE * 5 // 4; o = solid[n]; f = ground[n]; image, gloss = FLOORS[n][1:]; h, w = image.shape[:2]
+    colour = bake(o, 'c', hd, 4, True); raw = bake(o, 'l', size, SPP, False); save(colour * cv2.resize(calm(raw), (hd, hd), interpolation=cv2.INTER_LINEAR), f'{n}.webp', 88)
+    save(image * cv2.resize(calm(bake(f, 'l', 1024 if n == 'room' else 640, SPP, False)), (w, h), interpolation=cv2.INTER_CUBIC).clip(0), 'floor.webp' if n == 'room' else f'{n}-floor.webp', 88)
+    Image.fromarray((gloss * 255).astype(np.uint8)).resize((512, 512) if n == 'room' else (256, 256), Image.BOX).save(f'{OUT}/' + ('floor-gloss.webp' if n == 'room' else f'{n}-gloss.webp'), quality=85); print('baked', n, flush=True)
 
 # ---- the city, with a soft glow round its lights ----
-def lin(a): a = a.astype(np.float32) / 255; return np.where(a < .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
-def enc(a): a = np.clip(a, 0, 1); return ((np.where(a < .0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - .055)) * 255 + .5).astype(np.uint8)
-def bloom(a):
-    q = cv2.resize(a, None, fx=.25, fy=.25, interpolation=cv2.INTER_AREA); hot = np.maximum(q - .09, 0); g = cv2.GaussianBlur(hot, (0, 0), 2.5) * .7 + cv2.GaussianBlur(hot, (0, 0), 12) * 1.1; return cv2.resize(g, (a.shape[1], a.shape[0]))
-far = lin(np.asarray(Image.open(f'{TMP}/city-far.png').convert('RGB'))); near = np.asarray(Image.open(f'{TMP}/city-near.png')); al = near[..., 3:].astype(np.float32) / 255; nl = lin(near[..., :3]) 
-Image.fromarray(enc(far + bloom(far))).save(f'{OUT}/city-far.webp', quality=84, method=6)
-# Glow spills past the near towers' edges, so it widens their see-through mask a little.
-g = bloom(nl * al); a2 = np.clip(al + g.max(-1, keepdims=True) * .8, 0, 1); Image.fromarray(np.dstack([enc((nl * al + g) / np.maximum(a2, 1e-3)), (a2[..., 0] * 255).astype(np.uint8)])).save(f'{OUT}/city-near.webp', quality=84, method=6)
+if 'room' in wanted and os.path.exists(f'{TMP}/city-far.png'):  # without city.py's pictures the ones already in web/room stay
+    def lin(a): a = a.astype(np.float32) / 255; return np.where(a < .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
+    def enc(a): a = np.clip(a, 0, 1); return ((np.where(a < .0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - .055)) * 255 + .5).astype(np.uint8)
+    def bloom(a):
+        q = cv2.resize(a, None, fx=.25, fy=.25, interpolation=cv2.INTER_AREA); hot = np.maximum(q - .09, 0); g = cv2.GaussianBlur(hot, (0, 0), 2.5) * .7 + cv2.GaussianBlur(hot, (0, 0), 12) * 1.1; return cv2.resize(g, (a.shape[1], a.shape[0]))
+    far = lin(np.asarray(Image.open(f'{TMP}/city-far.png').convert('RGB'))); near = np.asarray(Image.open(f'{TMP}/city-near.png')); al = near[..., 3:].astype(np.float32) / 255; nl = lin(near[..., :3]) 
+    Image.fromarray(enc(far + bloom(far))).save(f'{OUT}/city-far.webp', quality=84, method=6)
+    # Glow spills past the near towers' edges, so it widens their see-through mask a little.
+    g = bloom(nl * al); a2 = np.clip(al + g.max(-1, keepdims=True) * .8, 0, 1); Image.fromarray(np.dstack([enc((nl * al + g) / np.maximum(a2, 1e-3)), (a2[..., 0] * 255).astype(np.uint8)])).save(f'{OUT}/city-near.webp', quality=84, method=6)
 
 # ---- write the shapes ----
 b64 = lambda a: base64.b64encode(a.tobytes()).decode()
@@ -237,19 +275,14 @@ def shape(o):
     gl = np.zeros(n, np.float32)
     if 'gloss' in m.attributes: ga = np.empty(len(m.vertices), np.float32); m.attributes['gloss'].data.foreach_get('value', ga); gl = ga[lv]
     swap = lambda a: np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1); return swap(p), swap(no), uv.reshape(-1, 2), gl, tri
-p, no, uv, gl, tri = shape(room); key = np.concatenate([np.round(p, 4), np.round(no, 2), np.round(uv, 5), gl[:, None]], 1); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel()
-p, no, uv, gl = p[first], no[first], uv[first], gl[first]; tri = inv[tri].astype(np.uint32)
-lo, hi = p.min(0), p.max(0); out = {'lo': lo.tolist(), 'size': (hi - lo).tolist(), 'position': b64(np.round((p - lo) / (hi - lo) * 65535).astype(np.uint16)), 'normal': b64(np.round(np.c_[no, gl] * 127).astype(np.int8)), 'uv': b64(np.round(uv.clip(0, 1) * 65535).astype(np.uint16)), 'index': b64(tri)}
-gp, gc, gi, k = [], [], [], 0; halos = []
-for o in GLOW:
-    select(o); bpy.ops.object.convert(target='MESH'); o = bpy.context.object; bpy.ops.object.transform_apply(location=True, rotation=True, scale=True); q = shape(o); gp.append(q[0]); gc.append(np.tile(np.array(o['colour'], np.float32), (len(q[0]), 1))); gi.append(q[4] + k); k += len(q[0])
-    if 'line' in o: halos.append({'line': [[round(v, 3) for v in t] for t in o['line']], 'colour': list(o['colour']), 'r': o['r']})
-    else: c = q[0].mean(0); halos.append({'line': [c.round(3).tolist()], 'colour': list(o['colour']), 'r': .12})
-out['glow'] = {'position': b64(np.concatenate(gp).astype(np.float32)), 'color': b64(np.concatenate(gc)), 'index': b64(np.concatenate(gi).astype(np.uint32))}; out['halos'] = halos
-json.dump(out, open(f'{OUT}/room.json', 'w'), separators=(',', ':')); print('vertices', len(p), 'triangles', len(tri) // 3)
-
-if '--look' in sys.argv:  # a quick render, to judge the modelling
-    cd = bpy.data.cameras.new('c'); cam = bpy.data.objects.new('c', cd); C.objects.link(cam); S.camera = cam; cd.lens_unit = 'FOV'; cd.angle = math.radians(75); S.render.resolution_x, S.render.resolution_y = 960, 540; S.cycles.samples = 40; S.view_settings.view_transform = 'AgX'
-    from mathutils import Vector
-    for i, (a, b) in enumerate((((0, 1.4, 4.2), (0, 1.1, -3)), ((0, 1.5, -3), (0, 1.1, 4)))):
-        cam.location = P(*a); cam.rotation_euler = (Vector(P(*b)) - cam.location).to_track_quat('-Z', 'Y').to_euler(); S.render.filepath = f'{TMP}/look{i}.png'; bpy.ops.render.render(write_still=True)
+for name in wanted:
+    p, no, uv, gl, tri = shape(solid[name]); key = np.concatenate([np.round(p, 4), np.round(no, 2), np.round(uv, 5), gl[:, None]], 1); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel()
+    p, no, uv, gl = p[first], no[first], uv[first], gl[first]; tri = inv[tri].astype(np.uint32)
+    lo, hi = p.min(0), p.max(0); out = {'lo': lo.tolist(), 'size': (hi - lo).tolist(), 'position': b64(np.round((p - lo) / (hi - lo) * 65535).astype(np.uint16)), 'normal': b64(np.round(np.c_[no, gl] * 127).astype(np.int8)), 'uv': b64(np.round(uv.clip(0, 1) * 65535).astype(np.uint16)), 'index': b64(tri)}
+    gp, gc, gi, k = [], [], [], 0; halos = []
+    for o in SETS[name][1]:
+        select(o); bpy.ops.object.convert(target='MESH'); o = bpy.context.object; bpy.ops.object.transform_apply(location=True, rotation=True, scale=True); q = shape(o); gp.append(q[0]); gc.append(np.tile(np.array(o['colour'], np.float32), (len(q[0]), 1))); gi.append(q[4] + k); k += len(q[0])
+        if 'line' in o: halos.append({'line': [[round(v, 3) for v in t] for t in o['line']], 'colour': list(o['colour']), 'r': o['r']})
+        else: c = q[0].mean(0); halos.append({'line': [c.round(3).tolist()], 'colour': list(o['colour']), 'r': .12})
+    out['glow'] = {'position': b64(np.concatenate(gp).astype(np.float32)), 'color': b64(np.concatenate(gc)), 'index': b64(np.concatenate(gi).astype(np.uint32))}; out['halos'] = halos
+    json.dump(out, open(f'{OUT}/{name}.json', 'w'), separators=(',', ':')); print(name, 'vertices', len(p), 'triangles', len(tri) // 3)

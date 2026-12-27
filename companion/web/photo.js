@@ -189,6 +189,7 @@ export class Photo {
   }
   show(blob) {
     if (!blob) { this.status.textContent = ''; return; }
+    dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'photo', id: document.body.dataset.place ?? 'home' } }));
     this.shot = { blob, name: fileName(this.get.name()), url: URL.createObjectURL(blob) };
     this.picture.src = this.shot.url; this.status.textContent = 'Only you can see this. It isn’t kept unless you save it.'; this.saveButton.disabled = false; this.saveButton.textContent = 'Save photo';
     this.result.hidden = false; this.frameBox.hidden = this.bar.hidden = true; this.saveButton.focus({ preventScroll: true });

@@ -34,7 +34,7 @@ export class Holo {
 // One fixed lens in front of her. She can be turned; when she walks, `walked` says how far across the screen, and her window moves instead.
 const VIEWS = { whole: { mid: 0.90, tall: 2.12, fade: 0 }, half: { mid: 1.36, tall: 1.0, fade: 0.16 } };
 export class Lens {
-  constructor(camera) { this.camera = camera; this.yaw = this.turned = 0; this.v = { ...VIEWS.whole }; this.at = null; this.low = this.aside = this.asideTo = 0; }
+  constructor(camera) { this.camera = camera; this.yaw = this.turned = 0; this.v = { ...VIEWS.whole }; this.hips = new THREE.Vector3(); this.at = null; this.low = this.aside = this.asideTo = 0; }
   view(name) { this.goal = VIEWS[name] ?? VIEWS.whole; }
   turn(dx) { this.yaw -= dx * 0.008; }
   resize(w, h) { this.w = w; this.h = h; this.camera.aspect = w / h; this.place(); }
@@ -42,14 +42,15 @@ export class Lens {
   place() { this.camera.setViewOffset(this.w, this.h, -this.aside * this.w, 0, this.w, this.h); }
   // Returns the pixels she walked sideways.
   update(dt, body) {
-    const near = r => 1 - Math.exp(-dt * r), c = this.camera, x = body.v['body.x'], z = body.v['body.z'], tilt = Math.abs(body.v['body.pitch'] ?? 0);
+    const near = r => 1 - Math.exp(-dt * r), c = this.camera, x = body.v['body.x'], z = body.v['body.z'], tilt = Math.max(Math.abs(body.v['body.pitch'] ?? 0), Math.abs(body.v['body.roll'] ?? 0));
     for (const k in this.v) this.v[k] += (this.goal[k] - this.v[k]) * near(6); this.turned += (this.yaw - this.turned) * near(12);
     if (Math.abs(this.asideTo - this.aside) > 0.0005) { this.aside += (this.asideTo - this.aside) * near(4); this.place(); }
-    // Lying down, she is seen from a little above.
+    // Lying down, she is seen from a little above, with her hips in the middle instead of her feet.
     this.low += ((tilt > 45 ? 1 : 0) - this.low) * near(4);
     const side = { x: Math.cos(this.turned), z: -Math.sin(this.turned) }, moved = this.at ? (x - this.at.x) * side.x + (z - this.at.z) * side.z : 0; this.at = { x, z };
     const far = this.v.tall / 2 / Math.tan(c.fov * Math.PI / 360) * (1 + 0.25 * this.low), up = 0.07 + 0.75 * this.low, mid = this.v.mid * (1 - 0.6 * this.low);
-    c.position.set(x + Math.sin(this.turned) * Math.cos(up) * far, mid + Math.sin(up) * far, z + Math.cos(this.turned) * Math.cos(up) * far); c.lookAt(x, mid, z); c.updateMatrixWorld();
+    const hips = body.bones.Hips.getWorldPosition(this.hips), cx = x + (hips.x - x) * this.low, cz = z + (hips.z - z) * this.low;
+    c.position.set(cx + Math.sin(this.turned) * Math.cos(up) * far, mid + Math.sin(up) * far, cz + Math.cos(this.turned) * Math.cos(up) * far); c.lookAt(cx, mid, cz); c.updateMatrixWorld();
     return moved * this.h / this.v.tall;
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "companion",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Mira on the Windows desktop",
   "main": "src/main.js",
   "scripts": {

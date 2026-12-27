@@ -69,3 +69,9 @@ test('a blocked microphone says so', async () => {
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { mediaDevices: { getUserMedia: async () => { throw Object.assign(new Error(), { name: 'NotAllowedError' }); } } } });
   await assert.rejects(localEars(speechDesk(m => m.kind === 'listen' && { kind: 'ready' })).start(), { code: 'not_granted' });
 });
+test('a reply is shown whole even when it overtakes its last pieces', async () => {
+  let piece = null; const desk = { onDoc() {}, onDelta: f => { piece = f; }, sample: async id => { piece(id, 'There you '); piece(id, 'are.'); setTimeout(() => piece(id, ' How did today go?'), 5); return { text: 'There you are. How did today go?' }; } };
+  const sample = await localClaude(desk, { docs: [], hasKey: () => true }).use('sample'); let shown = '';
+  await sample('hi', { onText: ({ delta }) => { shown += delta; } }); await new Promise(r => setTimeout(r, 15));
+  assert.equal(shown, 'There you are. How did today go?');
+});

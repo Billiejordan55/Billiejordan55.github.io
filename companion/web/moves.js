@@ -68,8 +68,8 @@ export const EXPRESSIONS = {
   neutral: { ...both('mouthSmile', 0.16) },
   smile: { ...both('mouthSmile', 0.85), ...both('cheekSquint', 0.3), ...both('eyeSquint', 0.15) },
   laugh: { ...both('mouthSmile', 0.95), jawOpen: 0.3, ...both('cheekSquint', 0.6), ...both('eyeSquint', 0.35), browInnerUp: 0.15 },
-  playful: { mouthSmileLeft: 0.65, mouthSmileRight: 0.25, browOuterUpLeft: 0.5, ...both('eyeSquint', 0.2) },
-  warm: { ...both('mouthSmile', 0.42), browInnerUp: 0.08, ...both('eyeSquint', 0.2) },
+  playful: { mouthSmileLeft: 0.8, mouthSmileRight: 0.25, browOuterUpLeft: 0.5, ...both('eyeSquint', 0.2) },
+  warm: { ...both('mouthSmile', 0.55), browInnerUp: 0.08, ...both('eyeSquint', 0.2) },
   sad: { ...both('mouthFrown', 0.6), mouthShrugLower: 0.35, browInnerUp: 0.75, ...both('eyeSquint', 0.15), ...both('eyeBlink', 0.15) },
   concerned: { ...both('mouthFrown', 0.22), browInnerUp: 0.6, ...both('browDown', 0.15) },
   angry: { ...both('browDown', 0.9), ...both('mouthFrown', 0.4), ...both('noseSneer', 0.35), ...both('eyeSquint', 0.3), mouthShrugLower: 0.3 },
@@ -272,9 +272,10 @@ Object.assign(LIBRARY, {
   jumping_jacks: mv([st(0.18, { 'body.jump': 0.1, ...both2('Leg.out', 14), ...both2('Arm.out', 90) }), st(0.14, { 'body.jump': 0, ...both2('Leg.out', 26), ...both2('Arm.out', 160), ...both2('Leg.knee', 8) }), st(0.18, { 'body.jump': 0.1, ...both2('Leg.out', 14), ...both2('Arm.out', 90) }), st(0.14, { 'body.jump': 0, ...both2('Leg.out', 1), ...both2('Arm.out', 12) })], 'rest', 6),
   arabesque: mv([st(1.2, { 'rightLeg.forward': -78, 'rightLeg.knee': 0, 'rightLeg.foot': 55, 'body.pitch': 28, 'leftLeg.forward': 28, 'torso.bend': -22, 'leftArm.forward': 110, 'rightArm.out': 85, ...both2('Arm.elbow', 6) }, { expression: 'warm' })], 'hold'),
   tree_pose: mv([st(1.3, { 'rightLeg.forward': 52, 'rightLeg.out': 62, 'rightLeg.knee': 132, ...both2('Arm.out', 168), ...both2('Arm.elbow', 18) }, { ...flat, gaze: 'closed' })], 'hold'),
-  lie_on_side: mv([st(1.2, { ...both2('Leg.forward', 80), ...both2('Leg.knee', 110), 'torso.bend': 20 }), st(1.2, { 'body.roll': 76, ...both2('Leg.forward', 34), ...both2('Leg.knee', 52), 'torso.bend': 8, 'head.tilt': -14, 'rightArm.forward': 30, 'rightArm.elbow': 40 }, { leftTouch: 'temple' })], 'hold'),
+  lie_on_side: mv([st(1.2, { ...both2('Leg.forward', 80), ...both2('Leg.knee', 110), 'torso.bend': 20 }), st(1.2, { 'body.roll': 100, 'torso.lean': -48, 'leftLeg.out': -8, 'rightLeg.out': 0, ...both2('Leg.forward', 34), ...both2('Leg.knee', 52), 'torso.bend': 8, 'head.tilt': -14, 'rightArm.forward': 30, 'rightArm.elbow': 40 }, { leftTouch: 'temple' })], 'hold'),
   lie_on_front: mv([st(1, { ...both2('Leg.forward', 60), ...both2('Leg.knee', 110), 'torso.bend': 30 }), st(1.3, { 'body.pitch': 90, ...both2('Leg.forward', 0), 'leftLeg.knee': 70, 'rightLeg.knee': 50, ...both2('Leg.foot', 40), 'torso.bend': -26, 'head.nod': -22 }, { leftTouch: 'chin', rightTouch: 'chin' })], 'hold'),
 });
+Object.assign(LIBRARY, { leap: LIBRARY.jump, jump_forward: LIBRARY.jump, flying_kick: LIBRARY.high_kick });
 LIBRARY.dance_silly = LIBRARY.dance; LIBRARY.dance_wild = LIBRARY.dance;
 // Dances written to a beat: d(beats, joints, poses), half a second to the beat until music sets another pace. `under` is a recorded dance that keeps her hips and feet moving meanwhile.
 const danceOf = (steps, { under, repeat = 1, after = 'rest' } = {}) => ({ ...mv(steps.map((s, i) => ({ ...s, beat: true, ...(!i && { first: true }), ...(under && { under }) })), after, repeat), dance: true });
@@ -351,7 +352,7 @@ const QUICK = [
   [/^wave (your )?left( hand)?$/, 'wave_left'], [/^wave( your)?( right)?( hand)?( (at|to) me)?$/, 'wave'],
   [/^nod( your head)?$/, 'nod'], [/^shake your head$/, 'shake_head'], [/^tilt your head$/, 'tilt_head'], [/^shrug( your shoulders)?$/, 'shrug'],
   [/^(give me a )?thumbs? up$/, 'thumbs_up'], [/^(make a |do a |give me a )?peace sign$/, 'peace'], [/^(clap|applaud)( your hands)?$/, 'clap'],
-  [/^(take a )?bow$/, 'bow'], [/^jump( up)?$/, 'jump'], [/^(crouch|squat)( down)?$/, 'crouch'], [/^spin( around)?$/, 'spin'], [/^dance( for me)?$/, 'dance'], [/^(dance silly|do a (silly|funny) dance)$/, 'dance_silly'], [/^(dance wildly|go wild)$/, 'dance_wild'],
+  [/^(take a )?bow$/, 'bow'], [/^jump( up)?$/, 'jump'], [/^jump forwards?$/, 'jump_forward'], [/^((do (a )?)?(ballet )?leap|leap (across the room|through the air))$/, 'leap'], [/^(do (a )?)?(flying|spin(ning)?|karate|jump(ing)?) kick$/, 'flying_kick'], [/^(crouch|squat)( down)?$/, 'crouch'], [/^spin( around)?$/, 'spin'], [/^dance( for me)?$/, 'dance'], [/^(dance silly|do a (silly|funny) dance)$/, 'dance_silly'], [/^(dance wildly|go wild)$/, 'dance_wild'],
   [/^((do a )?slow dance|dance slow(ly)?)$/, 'dance_slow'], [/^(dance cool(ly)?|do a cool dance|bust a move|show me your moves)$/, 'dance_cool'], [/^((do|dance) (the |some |a )?)?(disco|robot|waltz|salsa|twist|macarena|floss|charleston|ballet|ymca)( dance)?$/, m => m[4]], [/^headbang$/, 'headbang'], [/^(play |do (some )?)?(the )?air guitar$/, 'air_guitar'],
   [/^(do a )?(little|small|tiny|shy) wave$/, 'wave_small'], [/^(wave (excitedly|like crazy)|do an excited wave)$/, 'wave_excited'], [/^(wave (goodbye|bye)|say goodbye)$/, 'wave_goodbye'], [/^(do a )?(royal wave|wave like (a|the) queen)$/, 'wave_royal'],
   [/^roll your eyes$/, 'roll_eyes'], [/^gasp$/, 'gasp'], [/^raise (an|your|one) eyebrow$/, 'raise_eyebrow'], [/^puff( out)? your cheeks$/, 'puff_cheeks'], [/^sigh$/, 'sigh'], [/^pout$/, 'face_pouting'], [/^cheer$/, 'cheer'], [/^(wave with both (hands|arms)|wave both (hands|arms)|do a big wave)$/, 'wave_big'], [/^(roll|stretch) your neck$/, 'roll_neck'], [/^scratch your head$/, 'scratch_head'], [/^(look at|check) your nails$/, 'check_nails'], [/^shake (out )?your arms$/, 'shake_arms'], [/^laugh (hard|really hard|out loud)$/, 'laugh_hard'],
