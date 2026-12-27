@@ -160,7 +160,7 @@ $('emotes').append(...Object.entries(EMOTES).map(([m, name]) => Object.assign(do
 // Enter goes to the message box. Sending, or Escape, comes back from it, so talking and walking need no mouse.
 let toWalking = false; $('input').addEventListener('blur', () => { toWalking = false; });
 addEventListener('keydown', e => {
-  if (!you?.body || screen !== 'chat') return;
+  if (!you?.body || screen !== 'chat' || e.defaultPrevented) return;
   if (e.key === 'Enter' && (document.activeElement === canvas || document.activeElement === document.body)) { e.preventDefault(); toWalking = true; $('input').focus({ preventScroll: true }); }
   else if (e.key === 'Escape' && document.activeElement === $('input')) canvas.focus({ preventScroll: true });
 });

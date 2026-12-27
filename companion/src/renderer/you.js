@@ -106,7 +106,7 @@ export class You {
   // load(name) resolves to a model, tell(text) shows a short hint, open() says whether walking makes sense on the present screen.
   constructor({ scene, renderer, camera, canvas, follow, her, load, recordings, playing = () => true, onHint = () => {}, onWalk = () => {} }) {
     Object.assign(this, { scene, renderer, camera, canvas, camera3: follow, her, load, recordings, playing, onHint, onWalk });
-    this.body = null; this.kind = null; this.hidden = false; this.aside = false; this.first = null; this.watching = false; this.keys = new Set(); this.others = []; // others: anyone else to keep clear of, { x, z, r }
+    this.body = null; this.kind = null; this.hidden = false; this.aside = false; this.first = null; this.watching = false; this.keys = new Set(); this.stick = { x: 0, y: 0 }; this.others = []; // others: anyone else to keep clear of, { x, z, r }
     this.them = new Walker(her, { pace: 1.15 }); this.follows = false; this.lately = null; this.away = 0; this.asked = 0;
     this.ring = new Mesh(new RingGeometry(0.13, 0.165, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#dcb970', transparent: true, opacity: 0, depthWrite: false, fog: false })); this.ring.position.y = 0.012; this.ring.renderOrder = 1; scene.add(this.ring);
     // Her lights stay with her. Away from her, this one keeps them from being only a dark shape.
@@ -137,9 +137,12 @@ export class You {
   stand({ x, z, turn = 0 }) { if (!this.body) return; this.seat = null; if (!this.walker.up) this.body.acting.posture = 'stand'; this.walker.place(x, z, turn); }
   arrive(s = START) { if (!this.body) return; this.stand(this.clear(s)); this.follow(); }
 
+  // A walking stick on the screen: sideways and forward from -1 to 1, as the camera sees it. Pushed all the way it runs; 0, 0 lets go.
+  steer(x, y) { this.stick.x = clamp(x, -1, 1); this.stick.y = clamp(y, -1, 1); }
+
   // Puts their body away while something else has them seated and moves the camera, such as the card table, and brings it back afterwards.
   stepAside(on) {
-    if (on === this.aside) return; this.aside = on; this.keys.clear(); this.walker?.halt(); this.follows = false;
+    if (on === this.aside) return; this.aside = on; this.keys.clear(); this.steer(0, 0); this.walker?.halt(); this.follows = false;
     if (on && this.body) this.camera3.watch(this.her); else if (!on) this.arrive({ x: -0.5, z: -0.3, turn: 180 });
   }
 
@@ -247,10 +250,10 @@ export class You {
     dt = Math.min(dt || 0, 0.1); this.attend(dt); this.ring.material.opacity = Math.max(0, this.ring.material.opacity - dt * 1.1);
     const b = this.aside ? null : this.body, w = this.walker, h = this.her; h.viewer = b ? this.head(b, this.eyes ??= new V3()) : this.camera.position; if (!b) { this.lamp.intensity = 0; if (this.group) this.group.visible = false; return; }
     if (document.body.classList.contains('shooting') && document.activeElement?.tagName === 'BUTTON') this.keys.clear();
-    const k = this.keys, ahead = k.has('ahead') - k.has('back'), side = k.has('right') - k.has('left');
+    const k = this.keys, push = this.playing() ? Math.hypot(this.stick.x, this.stick.y) : 0, ahead = k.has('ahead') - k.has('back') + (push > 0.12 ? this.stick.y : 0), side = k.has('right') - k.has('left') + (push > 0.12 ? this.stick.x : 0);
     if (ahead || side) {
       // Up the screen is away from the camera.
-      const yaw = this.camera3.now.yaw / RAD + 180; w.steer = { turn: yaw - Math.atan2(side, ahead) / RAD, speed: k.has('run') ? RUN : WALK };
+      const yaw = this.camera3.now.yaw / RAD + 180; w.steer = { turn: yaw - Math.atan2(side, ahead) / RAD, speed: k.has('run') || push > 0.95 ? RUN : push > 0.12 ? WALK * Math.max(0.45, push) : WALK };
       if (w.going) w.halt(); w.face = null;
       if (this.seated) this.standUp(); else if (w.up && b.busy && !this.settling) { b.interrupt(); this.settle(); this.settling = true; }
       if (this.watching && !document.body.classList.contains('shooting')) this.follow(); this.camera3.recentre(); this.onWalk();
