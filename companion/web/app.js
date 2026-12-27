@@ -27,6 +27,7 @@ import { Places, place, onPlace } from './renderer/places.js';
 import { OUT, whereTo } from './outings.js';
 import { Table } from './table.js';
 import { Activities } from './activities.js';
+import { React } from './react.js';
 import { Wallet } from './wallet.js';
 import { setUp as setUpAchievements } from './achievements.js';
 import { GOODS, slotOf, sceneNamed, surroundings } from './goods.js';
@@ -140,11 +141,14 @@ async function start3D() {
   you.stepAside(table.open); doing.attach({ body, scene, camera, canvas, you, follow });
   wardrobe = new Wardrobe(model, renderer); wardrobe.small = LEVEL.small; wardrobe.ready = async ms => { const g = new THREE.Group(); g.add(...ms); await renderer.compileAsync(g, camera, scene).catch(() => {}); g.remove(...ms); };
   stage = new Stage(scene, camera); stage.body = body; stage.people = () => [body, you.body]; stage.rename(mind.person.name); store.dress();
+  react = new React({ scene, camera, canvas, body, you, doing, perform, stage: () => stage, things: () => doing.things, dog: () => dog, music: () => music, fuss: tellDog, speak: aside, write: remarkOn,
+    ready: () => screen === 'chat' && !table.open && !photo?.on && !places?.going && doing.on !== 'draw', quiet: () => sending || onCall || !!talk?.call || (voice && voice.state !== 'idle'), english: () => !mind.language || /^en/.test(mind.language),
+    think: (what, where) => mind.notice(what, where), noted: (what, line) => mind.noted(what, line) }); you.first = e => react.click(e);
   // Her recorded movement arrives after she does. Until then she moves with computed motion.
   fetch(small ? 'motions-phone.json' : 'motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => small ? unpackMotions(m) : m).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
-  loadDog(scene, renderer).then(d => { dog = d; petting = new Petting(d, body); you.others.push(d); const before = you.first; you.first = e => before?.(e) || overDog(e); $('see-dog').hidden = false; }).catch(e => console.warn('Ruby could not be loaded.', e));
+  loadDog(scene, renderer).then(d => { dog = d; petting = new Petting(d, body); you.others.push(d); $('see-dog').hidden = false; }).catch(e => console.warn('Ruby could not be loaded.', e));
   $('loading').hidden = true;
-  places = new Places({ scene, renderer, camera, body, cover, atHome: [home => { if (!home) { if (table.open) table.leave(); if (doing.on) doing.end(false); doing.tip.hidden = true; } stage.home(home); }] });
+  places = new Places({ scene, renderer, camera, body, cover, atHome: [home => { if (!home) { if (table.open) table.leave(); if (doing.on) doing.end(false); } stage.home(home); }] });
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); aim(); follow.resize(w, h); };
   new ResizeObserver(size).observe(canvas); size();
   // A phone may throw the picture away while the page is in the background. three.js brings back everything but the reflections.
@@ -156,7 +160,7 @@ async function start3D() {
   renderer.setAnimationLoop(t => { if (window.__manual || wiring.skips(t)) return; timer.update(t); const dt = timer.getDelta(); frame(dt); wiring.drew(dt); });
 }
 const STOOL = { ...PLACE.seat, z: PLACE.seat.z - 0.42, high: PLACE.seat.y, id: 'stool', by: 'at the card table' }; // where they stand before sitting down on it
-function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' && !talk.speaking || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; if (you.aside && table.cards?.shown > 0.98) you.sitAt(STOOL); you.update(dt); if (dog) dogFrame(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); doing.before(dt, !!(photo?.on && photo.pose)); body.music = music.now(dt); if (scenePlaying && !body.busy) nextInScene(); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); doing.after(dt); places?.update(dt); follow.update(dt); stage.tick(dt); draw(); }
+function frame(dt) { if (!window.__manual) keepPace(renderer, dt); body.mouthShape = voice?.lips() ?? null; body.listening = talk?.ears?.state === 'listening' && !talk.speaking || document.activeElement === $('input') && !!$('input').value; if (you.body) you.body.listening = !!body.mouthShape; if (you.aside && table.cards?.shown > 0.98) you.sitAt(STOOL); you.update(dt); if (dog) dogFrame(dt); react?.before(dt); photo?.ready(); table.before(dt, !!(photo?.on && photo.pose)); doing.before(dt, !!(photo?.on && photo.pose)); body.music = music.now(dt); if (scenePlaying && !body.busy) nextInScene(); body.update(dt); groove.update(body, photo?.on && photo.pose ? null : body.music, dt); record.update(dt, music.playing, music.track); table.after(dt); doing.after(dt); places?.update(dt); follow.update(dt); stage.tick(dt); react?.after(dt); draw(); }
 // Ruby, her dog. She arrives after everything else, and the page works without her.
 let dog = null, petting = null, glance = { at: 9, until: 0 }; const PAWS = [['finger_L', 0.07], ['finger_R', 0.07], ['toe_L', 0.07], ['toe_R', 0.07], ['torso', 0.17]], spotAt = new THREE.Vector3();
 function dogWorld() {
@@ -178,21 +182,13 @@ function dogFrame(dt) {
   if (!met && screen !== 'welcome') { const p = dog.headAt().project(camera); if (Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1) { met = true; didWith('met'); } }
   if (petting.on || glance.until > 0) body.viewer = dog.headAt();
 }
-// A click on her: they go over and make a fuss of her.
-function overDog(e) {
-  const box = canvas.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((e.clientX - box.left) / box.width * 2 - 1, 1 - (e.clientY - box.top) / box.height * 2), camera);
-  if (ray.ray.distanceToPoint(dog.headAt()) > 0.2 && ray.ray.distanceToPoint(spotAt.set(dog.x, 0.32, dog.z)) > 0.3) return false;
-  const s = you.spot, d = Math.hypot(s.x - dog.x, s.z - dog.z) || 1, fuss = () => { you.walker.face = Math.atan2(dog.x - you.spot.x, dog.z - you.spot.z) * 180 / Math.PI; tellDog('praise'); };
-  if (d < 1.1) fuss(); else you.walk(dog.x + (s.x - dog.x) / d * 0.85, dog.z + (s.z - dog.z) / d * 0.85, fuss);
-  return true;
-}
 const didWith = id => dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'ruby', id } })); let met = false;
 function tellDog(what) { if (!dog) return; didWith(what); if (what === 'pet') { if (table?.open) dog.do('praise'); else if (!petting.on) petting.start(); } else { petting.stop(); dog.do(what); } }
 const faceAt = new THREE.Vector3();
 function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, store.looking ? follow.now.zoom : doing.focus(camera.position) ?? Math.max(faceAt.distanceTo(camera.position), you.body ? follow.now.zoom : 0)); photo?.drawn(); }
 photo = new Photo({ body: () => body, you: () => window.__test.you, follow: () => follow, film: () => film, renderer: () => renderer, camera: () => camera, draw, name: () => mind.person.name, reframe: aim });
 $('open-photo').onclick = () => { if (talk?.on) talk.press(); photo.open(); };
-window.__test = { photo, get wardrobe() { return wardrobe; }, get dressing() { return dressing; }, get music() { return music; }, get dog() { return dog; }, get petting() { return petting; }, tellDog, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, get doing() { return doing; }, get places() { return places; }, place, goOut, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform, wallet, store: () => store, stage: () => stage };
+window.__test = { photo, get wardrobe() { return wardrobe; }, get dressing() { return dressing; }, get music() { return music; }, get dog() { return dog; }, get petting() { return petting; }, get react() { return react; }, tellDog, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, get doing() { return doing; }, get places() { return places; }, place, goOut, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform, wallet, store: () => store, stage: () => stage };
 $('reset-view').onclick = () => { if (you?.body && !table.open) you.follow(you.watching); else follow?.view('half'); };
 $('look-at').onclick = () => { you.follow(!you.watching); showYou(); };
 $('see-dog').onclick = () => {
@@ -256,6 +252,13 @@ document.body.dataset.place = 'home';
 function perform(action, opts) {
   if (!body) return; scenePlaying = null; petting?.stop();
   if (opts) body.play(action, opts); else you.perform(action);
+}
+
+// ---- clicking things ----
+let react = null, remarked = null;
+// What she says about something they clicked. Only the latest stays in the chat.
+function remarkOn(line) {
+  if (remarked?.isConnected && remarked === $('log').lastElementChild) remarked.remove(); remarked = add('them', line); if (!voice || !aloud()) body?.say?.(line);
 }
 
 // ---- blackjack ----

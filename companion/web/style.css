@@ -52,6 +52,8 @@ body:not([data-place=home]) #hint { padding: 6px 12px; background: #0c1316a6; bo
 /* Chat */
 #chat-page { position: fixed; inset: 0 0 0 auto; width: var(--side); display: flex; flex-direction: column; padding: 18px 20px 20px 0; }
 body:not([data-view=chat]) #chat-page { display: none; }
+/* The empty parts of the chat let clicks through to the room behind it. */
+#chat-page, #chat-page header, #chat-page h1, #log { pointer-events: none; } #chat-page > :not(header, #log), #chat-page header button, #log > * { pointer-events: auto; }
 #chat-page header { display: flex; align-items: center; gap: 6px; padding-bottom: 8px; }
 #chat-page h1 { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
 #chat-page header button { background: #0c131699; padding: 6px 14px; font-size: 14px; flex: none; } #chat-page header button:hover { background: var(--raised); }

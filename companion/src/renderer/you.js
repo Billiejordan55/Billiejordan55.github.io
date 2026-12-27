@@ -242,15 +242,9 @@ export class You {
     c.addEventListener('dblclick', () => { if (this.body && this.walker.going) this.walker.hurry = RUN; });
   }
   click(e) {
-    if (!this.body || !this.playing() || this.first?.(e) || this.watching) return; // first(event): anything clickable in the room goes before walking, and returns true when it was hit
+    if (!this.body || !this.playing() || this.first?.(e) || this.watching) return; // first(event): people and things go before walking, and it returns true when one was hit
     const box = this.canvas.getBoundingClientRect(), ray = new Raycaster(); ray.setFromCamera(new Vector2((e.clientX - box.left) / box.width * 2 - 1, 1 - (e.clientY - box.top) / box.height * 2), this.camera);
-    const at = (y, out = new V3()) => ray.ray.intersectPlane(new Plane(new V3(0, 1, 0), -y), out), w = this.them;
-    // On her: walk up to her. On a seat: sit there. On the floor: go there.
-    const near = new V3(); ray.ray.distanceSqToSegment(new V3(w.x, 0.1, w.z), new V3(w.x, 1.6, w.z), undefined, near);
-    const floor = at(0);
-    if (Math.hypot(near.x - w.x, near.z - w.z) < 0.24) { const s = this.spot, d = Math.hypot(s.x - w.x, s.z - w.z) || 1; this.walk(w.x + (s.x - w.x) / d * 0.95, w.z + (s.z - w.z) / d * 0.95, () => { this.walker.face = Math.atan2(w.x - this.walker.x, w.z - this.walker.z) / RAD; }); return; }
-    const seat = SEATS.find(s => { const p = at(s.high); return p && this.free(s) && Math.hypot(p.x - (s.x - Math.sin(s.turn * RAD) * 0.42), p.z - (s.z - Math.cos(s.turn * RAD) * 0.42)) < 0.36; });
-    if (seat) { if (this.seated) this.standUp(); this.sit(seat); return; }
+    const floor = ray.ray.intersectPlane(new Plane(new V3(0, 1, 0), 0), new V3()); // people and seats are found by web/react.js, through first()
     if (floor) this.walk(floor.x, floor.z);
   }
   walk(x, z, then) {

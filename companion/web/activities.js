@@ -1,6 +1,6 @@
 // Things Mira and the user do together in her apartment. Each starts from an object in the room, the "Do" list, or a request in chat.
 // This file runs them: where she walks, what her hands do, what she says and which buttons show. The objects are in renderer/things.js.
-import { Vector3, Raycaster, Vector2, Box3 } from 'three';
+import { Vector3 } from 'three';
 import { Hands } from './renderer/hands.js';
 import { Things, PLACES, DRINKS, DISHES } from './renderer/things.js';
 import { DRAWINGS, FILMS, SHEET, sketch, long, show, running } from './renderer/pictures.js';
@@ -24,27 +24,27 @@ const THROWS = { rock: 'Rock', paper: 'Paper', scissors: 'Scissors' }, BEATS = {
 export const winner = (you, her) => you === her ? 0 : BEATS[you] === her ? 1 : -1;
 export const doneness = k => k < 0.8 ? 'raw' : k < 1.18 ? 'right' : k < 1.45 ? 'crisp' : 'burnt';
 
-// Where things are, for clicks: [middle, half-size]. asks: words that start it. choose: which kind, from the words used.
+// asks: words that start it. choose: which kind, from the words used.
 const ASK = "(?:let'?s|let us|can we|could we|shall we|should we|we should|we could|i want to|i'd like to|i'd love to|i wanna|do you want to|d'you want to|would you like to|want to|wanna|how about we|why don'?t we|will you|would you|can you|could you|please|go and|go|come and|come|time to|you should)";
 const COUNTER = 0.94;
 export const ACTIVITIES = {
-  tea: { name: 'Make a drink', says: 'making a drink with the user in the kitchen', kinds: keys(DRINKS), hot: [[V(-1.66, 1.03, 4.4), V(0.42, 0.14, 0.2)]], at: PLACES.tea, you: [-2.5, 3.55, 40], view: [2.0, 0.24, 1.9],
+  tea: { name: 'Make a drink', says: 'making a drink with the user in the kitchen', kinds: keys(DRINKS), at: PLACES.tea, you: [-2.5, 3.55, 40], view: [2.0, 0.24, 1.9],
     words: /^(make|have|get|grab|brew|pour|drink)( me| us| yourself)?( a| an| some| the)?( nice| hot| cup of| mug of| quick)*( |$)(tea|coffee|hot chocolate|cocoa|chocolate|drinks?|cuppa)\b/, kind: t => /coffee/.test(t) ? 'coffee' : /choc|cocoa/.test(t) ? 'chocolate' : /tea|cuppa/.test(t) ? 'tea' : null },
-  cook: { name: 'Cook something', says: 'cooking with the user in the kitchen', kinds: keys(DISHES), hot: [[V(-0.18, 1.03, 4.42), V(0.42, 0.14, 0.22)]], at: { x: -0.26, z: 3.86, turn: 0 }, you: [-1.1, 3.6, 42], view: [2.05, 0.3, 1.9],
+  cook: { name: 'Cook something', says: 'cooking with the user in the kitchen', kinds: keys(DISHES), at: { x: -0.26, z: 3.86, turn: 0 }, you: [-1.1, 3.6, 42], view: [2.05, 0.3, 1.9],
     words: /^cook( |$)(me |us |a |an |some |the |with |something|together|dinner|lunch|breakfast|noodles|ramen|curry|pancakes?|food)|^cook$|^make( me| us)? (a |an |some |the )?(noodles|ramen|curry|pancakes?|dinner|lunch|breakfast|food|meal|something to eat)\b/, kind: t => /curry/.test(t) ? 'curry' : /pancake|breakfast/.test(t) ? 'pancakes' : /noodle|ramen/.test(t) ? 'noodles' : null },
-  window: { name: 'Look at the city', says: 'standing at the big window with the user, looking out at the rainy city', hot: [[V(0.5, 1.8, -3.5), V(1.4, 0.8, 0.1)], [V(2.45, 1.6, -3.5), V(0.7, 1.2, 0.1)]], get at() { return isFree(2.42, -2.92) ? { x: 2.42, z: -2.92, turn: 180 } : { x: 2.42, z: -2.1, turn: 180 }; }, get you() { return this.at.z < -2.5 ? [2.98, -2.28, 190] : [2.95, -1.75, 190]; }, view: [0.14, 0.05, 2.7],
+  window: { name: 'Look at the city', says: 'standing at the big window with the user, looking out at the rainy city', get at() { return isFree(2.42, -2.92) ? { x: 2.42, z: -2.92, turn: 180 } : { x: 2.42, z: -2.1, turn: 180 }; }, get you() { return this.at.z < -2.5 ? [2.98, -2.28, 190] : [2.95, -1.75, 190]; }, view: [0.14, 0.05, 2.7],
     words: /^(look|stare|gaze|watch|see)( out)?( at| of| over)?( the| that)? ?(window|city|view|rain|skyline|lights)\b|^(look out|go to|stand (by|at)) (of )?the window\b|^people ?watch/ },
-  read: { name: 'Read together', says: 'reading a book aloud to the user on the sofa', kinds: keys(BOOKS), hot: [[V(3.83, 1.15, 1.2), V(0.18, 1.1, 1.15)], [V(-1.6, 0.6, -2.45), V(0.24, 0.12, 0.24)]], at: { x: 3.28, z: 1.2, turn: 90 }, you: 'sofa', view: [0.4, 0.1, 2.5],
+  read: { name: 'Read together', says: 'reading a book aloud to the user on the sofa', kinds: keys(BOOKS), at: { x: 3.28, z: 1.2, turn: 90 }, you: 'sofa', view: [0.4, 0.1, 2.5],
     words: /^read( |$)(to me|me|a|an|something|some|the|together|with me|alice|war|poem|poetry|us)?\b|^(tell|read) me a (story|poem)\b/, kind: t => /alice/.test(t) ? 'alice' : /war|worlds|martian|wells/.test(t) ? 'worlds' : /poe/.test(t) ? 'poems' : null },
-  plants: { name: 'Water the plants', says: 'watering the plants with the user', hot: [[V(-2.75, 0.8, -2.75), V(0.3, 0.8, 0.3)], [V(3.35, 0.9, -2.75), V(0.35, 0.9, 0.3)], [V(-2.47, 0.12, -2.42), V(0.2, 0.18, 0.16)]], at: { x: -2.36, z: -2.02, turn: 208 }, you: [-3.02, -1.72, 160], view: [0.95, 0.22, 2.7],
+  plants: { name: 'Water the plants', says: 'watering the plants with the user', at: { x: -2.36, z: -2.02, turn: 208 }, you: [-3.02, -1.72, 160], view: [0.95, 0.22, 2.7],
     words: /^(water|look after|take care of|check on|feed)( the| your| our)? (plants?|flowers?)\b/ },
-  movie: { name: 'Watch a film', says: 'watching a film with the user on the sofa', kinds: keys(FILMS), hot: [], at: 'sofa', you: 'sofa', view: [-0.42, 0.05, 2.9],
+  movie: { name: 'Watch a film', says: 'watching a film with the user on the sofa', kinds: keys(FILMS), at: 'sofa', you: 'sofa', view: [-0.42, 0.05, 2.9],
     words: /^(watch|see|put on|have|play)( |$)(a |an |some |the |another )?(movies?|films?|something|tv|telly|movie night|night train|small robot|last lighthouse)\b|^(movie|film) (night|time)\b/, kind: t => /train/.test(t) ? 'train' : /robot/.test(t) ? 'robot' : /light/.test(t) ? 'lighthouse' : null },
-  draw: { name: 'Draw together', says: 'drawing with the user at the easel', kinds: SUBJECTS, hot: [[V(1.15, 1.1, 4.25), V(0.36, 0.62, 0.3)]], at: { x: 1.15, z: 3.56, turn: 0 }, you: [0.3, 3.3, 40], view: [2.45, 0.1, 2.2],
+  draw: { name: 'Draw together', says: 'drawing with the user at the easel', kinds: SUBJECTS, at: { x: 1.15, z: 3.56, turn: 0 }, you: [0.3, 3.3, 40], view: [2.45, 0.1, 2.2],
     words: /^(draw|paint|sketch)( |$)(me|a|an|something|some|the|us|together|with me|picture)?\b/, kind: t => /cat|kitten/.test(t) ? 'cat' : /flower|rose/.test(t) ? 'flower' : /mountain|hill/.test(t) ? 'mountains' : /city|town/.test(t) ? 'city' : null },
-  stretch: { name: 'Stretch', says: 'stretching with the user on the rug', hot: [], at: { x: 0, z: -0.35, turn: 0 }, you: [0, 1.25, 180], both: [1.05, 0.12, 4.6], view: [0.35, 0.12, 4.2],
+  stretch: { name: 'Stretch', says: 'stretching with the user on the rug', at: { x: 0, z: -0.35, turn: 0 }, you: [0, 1.25, 180], both: [1.05, 0.12, 4.6], view: [0.35, 0.12, 4.2],
     words: /^(stretch|exercise|work ?out|do( some| a)?( bit of)? (yoga|stretch(es|ing)?|exercises?|workout))\b/ },
-  rps: { name: 'Rock paper scissors', says: 'playing rock paper scissors with the user', hot: [], at: { x: 0, z: -0.2, turn: 0 }, you: [0, 0.95, 180], both: [1.15, 0.1, 3.2, [0, 0, 0.5]], tall: [0.75, 0.1, 2.4], view: [0.12, 0.06, 2.3],
+  rps: { name: 'Rock paper scissors', says: 'playing rock paper scissors with the user', at: { x: 0, z: -0.2, turn: 0 }, you: [0, 0.95, 180], both: [1.15, 0.1, 3.2, [0, 0, 0.5]], tall: [0.75, 0.1, 2.4], view: [0.12, 0.06, 2.3],
     words: /^(play |have a (game|round) of )?(rock[, ]*(and )?paper[, ]*(and )?scissors?|rps)\b/ },
 };
 // “Let’s stop”, “that’s enough”, “stop the movie”: ends what is going on.
@@ -63,7 +63,7 @@ export class Activities {
   constructor({ speak, perform, changed, kept, ready, record, hush = () => {}, blackjack, wardrobe, goHome = () => null, out = () => false, trips = [], where = () => 'home' }) { Object.assign(this, { blackjack, wardrobe, goHome, out, trips, where });
     Object.assign(this, { speak, perform, changed, kept, ready, record, hush }); this.on = null; this.kind = null; this.clock = 0; this.waits = []; this.run = 0; this.body = this.things = this.hands = null; this.stage = ''; this.sharp = null; this.tick = null; this.spot = null; this.log = []; this.build();
   }
-  attach({ body, scene, camera, canvas, you, follow }) { Object.assign(this, { body, scene, camera, canvas, you, follow }); this.hands = new Hands(body); this.things = new Things(scene); if (this.kept.get('drawing') in SUBJECTS) sketch(this.things.sheet.c, DRAWINGS[this.kept.get('drawing')](), 0, 1e9); you.first = e => this.click(e); this.listen(); }
+  attach({ body, scene, camera, canvas, you, follow }) { Object.assign(this, { body, scene, camera, canvas, you, follow }); this.hands = new Hands(body); this.things = new Things(scene); if (this.kept.get('drawing') in SUBJECTS) sketch(this.things.sheet.c, DRAWINGS[this.kept.get('drawing')](), 0, 1e9); this.listen(); }
 
   // ---- what is on screen ----
   build() {
@@ -259,22 +259,8 @@ export class Activities {
   }
   // [[do: tea]] or [[do: movie robot]] in one of her replies.
   tag(words) { const [id, kind] = words.trim().toLowerCase().split(/[\s,:]+/); if (ACTIVITIES[id] && id !== this.on) this.start(id, kind); }
-  under(e) { if (this.out()) return null;
-    if (!this.body || !this.ready() || this.on === 'draw') return null; const r = this.canvas.getBoundingClientRect(), ray = (this.ray ??= new Raycaster()); ray.setFromCamera(new Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), this.camera);
-    let best = null, near = Infinity; const try_ = (id, [mid, half]) => { const p = ray.ray.intersectBox(new Box3(mid.clone().sub(half), mid.clone().add(half)), V(0, 0, 0)); if (p) { const d = p.distanceTo(ray.ray.origin); if (d < near) { near = d; best = id; } } };
-    for (const [id, a] of Object.entries(ACTIVITIES)) for (const h of a.hot) try_(id, h); if (this.record?.()) try_('record', [V(-3.67, 0.76, -1.75), V(0.24, 0.12, 0.24)]);
-    // People and furniture in front come first.
-    for (const w of [this.you.them, this.you.walker]) if (best && w) { const at = V(0, 0, 0); if (ray.ray.distanceSqToSegment(V(w.x, 0.1, w.z), V(w.x, 1.65, w.z), undefined, at) < 0.05 && at.distanceTo(ray.ray.origin) < near) best = null; }
-    const floor = best && ray.ray.direction.y < 0 ? -ray.ray.origin.y / ray.ray.direction.y : Infinity; if (floor < near) best = null; if (best && ray.ray.intersectsBox(new Box3(V(-1.2, 0, -2.9), V(1.2, 0.8, -1.9)))) { const p = ray.ray.intersectBox(new Box3(V(-1.2, 0, -2.9), V(1.2, 0.8, -1.9)), V(0, 0, 0)); if (p.distanceTo(ray.ray.origin) < near) best = null; }
-    return best;
-  }
-  click(e) { const id = this.under(e); if (!id) return false; this.tip.hidden = true; if (id === 'record') { this.record().toggle(); return true; } if (id === this.on) return false; this.start(id); return true; }
   listen() {
-    const c = this.canvas; let from = null, wait = 0;
-    c.addEventListener('pointerdown', e => { this.showMenu(false); this.tip.hidden = true; from = e.button === 0 && e.isPrimary ? { x: e.clientX, y: e.clientY } : null; });
-    c.addEventListener('pointerup', e => { if (from && !this.you.body && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) this.click(e); from = null; }); // with a body, renderer/you.js asks first
-    c.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || e.buttons || e.timeStamp - wait < 60) return; wait = e.timeStamp; const id = this.under(e), t = this.tip; t.hidden = !id; if (id) { t.textContent = id === 'record' ? this.record().playing ? 'Stop the music' : 'Play music' : ACTIVITIES[id].name; t.style.left = `${Math.min(e.clientX + 14, innerWidth - 170)}px`; t.style.top = `${e.clientY + 16}px`; } c.style.cursor = id ? 'pointer' : 'grab'; });
-    c.addEventListener('pointerleave', () => { this.tip.hidden = true; }); addEventListener('keydown', e => { if (e.key === 'Escape' && !this.menu.hidden) { this.showMenu(false); document.getElementById('do')?.focus(); } });
+    this.canvas.addEventListener('pointerdown', () => this.showMenu(false)); addEventListener('keydown', e => { if (e.key === 'Escape' && !this.menu.hidden) { this.showMenu(false); document.getElementById('do')?.focus(); } });
   }
 
   // ---- every frame ----
