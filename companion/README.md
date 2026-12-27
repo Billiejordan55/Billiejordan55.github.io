@@ -68,6 +68,12 @@ Everything in it is made here, with no outside models or pictures. `room/city.py
 
 `src/renderer/room.js` draws it. The light on the room is already in its pictures, so only she and the floor use live lights. The rain, the view through the wet glass and the reflections are worked out in shaders. The sides of the room dissolve as the camera passes them, and the city goes all the way round outside. `ROOM` holds the size of the room and `SEAT` the sofa: keep both in step with `build.py`.
 
+### Things to do there
+
+`web/activities.js` holds what she and the user can do together: make a drink, cook, look at the city, read, water the plants, watch a film, draw, stretch, and play rock paper scissors. Each starts from the Do button, a click on its object, or a request in chat (`asked()`), and each is one async function that waits on the 3D clock and can be stopped at any point. While one is going on, `describe()` tells her what is happening, so she can talk about it; she can start one herself with a hidden `[[do: ...]]` tag. Finishing one sends a `companion:did` event, which achievements use.
+
+`web/renderer/hands.js` puts her hands and eyes where the work is, `things.js` makes the objects, and `pictures.js` has the drawings and the three short silent films, all made here. The reading texts are in the public domain. If you move furniture, check the places to stand in `ACTIVITIES`; the tests check them against the floor plan with everything from the store out.
+
 ## Ruby
 
 Ruby is Mira's dog, in the browser version. `dog/convert.py` reshapes the dog from dm_control (Apache 2.0) and paints her coat from noise, then writes `web/dog/`; its first lines say how to run it. `src/renderer/dog.js` holds everything else: her fur, how she stands and walks, what she does when left alone (`decide`), and Mira petting her (`Petting`). In `web/app.js`, `tellDog('here')` gives her an instruction (the names are in `Dog.do`), and `tellDog('pet')` has Mira pet her. `askOfDog` picks out messages meant for her, and Mira can use tags such as `[[ruby: here]]`. She walks with `floor.js`, so a new piece of furniture there keeps her out of it; `setBlock` adds one for a while. She isn't in the Windows app yet.

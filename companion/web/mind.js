@@ -60,6 +60,8 @@ const BECOME_RULES = `Who you are is up to the user, and they can change you jus
 These tags are never shown.`;
 
 const PLAY_RULES = `You can play blackjack together: you deal at a table in your apartment, for play money. If they want to play, say so in a few words and end your reply with [[play]], which opens the table. Never deal or describe cards yourself.`;
+const DO_RULES = `There is a lot you two can do together in your apartment. If they want to, or you suggest something and they say yes, say so in a few words and end your reply with the tag that starts it: [[do: tea]] (also coffee or chocolate, as in [[do: tea coffee]]), [[do: cook]] (noodles, curry or pancakes), [[do: window]] to look at the city, [[do: read]] (alice, worlds or poems), [[do: plants]] to water them, [[do: movie]] (train, robot or lighthouse, all short silent films), [[do: draw]] (city, flower, cat or mountains), [[do: stretch]], [[do: rps]] for rock paper scissors. The app then shows you doing it, so never describe doing it yourself, and never use a tag for something they only mentioned.`;
+const DOING_RULES = state => `${state} The app shows it and moves you, and they choose what happens next with buttons or in words. Talk about it naturally, as someone in the middle of it. Go by what is written here and don't invent steps, results or scores. They can stop whenever they like. If they want to do something else, end with its tag. ${DO_RULES}`;
 const TABLE_RULES = state => `You are sitting at a blackjack table in your apartment, dealing to the user, for play money that can't be bought or cashed out. The app shuffles, deals and keeps score, and shows the cards. How the game stands: ${state} Go by this alone: never invent, promise or change a card, a total or a bet, and say you don't know what comes next if they ask. If they want advice, give your honest view of the odds. They play with the buttons, or by saying hit, stand, double, split or deal. Chat as you normally would; not everything is about the game. If they seem upset about losing, be kind, and never push them to keep playing or bet more.`;
 
 const HELLO = { 'early morning': 'Good morning', morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening', 'late evening': 'Good evening' };
@@ -67,7 +69,7 @@ export const opening = (name, now) => `${HELLO[dayPart(now)] ?? 'Hi'}, I’m ${n
 const OPENING_RULES = said => `The two of you have just met, and you opened with: "${said}" If they answer it, even in a few words, become that. If they talk about something else, go along with it and don't ask again.`;
 
 // Tags that are acted on and never kept in the conversation.
-const HIDDEN = /\[\[(remember|forget|done|be|name|in|language):[\s\S]*?\]\]/g;
+const HIDDEN = /\[\[(do|remember|forget|done|be|name|in|language):[\s\S]*?\]\]/g;
 const usable = l => l.m.content && (!l.m.off || l.m.here);
 const tidy = (t, max) => typeof t === 'string' ? t.replace(/\[\[[\s\S]*?\]\]|\[\[|\]\]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
@@ -76,7 +78,7 @@ const ALOUD_RULES = `Your replies are being spoken aloud to the user, and they m
 const CALL_RULES = `You are on a voice call with them right now. Answer as people do on the phone: usually one or two short sentences, more only when they ask for a story or an explanation. Open with something very short, such as “Yeah.” or “Oh, really?”, when it comes naturally, and vary it. Don't end every turn with a question. They can talk over you, and if they do, go with what they said and don't pick up your old sentence. Leave emoji out.`;
 
 export class Mind {
-  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.raisedAt = 0; this.brought = []; this.aloud = this.calling = false; this.opening = null; this.saving = 0; this.table = null; this.music = null; this.onChange = () => {}; this.scene = () => ''; this.surroundings = () => ''; this.chunk = null; }
+  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.raisedAt = 0; this.brought = []; this.aloud = this.calling = false; this.opening = null; this.saving = 0; this.table = this.doing = null; this.music = null; this.onChange = () => {}; this.scene = () => ''; this.surroundings = () => ''; this.chunk = null; }
 
   async start() {
     const claude = window.claude;
@@ -182,7 +184,7 @@ export class Mind {
     this.turns++; for (const id of this.unanswered?.m.raised ?? []) this.raised(id);
     const recent = this.recent();
     const about = this.surroundings();
-    const rules = `${system(this.person, this.dog)}${about && `\n\n${about}`}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.calling ? `\n\n${CALL_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${this.table ? TABLE_RULES(this.table()) : PLAY_RULES}${this.music ? `\n\n${this.music()}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
+    const rules = `${system(this.person, this.dog)}${about && `\n\n${about}`}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.calling ? `\n\n${CALL_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${this.table ? TABLE_RULES(this.table()) : this.doing ? DOING_RULES(this.doing()) : `${PLAY_RULES}\n\n${DO_RULES}`}${this.music ? `\n\n${this.music()}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
     const turn = { role: 'user', content: text.slice(0, 8000), t: Date.now(), ...(spoken && { spoken }) };
     const { text: full } = await this.sample([{ role: 'user', content: rules }, ...recent.map(({ m }) => ({ role: m.role, content: m.lang ? `[[in: ${m.lang}]] ${m.content}` : m.content })), { role: 'user', content: turn.content }],
       { cache: false, effort: 'low', onText: ({ delta }) => onText(delta) });
