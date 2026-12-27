@@ -16,6 +16,10 @@ test('two people never stand inside each other, and a blocked walk ends', () => 
   const w = new Walker(stand(0, 2, 180)), her = { x: 0, z: 0, r: 0.22 }; let done = 0; w.goTo(0, 0, { then: () => { done++; } });
   walk(w, 6, [her], () => assert.ok(Math.hypot(w.x, w.z) > 0.4)); assert.equal(done, 1); assert.equal(w.going, false);
 });
+test('someone standing halfway is walked round, not taken for the end of the way', () => {
+  const w = new Walker(stand(0, 2, 180)), other = { x: 0, z: 0.8, r: 0.22 }; let done = 0; w.goTo(0, -0.4, { then: () => { done++; } });
+  walk(w, 12, [other]); assert.equal(done, 1); assert.ok(Math.hypot(w.x, w.z + 0.4) < 0.1, `${w.x} ${w.z}`);
+});
 test('steering against a wall stops there', () => { const w = new Walker(stand(3, 4.3, 90)); w.steer = { turn: 90, speed: 2.9 }; walk(w, 3); assert.ok(w.x < 3.77 && w.x > 3.7); });
 test('a move written for the middle of the room starts from where she is, and ends there', () => {
   const at = stand(2, 1, 90), hug = from(at, LIBRARY.hug), end = hug.steps.at(-1).joints, get = (s, j) => s.joints.find(x => x.joint === j)?.value;

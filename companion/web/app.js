@@ -126,14 +126,16 @@ async function toGLB(gltf) {
 async function start3D() {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, keepPace.max));
-  scene = new THREE.Scene(); setTheScene(scene, renderer);
+  scene = new THREE.Scene();
+  const hers = download(small ? 'character-phone.json' : 'character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; });
+  setTheScene(scene, renderer, hers);
   camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
   follow = new FollowCamera(camera, canvas, scene); watchRoom(() => follow.subject); film = new Film(renderer);
 
   const loader = new GLTFLoader();
   // Load textures through <img>, because the page's security policy may refuse the default route.
   loader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'image-textures' }; });
-  const { scene: model } = await loader.parseAsync(await toGLB(JSON.parse(await download(small ? 'character-phone.json' : 'character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; }))), '');
+  const { scene: model } = await loader.parseAsync(await toGLB(JSON.parse(await hers)), '');
   dress(model, renderer);
   scene.add(model, new THREE.Group().add(record.disc)); record.disc.parent.userData.home = true; body = new Body(model); body.mood = 'warm'; follow.body = body; table.attach(body, scene, renderer, follow);
   you = new You({ scene, renderer, camera, canvas, follow, her: body, playing: what => screen !== 'welcome' && (what === 'seen' || !sheet() && !table.open), onWalk: () => walked(),
@@ -247,7 +249,7 @@ async function goOut(id) {
   if (mind.going !== id) return there; // somewhere else was picked on the way
   mind.going = null; $('going').textContent = ''; if (!there) add('note', `${OUT[id].name} couldn’t be loaded. Check your connection, then try again.`); return there;
 }
-onPlace(({ id }) => { if (body) body.seat = null; you?.arrive(); petting?.stop(); dog?.arrive(); music?.suggest(id === 'home' ? 'apartment' : id); mind.place = document.body.dataset.place = id; dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'place', id } })); });
+onPlace(({ id }) => { if (body) body.seat = null; you?.arrive(); follow?.face(180); petting?.stop(); dog?.arrive(); music?.suggest(id === 'home' ? 'apartment' : id); mind.place = document.body.dataset.place = id; dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'place', id } })); });
 document.body.dataset.place = 'home';
 // To another room of the apartment, on foot: she leads the way, and the user's own character comes too. The camera follows as always.
 async function visit(id) {

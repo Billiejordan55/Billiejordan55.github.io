@@ -47,9 +47,9 @@ export class Walker {
       const [x, z] = this.path[0], far = Math.hypot(x - this.x, z - this.z), last = this.path.length === 1;
       if (far < (last ? 0.05 : 0.18)) { this.path.shift(); if (!this.path.length) { this.arrived(); } return; }
       want = { turn: Math.atan2(x - this.x, z - this.z) / RAD }; wish = last ? Math.min(this.hurry ?? this.pace, 0.25 + far * 3) : this.hurry ?? this.pace;
-      // Someone is standing in the way. Of the last step: near enough is good enough. Before that: round them, or if there is no way round, squeezing past.
+      // Someone is standing in the way. Close to the end: near enough is good enough. Before that: round them, or if there is no way round, squeezing past.
       this.stuck = this.speed > 0.2 && this.moved < 0.3 * this.speed * dt ? (this.stuck ?? 0) + dt : 0; if (this.stuck > 0.6) {
-        this.stuck = 0; if (last) { this.arrived(); return; }
+        this.stuck = 0; if (last && far < 0.5) { this.arrived(); return; }
         const end = this.path.at(-1), way = this.round ? [] : routeRound([this.x, this.z], end, ROUND, others); this.round = true;
         if (way.length && Math.hypot(way.at(-1)[0] - end[0], way.at(-1)[1] - end[1]) < 0.3) this.path = way; else { this.past = 1.6; this.round = false; }
       }

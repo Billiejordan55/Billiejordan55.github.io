@@ -12,7 +12,7 @@ body:not([data-view=chat]) :is(#doing, #doing-list, #do-tip) { display: none; }
 #do-tip { position: fixed; z-index: 4; padding: 5px 12px; border-radius: 14px; background: #0c1316e6; font-size: 14px; pointer-events: none; }
 #do[aria-expanded=true] { color: var(--silk) !important; background: var(--raised) !important; }
 .doing #views { bottom: auto; top: 20px; } .doing[data-view] #hint { display: none; }
-.doing.folded #doing { left: calc((100vw + var(--rail)) / 2); bottom: 150px; width: min(540px, calc(100vw - var(--rail) - 24px)); }
+.doing.folded #doing { left: calc((100vw + var(--rail)) / 2); bottom: max(150px, calc(var(--panel-top, 0px) + 8px)); width: min(540px, calc(100vw - var(--rail) - 24px)); }
 /* Phones. The bar at the bottom has room for five, so there blackjack is in the list instead. */
 @media (max-width: 640px), (max-width: 860px) and (orientation: portrait) {
   #play, .doing :is(#stick, #hint, #views) { display: none !important; }
@@ -24,5 +24,5 @@ body:not([data-view=chat]) :is(#doing, #doing-list, #do-tip) { display: none; }
   #play, .doing :is(#stick, #hint, #views), .doing.typing #doing, .doing.folded #chat-page header { display: none !important; }
   #doing-list { left: auto; right: calc(10px + var(--sar)); top: calc(10px + var(--sat)); bottom: 10px; transform: none; width: 48vw; max-height: none; padding: 14px; overscroll-behavior: contain; } .do-list { grid-template-columns: 1fr 1fr; gap: 8px; } .do-list button { min-height: 44px; padding: 4px 14px; }
   #doing, .doing.folded #doing { left: auto; right: calc(10px + var(--sar)); bottom: calc(var(--panel-top) + 6px); width: 44vw; transform: none; padding: 10px; } #do-line { font-size: 17px; } #do-line.page { font-size: 15px; max-height: 30vh; overscroll-behavior: contain; } #do-pad { width: min(180px, 36vh); margin-top: 6px; } #doing .row { margin-top: 6px; gap: 8px; } #doing .row button { min-height: 44px; padding: 4px 12px; }
-  .doing.folded #chat-page { width: 44vw; } .doing.folded #log { max-height: 18vh; }
+  .doing.folded #chat-page { width: 44vw; } .doing.folded #log { max-height: 18vh; } body:has(#do-pad:not([hidden])) #log { display: none; }
 }

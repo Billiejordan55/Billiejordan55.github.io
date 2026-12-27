@@ -104,7 +104,7 @@ export class Activities {
     const a = ACTIVITIES[id]; if (!a || !this.body || !this.ready()) return false; const home = this.goHome(); if (home && !await home) return false; if (this.on) this.end(false); this.onStart?.(); // the card table closes first
     const run = ++this.run; this.on = id; this.kind = kind && a.kinds?.[kind] ? kind : null; this.stage = 'just starting'; this.log = []; this.spot = null; this.you.follows = false; this.bar.hidden = false; this.meter.hidden = this.pad.hidden = true; this.words.textContent = a.name; this.buttons(); document.body.classList.add('doing'); this.showMenu(false);
     this.changed(true); dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'activity', id } }));
-    try { await this[id](a); if (run === this.run) this.end(); } catch (e) { if (e !== STOP) { console.error(e); if (run === this.run) this.end(); } }
+    try { await this[id](a); if (run === this.run) this.end(); } catch (e) { if (e !== STOP) console.error(e); if (run === this.run) { this.end(); if (e === STOP) this.speak('Hm, I can’t get there right now.'); } } // she gave up on the way
     return true;
   }
   stop(line = pick(['That was nice.', 'Good. We should do that again.', 'Okay. What next?'])) { if (!this.on) return; this.end(); if (line) this.speak(line); }
