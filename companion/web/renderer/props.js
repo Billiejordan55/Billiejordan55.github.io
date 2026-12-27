@@ -104,7 +104,7 @@ const PIECES = {
 };
 
 // The floor each covers, so that nobody walks through it: [min x, max x, min z, max z].
-const FLOOR = { fish_tank: [1.98, 2.86, -3.6, -2.5], telescope: [-2.4, -1.7, -3.6, -2.38], arcade: [-4, -3.14, 2.3, 2.98], holo_planet: [-2.45, -2.05, -1.15, -0.75] };
+export const FLOOR = { fish_tank: [1.98, 2.86, -3.6, -2.5], telescope: [-2.4, -1.7, -3.6, -2.38], arcade: [-4, -3.14, 2.3, 2.98], holo_planet: [-2.45, -2.05, -1.15, -0.75] };
 
 // ---- worn on her head ---- written where they sit while she stands in her first pose. Her eyes are at (±0.03, 1.613, 0.029).
 const WORN = {

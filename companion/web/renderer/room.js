@@ -1,3 +1,4 @@
+import { calm } from './calm.js';
 import * as THREE from 'three';
 
 // Mira's apartment. The shapes and their light are baked by room/build.py, so drawing it costs little more than a picture.
@@ -206,7 +207,7 @@ export function buildRoom(scene, renderer, base = 'room/') {
   const loader = new THREE.TextureLoader(), sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy()), load = async (name, colour = true) => { const t = await loader.loadAsync(base + name); if (colour) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = sharp; return t; };
   const glass = (shader, z, more) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(8, 2.6).translate(0, 1.5, z), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }', fragmentShader: shader, ...more })); m.name = 'window'; return m; };
   // Her bones and the clock are read just before drawing, so the app has nothing to call each frame.
-  let bones = null, lights = null; const at = new THREE.Vector3(), still = matchMedia('(prefers-reduced-motion: reduce)');
+  let bones = null, lights = null; const at = new THREE.Vector3(), still = calm;
   const prepare = () => {
     shared.time.value = still.matches ? 40 : performance.now() / 1000 % 3600;
     if (!bones) { const f = BONES.map(([n]) => scene.getObjectByName(n)); if (f.every(Boolean)) bones = f; }

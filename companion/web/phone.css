@@ -18,7 +18,7 @@ body { --kb: 0px; --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-in
   #views, .folded #views, .playing #views { flex-flow: row wrap; align-items: flex-start; gap: 6px; padding: 0; max-width: 200px; background: none; border-radius: 0; left: calc(12px + var(--sal)); }
   #views button, #chat-page header button { min-height: 44px; padding: 6px 14px; font-size: 14px; background: #0c1316b3; color: var(--silk); }
   #chat-page header, .folded #chat-page header { flex-direction: column; align-items: flex-end; right: calc(12px + var(--sar)); }
-  #places button { min-height: 44px; padding: 6px 13px; } #places, .folded #places { top: calc(166px + var(--sat)); bottom: auto; left: calc(12px + var(--sal)); flex-wrap: wrap; max-width: calc(100vw - 24px); padding: 8px; }
+  #open-places, #places { display: none !important; } /* on phones, going out is in the Do list */
   .typing :is(#views, #places, #hint) { display: none !important; } .typing #chat-page header { display: none; }
   #chat-page, .folded #chat-page { bottom: calc(var(--bar) + var(--kb)); } #chat-page { height: calc((100% - var(--kb)) * .5); }
   #log { flex-basis: 0; } .folded #log { flex-basis: auto; }
@@ -39,7 +39,7 @@ body { --kb: 0px; --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-in
   h1 { font-size: 26px; } h2 { font-size: 20px; }
   #nav { gap: 2px; padding: calc(4px + var(--sat)) 4px 4px calc(4px + var(--sal)); overflow-y: auto; scrollbar-width: none; } #nav button { flex: 0 1 auto; min-height: 44px; padding: 3px 0; gap: 0; font-size: 11px; line-height: 1.3; } #nav svg { width: 21px; height: 21px; }
   #views, .folded #views, .playing #views { top: calc(10px + var(--sat)); bottom: auto; left: calc(var(--rail) + 10px); } #views button { min-height: 44px; padding: 4px 8px; font-size: 14px; }
-  #places, .folded #places { top: calc(66px + var(--sat)); bottom: auto; left: calc(var(--rail) + 10px); }
+  #open-places, #places { display: none !important; }
   .playing :is(#views, #places), body:not([data-view=chat]) :is(#views, #places), .typing :is(#views, #places) { display: none; }
   #chat-page { padding: calc(10px + var(--sat)) calc(12px + var(--sar)) 10px 0; bottom: var(--kb); } .folded #chat-page { inset: auto calc(10px + var(--sar)) var(--kb) auto; width: min(420px, 52vw); padding: 0 0 10px; margin: 0; }
   .folded #chat-page header { right: calc(12px + var(--sar)); top: calc(10px + var(--sat)); } #chat-page header { padding-bottom: 0; } #chat-page header button { min-height: 44px; } .typing:not(.folded) #chat-page header { display: none; }

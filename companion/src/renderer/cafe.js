@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SKY, skyDome, skyLight, bakedThings, leafy, pictures, json, unpack, swap } from './places.js';
 import { LEVEL } from './quality.js';
+import { calm } from './calm.js';
 
 // A rooftop café at dusk. The terrace, its light and the city come from places/cafe.py; the glass, the glowing bulbs, the candles and the leaves are drawn here.
 // Her bench stands where the sofa stands at home, so sitting down works the same way.
@@ -91,7 +92,7 @@ export async function build({ renderer, base }) {
   group.add(floor, things, tower, dome, bulbs, glows(u, data.bulbs, 0.17, [1.0, 0.52, 0.20], 0), flames(u, data.candles), glows(u, data.candles.map(([x, y, z]) => [x, y + 0.03, z]), 0.16, [1.0, 0.45, 0.13], 0.35), plants(u, data.leaves), ...panes(u));
 
   const warm = new THREE.MeshBasicMaterial({ color: new THREE.Color(16, 8.6, 3.8) }), ball = new THREE.SphereGeometry(0.07, 8, 6), extra = data.bulbs.map(([x, y, z]) => { const m = new THREE.Mesh(ball, warm); m.position.set(x, y - 1.45, z); return m; }), under = new THREE.Mesh(new THREE.CircleGeometry(6, 32).rotateX(-Math.PI / 2).translate(0, -1.4, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.07, 0.045, 0.034) }));
-  const environment = skyLight(renderer, dome, [...extra, under]), still = matchMedia('(prefers-reduced-motion: reduce)'), feet = [['LeftFoot', 0.10], ['RightFoot', 0.10], ['Hips', 0.17], ['LeftLeg', 0.09]], at = new THREE.Vector3();
+  const environment = skyLight(renderer, dome, [...extra, under]), still = calm, feet = [['LeftFoot', 0.10], ['RightFoot', 0.10], ['Hips', 0.17], ['LeftLeg', 0.09]], at = new THREE.Vector3();
   return { group, environment, light: 0.9, exposure: 0.95, background: null, floor: FLOOR, uniforms: u,
     update(dt, hips, body) {
       u.time.value = (u.time.value + dt * (still.matches ? 0.25 : 1)) % 3600; for (const l of lamps) { const { from, to } = l.userData; l.position.set(from[0] + hips.x, from[1], from[2] + hips.z); l.target.position.set(to[0] + hips.x, to[1], to[2] + hips.z); }

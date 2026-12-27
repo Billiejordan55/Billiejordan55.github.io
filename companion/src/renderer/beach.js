@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SKY, skyDome, skyLight, bakedThings, leafy, pictures, json, unpack, shorts, swap } from './places.js';
 import { LEVEL } from './quality.js';
+import { calm } from './calm.js';
 
 // A beach a few minutes before sunset. The scenery comes from places/beach.py; the sun, the sea and the fire are worked out here.
 // The sand is flat where people walk, the water is toward -z, and her log stands where the sofa stands at home, so sitting down works the same way.
@@ -186,7 +187,7 @@ export async function build({ renderer, base }) {
   group.add(ground, sea(u), things, palms(u, data), grass(u, LEVEL.small ? data.grass.filter((_, i) => i % 8 === 0).map(([x, y, z, s]) => [x, y, z, s * 1.25]) : data.grass), dome, ...fire(u), sun, sun.target, soft, soft.target, glow);
 
   const bounce = new THREE.Mesh(new THREE.CircleGeometry(40, 32).rotateX(-Math.PI / 2).translate(0, -1.4, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.24, 0.165, 0.105) })), environment = skyLight(renderer, dome, [bounce]);
-  const still = matchMedia('(prefers-reduced-motion: reduce)'), feet = [['LeftFoot', 0.09], ['RightFoot', 0.09], ['Hips', 0.17], ['LeftLeg', 0.08]], at = new THREE.Vector3();
+  const still = calm, feet = [['LeftFoot', 0.09], ['RightFoot', 0.09], ['Hips', 0.17], ['LeftLeg', 0.08]], at = new THREE.Vector3();
   return { group, environment, light: 1.5, exposure: 0.5, background: null, floor: FLOOR, uniforms: u,
     update(dt, _, body) {
       const t = u.time.value = (u.time.value + dt * (still.matches ? 0.25 : 1)) % 3600; glow.intensity = 5 + Math.sin(t * 11) * 0.5 + Math.sin(t * 17.3 + 1) * 0.45 + Math.sin(t * 5.1) * 0.4; glow.position.x = FIRE[0] + Math.sin(t * 7) * 0.02;
