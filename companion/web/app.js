@@ -5,7 +5,7 @@ import { dress, setTheScene, keepPace } from './renderer/look.js';
 import { Film } from './renderer/film.js';
 import { FollowCamera } from './renderer/camera.js';
 import { LIBRARY, EXPRESSIONS, quickMatch } from './moves.js';
-import { Mind, explain, opening } from './mind.js';
+import { Mind, explain, opening, dayPart } from './mind.js';
 import { DEFAULTS } from './prompts.js';
 import { ROOMS, buildStore, paintRoom } from './shop.js';
 import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
@@ -143,8 +143,9 @@ function greet() { mind.opening = mind.justMet ? opening(mind.person.name) : nul
 // They have been away a while, so she speaks first and picks up where they left off.
 async function comeBack() {
   if (sending || !mind.cameBack || mind.looking) return;
-  const bubble = add('them waiting', '…'), line = await mind.welcomeBack();
+  const old = mind.unanswered && [...log.querySelectorAll('.them')].at(-1), bubble = add('them waiting', '…'), line = await mind.welcomeBack();
   if (!line) { bubble.remove(); return; }
+  old?.remove(); if (body && !body.busy) perform(/night|late/.test(dayPart()) ? 'face_smile' : 'wave');
   bubble.className = 'them'; bubble.textContent = line; log.scrollTop = log.scrollHeight;
   if (screen !== 'chat') document.querySelector('[data-go=chat]').classList.add('new');
   // A browser stays silent until the page has been clicked, so before that the line is only shown.
