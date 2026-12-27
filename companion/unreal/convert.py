@@ -281,7 +281,7 @@ def main():
                 if 'rough' in spec.get(kind, {}): mat['pbrMetallicRoughness'] |= {'metallicRoughnessTexture': picture(out, spec[kind], 'rough'), 'roughnessFactor': 1}
                 if kind == 'eyes': mat['extras'] = {'opening': [.3, -.6]}  # where the page shades her lids, set by eye on a real MetaHuman; the page's own numbers left a black line under the eye
                 g['materials'].append(mat)
-            prim['material'] = kinds.index(kind); g['meshes'].append({'name': name, 'primitives': [prim], **({'extras': {'targetNames': list(target)}} if target else {})})
+            prim['material'] = kinds.index(kind); g['meshes'].append({'name': name, 'primitives': [prim], **({'extras': {'targetNames': list(target), 'natural': True}} if target else {})})
             g['nodes'].append({'name': name, 'mesh': len(g['meshes']) - 1, 'skin': 0}); g['nodes'][0]['children'].append(len(g['nodes']) - 1); report.append(f'{name}: {len(lp)} points, {len(tri)} triangles, {len(target)} shapes')
     if a.keep: keep(out, a.present, a.keep, names, at - want, report)
     if a.curves: curls(out, a, names, at - have, report)

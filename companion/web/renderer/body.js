@@ -59,7 +59,8 @@ export class Body {
     this.touch = { left: {}, right: {} };
     this.expr = { neutral: 1 }; this.exprTarget = 'neutral'; this.gaze = [0, 0]; this.eyesClosed = 0; this.gazeName = 'viewer';
     this.queue = []; this.active = null; this.mood = 'neutral'; this.moodW = 1; this.moodEnds = 0; this.lookAge = 9; this.goal = 'neutral';
-    this.blinkAt = 2; this.blink = 0; this.saccade = [0, 0]; this.saccadeAt = 1; this.reader = new Reader(); this.lips = new Lips(this.meshes, { gain }); this.mouth = null; this.gait = 0; this.gaitPhase = 0;
+    this.natural = this.meshes.some(m => m.userData.natural); this.gain = this.natural ? () => 1 : gain; // a scanned or MetaHuman face: full-strength shapes, and a rest pose that needs nothing added
+    this.blinkAt = 2; this.blink = 0; this.saccade = [0, 0]; this.saccadeAt = 1; this.reader = new Reader(); this.lips = new Lips(this.meshes, { gain: this.gain }); this.mouth = null; this.gait = 0; this.gaitPhase = 0;
     this.last = { x: 0, z: 0, turn: 0 };
   }
 
@@ -629,7 +630,7 @@ export class Body {
       const to = n === goal ? (own ? this.moodW : 1) * settled : 0, w = (this.expr[n] ?? 0) + (to - (this.expr[n] ?? 0)) * Math.min(1, dt * (own ? 3.5 : 7));
       if (w < 0.004 && !to) delete this.expr[n]; else this.expr[n] = w;
     }
-    for (const [n, w] of Object.entries(this.expr)) for (const [m, x] of Object.entries(EXPRESSIONS[n])) out[m] = (out[m] ?? 0) + x * w;
+    for (const [n, w] of Object.entries(this.expr)) if (n !== 'neutral' || !this.natural) for (const [m, x] of Object.entries(EXPRESSIONS[n])) out[m] = (out[m] ?? 0) + x * w;
     out.browInnerUp = (out.browInnerUp ?? 0) + (this.browNow = (this.browNow ?? 0) + ((this.brow ? 0.28 : 0) - (this.browNow ?? 0)) * Math.min(1, dt * 9));
     // A laugh shakes her jaw and cheeks, and a face at rest is never quite still.
     this.laughing = (this.laughing ?? 0) + ((scene?.shake && goal === 'laugh' ? scene.shake : 0) - (this.laughing ?? 0)) * Math.min(1, dt * 6);
@@ -641,7 +642,7 @@ export class Body {
     this.blink = Math.max(0, this.blink - dt / 0.2);
     const lid = Math.sin(this.blink * Math.PI);
     this.eyesClosed += ((this.gazeName === 'closed' ? 1 : 0) - this.eyesClosed) * Math.min(1, dt * 10);
-    for (const s of ['Left', 'Right']) out[`eyeBlink${s}`] = clamp(Math.max(out[`eyeBlink${s}`] ?? 0, 0.1 + lid * 0.9, this.eyesClosed), 0, 1);
+    for (const s of ['Left', 'Right']) out[`eyeBlink${s}`] = clamp(Math.max(out[`eyeBlink${s}`] ?? 0, this.natural ? lid : 0.1 + lid * 0.9, this.eyesClosed), 0, 1);
     if (T > this.saccadeAt) { this.saccade = [(Math.random() - 0.5) * 5, (Math.random() - 0.5) * 3]; this.saccadeAt = T + 0.8 + Math.random() * 2.2; }
 
     // Looking at the viewer: turn the eyes back by however far the head has turned from the camera.
@@ -669,9 +670,9 @@ export class Body {
     const much = this.speaking > 0.01 ? this.speaking : 0; if (!much) this.mouth = null;
     if (much) for (const m in out) if (/^(mouth|jaw)/.test(m)) out[m] *= 1 - much * (1 - (KEPT[m.replace(/(Left|Right)$/, '')] ?? 0.2));
     // Her lips rest just closed.
-    out.mouthClose = Math.max(out.mouthClose ?? 0, 0.16 * (1 - clamp(Math.max(out.jawOpen ?? 0, out.mouthPucker ?? 0) * 5, 0, 1)) * (1 - much));
+    if (!this.natural) out.mouthClose = Math.max(out.mouthClose ?? 0, 0.16 * (1 - clamp(Math.max(out.jawOpen ?? 0, out.mouthPucker ?? 0) * 5, 0, 1)) * (1 - much));
     if (much && this.mouth) this.lips.apply(out, this.mouth, much);
-    for (const m of this.meshes) for (const [n, i] of Object.entries(m.morphTargetDictionary)) m.morphTargetInfluences[i] = clamp(out[n] ?? 0, /^mouth(Stretch|Dimple)/.test(n) ? -1 : 0, 1) * gain(n);
+    for (const m of this.meshes) for (const [n, i] of Object.entries(m.morphTargetDictionary)) m.morphTargetInfluences[i] = clamp(out[n] ?? 0, /^mouth(Stretch|Dimple)/.test(n) ? -1 : 0, 1) * this.gain(n);
   }
 }
 // This face's shapes are gentle, so some are pushed past their usual limit, and her lips rest just closed.
