@@ -24,7 +24,7 @@ void main() {
 const BLUR = `varying vec2 at; uniform sampler2D map; uniform vec2 by; uniform float knee;
 vec3 get( vec2 p ) { vec3 c = min( texture2D( map, p ).rgb, vec3( 12.0 ) ); float m = max( c.r, max( c.g, c.b ) ); return knee > 0.0 ? c * smoothstep( knee * 0.6, knee * 1.8, m ) : c; }
 void main() { vec3 c = get( at ) * 0.196; c += ( get( at + by * 1.41 ) + get( at - by * 1.41 ) ) * 0.297; c += ( get( at + by * 3.29 ) + get( at - by * 3.29 ) ) * 0.0945; c += ( get( at + by * 5.18 ) + get( at - by * 5.18 ) ) * 0.0104; gl_FragColor = vec4( c, 1.0 ); }`;
-const PRINT = `varying vec2 at; uniform sampler2D map, shade, glow1, glow2; uniform vec2 size; uniform float sharpAt, blur, time, exposure; ${DEPTH}
+const PRINT = `varying vec2 at; uniform sampler2D map, shade, glow1, glow2; uniform vec2 size; uniform float sharpAt, blur, disc, time, exposure; uniform vec4 look; ${DEPTH}
 float loose( float z ) { return clamp( ( z - sharpAt - 0.28 ) / z * blur, 0.0, 1.0 ); } // only what lies behind her blurs
 vec3 film( vec3 c ) { // three's ACES fit, with the brightest colours eased toward white rather than orange
   c *= exposure / 0.6; c = mat3( 0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777 ) * c;
@@ -37,7 +37,7 @@ void main() {
   if ( own > 0.02 ) {
     float turn = noise( gl_FragCoord.xy ) * 6.2832, sum = 1.0; vec3 all = c;
     for ( int i = 0; i < 28; i ++ ) {
-      float k = ( float( i ) + 0.5 ) / 28.0, a = turn + float( i ) * 2.39996; vec2 p = at + vec2( cos( a ) * size.y / size.x, sin( a ) ) * sqrt( k ) * 0.020 * own;
+      float k = ( float( i ) + 0.5 ) / 28.0, a = turn + float( i ) * 2.39996; vec2 p = at + vec2( cos( a ) * size.y / size.x, sin( a ) ) * sqrt( k ) * disc * own;
       float w = smoothstep( 0.0, 0.25, loose( away( p ) ) ); vec3 s = min( texture2D( map, p ).rgb, vec3( 6.0 ) ); w *= 1.0 + 0.5 * max( s.r, max( s.g, s.b ) ); all += s * w; sum += w; // bright points bloom into discs
     }
     all /= sum; c = mix( min( c, all ), all, b / own ); // beside a sharp edge keep the dark hair, but not the sharp lights behind it
@@ -48,6 +48,8 @@ void main() {
   c += texture2D( glow1, at ).rgb * 0.10 + texture2D( glow2, at ).rgb * 0.09;
   vec2 m = at - 0.5; c *= 1.0 - 0.42 * dot( m, m );
   c = film( c ); c = mix( c * 12.92, 1.055 * pow( max( c, 0.0 ), vec3( 1.0 / 2.4 ) ) - 0.055, step( 0.0031308, c ) );
+  c = mix( vec3( dot( c, vec3( 0.3, 0.6, 0.1 ) ) ), c, look.x ) * vec3( 1.0 + look.z, 1.0, 1.0 - look.z ); // photo styles: colour, contrast, warmth, lifted blacks
+  c = clamp( ( c - 0.42 ) * look.y + 0.42, 0.0, 1.0 ) * ( 1.0 - look.w ) + look.w;
   float light = dot( c, vec3( 0.3, 0.6, 0.1 ) ), g = noise( gl_FragCoord.xy + fract( time * 7.13 ) * 517.0 ) + noise( gl_FragCoord.yx + fract( time * 3.71 ) * 331.0 ) - 1.0;
   gl_FragColor = vec4( c + g * 0.022 * ( 1.0 - light * 0.6 ), 1.0 );
 }`;
@@ -63,10 +65,15 @@ export class Film {
     const v = value => ({ value }), eye = { depth: v(this.shot.depthTexture), clip: v(new THREE.Vector2()), unproject: v(new THREE.Matrix4()) }; this.eye = eye;
     this.shading = pass(SHADE, { ...eye, size: v(new THREE.Vector2()), reach: v(1) });
     this.blurring = pass(BLUR, { map: v(null), by: v(new THREE.Vector2()), knee: v(0) });
-    this.print = pass(PRINT, { ...eye, map: v(this.shot.texture), shade: v(this.shade.texture), glow1: v(this.a1.texture), glow2: v(this.a2.texture), size: v(new THREE.Vector2()), sharpAt: v(1), blur: v(0), time: v(0), exposure: v(1) });
+    this.print = pass(PRINT, { ...eye, map: v(this.shot.texture), shade: v(this.shade.texture), glow1: v(this.a1.texture), glow2: v(this.a2.texture), size: v(new THREE.Vector2()), sharpAt: v(1), blur: v(0), disc: v(0.02), look: v(new THREE.Vector4(1, 1, 0, 0)), time: v(0), exposure: v(1) }); this.finish();
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.flat = new THREE.Camera(); this.size = new THREE.Vector2(); this.was = '';
   }
   pass(material, to) { this.quad.material = material; this.renderer.setRenderTarget(to); this.renderer.render(this.quad, this.flat); }
+  // The look of a photo. With nothing given, the everyday picture.
+  finish({ sat = 1, con = 1, warm = 0, fade = 0, blur = 1, light = 1 } = {}) {
+    if (!this.on) return; this.soft = blur; this.light = light;
+    this.print.uniforms.look.value.set(sat, con, warm, fade); this.print.uniforms.disc.value = 0.02 * Math.max(1, blur * 0.8);
+  }
   // focus: metres from the lens to her face
   render(scene, camera, focus = 2) {
     const r = this.renderer; if (!this.on) return r.render(scene, camera);
@@ -77,7 +84,7 @@ export class Film {
     this.shading.uniforms.size.value.set(...part(2)); this.shading.uniforms.reach.value = camera.projectionMatrix.elements[0] / 2; this.pass(this.shading, this.shade);
     const soften = (from, to, dx, dy, knee = 0) => { const u = this.blurring.uniforms; u.map.value = from.texture; u.by.value.set(dx / to.width, dy / to.height); u.knee.value = knee; this.pass(this.blurring, to); };
     soften(this.shot, this.b1, 1, 0, 0.9); soften(this.b1, this.a1, 0, 1); soften(this.a1, this.b2, 1, 0); soften(this.b2, this.a2, 0, 1); soften(this.a2, this.b2, 2.2, 0); soften(this.b2, this.a2, 0, 2.2);
-    p.size.value.set(w, h); p.sharpAt.value = focus; p.blur.value = Math.min(1.1, 1.0 / Math.max(0.3, focus)); p.time.value = (p.time.value + 0.0167) % 60; p.exposure.value = r.toneMappingExposure;
+    p.size.value.set(w, h); p.sharpAt.value = focus; p.blur.value = Math.min(1.1, 1.0 / Math.max(0.3, focus)) * this.soft; p.time.value = (p.time.value + 0.0167) % 60; p.exposure.value = r.toneMappingExposure * this.light;
     this.pass(this.print, null);
   }
 }

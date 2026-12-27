@@ -45,11 +45,11 @@ const SILENT = '(?:\\p{Extended_Pictographic}|\\p{Emoji_Modifier}|[\\u{1f1e6}-\\
 const BETWEEN = new RegExp(`(?<=[\\p{L}\\p{N}])\\s*${SILENT}(?:\\s*${SILENT})*(?=\\s+\\p{Lu})`, 'gu'), ANY = new RegExp(SILENT, 'gu');
 export const speakable = t => t.replace(BETWEEN, '.').replace(ANY, '').replace(/\s+/g, ' ').replace(/ (?=[.!?,…])/g, '').trim();
 // Where the first full sentence ends, or 0 while it is still being written.
-export function firstSentence(t) { const m = /^[\s\S]{12,}?[.!?…]["”’)]*(?=\s)/.exec(t); return m ? m[0].length : 0; }
+export function firstSentence(t) { const m = /^[\s\S]{12,}?(?:[.!?…؟।]["”’»)]*(?=\s)|[。！？]+[」』”）)]*)/.exec(t); return m ? m[0].length : 0; }
 // Whole sentences, grouped. Short lines keep the mouth in step, because each line starts afresh.
 export function lines(text, min = 70, max = 1500) {
   const out = []; let line = '';
-  for (const s of speakable(text).match(/[^.!?…]+[.!?…]*["”’)]*\s*|[.!?…]+\s*/g) ?? []) {
+  for (const s of speakable(text).match(/[^.!?…؟।。！？]+[.!?…؟।。！？]*["”’»)」』）]*\s*|[.!?…؟।。！？]+\s*/g) ?? []) {
     line += s; if (line.length >= min) { out.push(line); line = ''; }
   }
   if (line) out.length && line.length < 25 ? out[out.length - 1] += line : out.push(line);
@@ -74,8 +74,9 @@ export class Voice {
     if (t?.total > 800 && ms > 500) this.pace += (Math.min(1.8, Math.max(0.55, ms / t.total)) - this.pace) * 0.5;
   }
   // Hands over text: `more` continues what she is already saying. Resolves true once spoken, else gives the reason.
-  async say(text, more = false) {
-    const list = lines(text).map(l => { const id = `l${++lineId}`; this.tracks.set(id, track(l)); return { id, text: l, voice: this.voice }; });
+  // `language` is the code of the text's language, when it is known.
+  async say(text, more = false, language = null) {
+    const list = lines(text).map(l => { const id = `l${++lineId}`; this.tracks.set(id, track(l)); return { id, text: l, voice: this.voice, ...(language && { language }) }; });
     if (!list.length) return true;
     try {
       await this.tts[more ? 'add' : 'speak'](list);
@@ -95,18 +96,18 @@ export class Voice {
 
 // Speaks a reply while it is still being written: the first sentence at once, the rest when it is complete.
 export class Reply {
-  constructor(voice) { this.voice = voice; this.text = ''; this.parts = []; }
+  constructor(voice, language = null) { this.voice = voice; this.language = language; this.text = ''; this.parts = []; }
   feed(words) {
     this.text += words;
     if (this.parts.length) return;
     const n = firstSentence(this.text);
-    if (n) { this.parts.push(this.voice.say(this.text.slice(0, n))); this.text = this.text.slice(n); }
+    if (n) { this.parts.push(this.voice.say(this.text.slice(0, n), false, this.language)); this.text = this.text.slice(n); }
   }
   // Resolves true, or the code of the first thing that went wrong.
   async end() {
     const began = this.parts.length > 0;
     if (began) { const early = await Promise.race([this.parts[0], Promise.resolve(null)]); if (early && early !== true) return early; }
-    this.parts.push(this.voice.say(this.text, began)); this.text = '';
+    this.parts.push(this.voice.say(this.text, began, this.language)); this.text = '';
     return (await Promise.all(this.parts)).find(r => r !== true) ?? true;
   }
 }
@@ -121,9 +122,9 @@ export function browserDictation(Recognition, lang) {
   return {
     handsFree: true,
     onPartial: f => { on.partial = f; }, onFinal: f => { on.final = f; }, onState: f => { on.state = f; },
-    start() {
+    start({ language = lang } = {}) {
       if (state !== 'idle') return Promise.resolve();
-      rec = new Recognition(); Object.assign(rec, { continuous: true, interimResults: true, lang });
+      rec = new Recognition(); Object.assign(rec, { continuous: true, interimResults: true, lang: language });
       let reason = 'ended', finish; ended = new Promise(r => { finish = r; });
       set('starting');
       return new Promise((resolve, reject) => {
@@ -144,8 +145,8 @@ export function browserDictation(Recognition, lang) {
 
 // Hears one turn: it ends by itself once the viewer has stopped talking.
 export class Ears {
-  constructor(dictation, { quiet = 1300, patience = 12000 } = {}) {
-    this.d = dictation; this.quiet = quiet; this.patience = patience; this.state = 'idle';
+  constructor(dictation, { quiet = 1300, patience = 12000, language = () => null } = {}) {
+    this.d = dictation; this.language = language; this.refused = new Set(); this.quiet = quiet; this.patience = patience; this.state = 'idle';
     this.onState = this.onWords = this.onDone = () => {};
     this.settled = this.guess = '';
     dictation.onPartial(({ text }) => { this.guess = text; if (text) this.heard(); });
@@ -161,7 +162,7 @@ export class Ears {
   wait(ms) { clearTimeout(this.timer); this.timer = setTimeout(() => this.finish(), ms); }
   heard() { this.onWords(this.words); if (this.state === 'listening') this.wait(this.quiet); }
   // Must be called straight from a click. Rejects with {code}.
-  start() { this.settled = this.guess = ''; this.cancelled = false; return this.d.start(); }
+  start() { this.settled = this.guess = ''; this.cancelled = false; const l = this.language(); this.using = l && !this.refused.has(l) ? l : null; return this.d.start(this.using ? { language: this.using } : undefined); }
   // Ends the turn and hands over the words.
   async finish() {
     clearTimeout(this.timer); if (this.ending) return; this.ending = true;
