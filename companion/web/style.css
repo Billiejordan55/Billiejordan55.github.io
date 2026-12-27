@@ -98,9 +98,9 @@ body:not([data-view=chat]) #chat-page { display: none; }
 #check-in { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 26px; background: #0c1316d9; font-size: 15px; } #check-in > svg { flex: none; color: var(--gold); } #check-in-text { flex: 1; padding-block: 8px; } #check-in button { flex: none; } #check-in .round { background: none; color: var(--quiet); } .folded #check-in { margin-bottom: 8px; }
 #moves .scene { border-color: var(--gold); }
 
-#add-memory { display: flex; gap: 8px; margin-top: 22px; } #add-memory button { flex: none; } #memory-status { min-height: 24px; font-size: 14px; margin-top: 6px; }
+#add-memory { display: flex; gap: 8px; margin-top: 22px; } #add-memory button { flex: none; } #add-date { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } #add-date input { flex: 1 1 100%; } #add-date select { flex: 1; width: auto; } #date-status, #memory-status { min-height: 24px; font-size: 14px; margin-top: 6px; }
 ul.rows { list-style: none; margin: 8px 0 0; padding: 0; } ul.rows li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #2a393f; } ul.rows li > span { flex: 1; overflow-wrap: anywhere; }
-ul.rows small { display: block; color: var(--quiet); font-size: 14px; } ul.rows button { flex: none; font-size: 14px; padding: 6px 14px; } ul.rows .none { color: var(--quiet); }
+ul.rows small { display: block; color: var(--quiet); font-size: 14px; } ul.rows button { flex: none; font-size: 14px; padding: 6px 14px; } ul.rows form { flex: 1; } ul.rows form .row { margin-top: 8px; } ul.rows form select { flex: 1; width: auto; } ul.rows .none { color: var(--quiet); }
 
 .sheet label, .label { display: block; margin: 16px 0 6px; font-weight: 500; } #set-personality { resize: vertical; } .hint, #settings-error, #clear-status { color: var(--quiet); font-size: 14px; margin-top: 6px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; } .chips button { padding: 6px 16px; } .chips [aria-pressed=true] { border-color: var(--gold); color: var(--gold); }
