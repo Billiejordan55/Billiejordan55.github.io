@@ -1,6 +1,8 @@
 // Which recordings belong to what she does, and the face that goes with each. The names are the ones in motion/clips.txt.
 // face: [how far through, expression]. feet: 'still' keeps her feet planted. whole: uses her legs, so she gets up for it. end: how she is left.
-const quiet = { feet: 'still' }, dances = { dance: 20, look: 0.35, whole: true }; // dance: how many seconds it goes on for
+const quiet = { feet: 'still' }, dances = { dance: 20, look: 0.35, whole: true }, stunt = { look: 0, whole: true }; // dance: how many seconds it goes on for
+// goes: how far the recording takes her, in metres: [to her left, ahead]. side: which way she would rather go, seen from where she stands: 1 her left, -1 her right, 0 ahead.
+// through: each stretch of the dance is danced to its end.
 export const SCENES = {
   wave: { clips: ['wave_01', 'm_wave_01', 'm_wave_02'], face: [[0, 'smile']], ...quiet },
   wave_left: { clips: ['wave_01~', 'm_wave_01~', 'm_wave_02~'], face: [[0, 'smile']], ...quiet },
@@ -29,6 +31,15 @@ export const SCENES = {
   dance_cool: { clips: ['dancing_cool', 'm_dancing_cool'], ...dances, face: [[0, 'smug'], [0.4, 'smile'], [0.7, 'playful']] },
   dance_silly: { clips: ['dancing_silly', 'm_dancing_silly'], ...dances, face: [[0, 'laugh'], [0.4, 'playful'], [0.7, 'delighted']] },
   dance_wild: { clips: ['dancing_aggressive', 'm_dancing_aggressive'], ...dances, face: [[0, 'determined'], [0.5, 'delighted']], look: 0.25 },
+  salsa: { clips: ['c_060_03', 'c_060_12', 'c_061_15'], ...dances, through: true, face: [[0, 'smile'], [0.4, 'delighted'], [0.7, 'playful']] },
+  cartwheel: { clips: ['c_049_06'], goes: [0, 2.5], side: 1, face: [[0, 'determined'], [0.75, 'delighted']], ...stunt },
+  cartwheel_right: { clips: ['c_049_06~'], goes: [0, 2.5], side: -1, face: [[0, 'determined'], [0.75, 'delighted']], ...stunt },
+  forward_roll: { clips: ['c_128_10'], goes: [0.26, 3], side: 1, face: [[0, 'determined'], [0.7, 'smile']], ...stunt },
+  leap: { clips: ['c_049_05'], goes: [-0.2, 3], side: 1, face: [[0, 'delighted']], ...stunt },
+  flying_kick: { clips: ['c_090_06'], goes: [-2.55, -0.25], side: -1, face: [[0, 'determined'], [0.8, 'smug']], ...stunt },
+  jump: { clips: ['c_013_42'], face: [[0, 'playful'], [0.5, 'delighted']], ...stunt },
+  jump_forward: { clips: ['c_118_20'], goes: [0, 1.05], side: 0, face: [[0, 'playful'], [0.5, 'delighted']], ...stunt },
+  jumping_jacks: { clips: ['c_014_06'], face: [[0, 'smile']], look: 0.4, whole: true },
   drink: { clips: ['drink_drinking'], face: [[0, 'warm']], ...quiet },
   hold_drink: { clips: ['drink_idle'], face: [[0, 'content']], ...quiet },
   read_paper: { clips: ['newspaper_hand_idle'], face: [[0, 'focused']], look: 0.1, ...quiet },
@@ -58,4 +69,5 @@ export const TALK = {
 export const TONE = { smile: 'bright', laugh: 'bright', playful: 'bright', surprised: 'bright', sad: 'sad', concerned: 'sad', angry: 'angry', disgusted: 'angry', annoyed: 'angry',
   delighted: 'bright', excited: 'bright', amazed: 'bright', smug: 'bright', proud: 'bright', disappointed: 'sad', hurt: 'sad', tearful: 'sad', guilty: 'sad', wistful: 'sad', furious: 'angry', frustrated: 'angry' };
 // Recordings whose fingers don't move. Hers are computed during these.
-export const STILL_HANDS = ['idle_breathe_02', 'idle_neutral_01', 'idle_neutral_02', 'idle_neutral_03', 'idle_neutral_05', 'idle_move_01', 'idle_roll_head_02', 'idle_shake_arms_01', 'gestic_listen_accept_01', 'gestic_listen_deny_03', 'walk_neutral_01', 'crouch_idle', 'sit_chair_breathe_01'];
+export const STILL_HANDS = ['idle_breathe_02', 'idle_neutral_01', 'idle_neutral_02', 'idle_neutral_03', 'idle_neutral_05', 'idle_move_01', 'idle_roll_head_02', 'idle_shake_arms_01', 'gestic_listen_accept_01', 'gestic_listen_deny_03', 'walk_neutral_01', 'crouch_idle', 'sit_chair_breathe_01',
+  'c_049_05', 'c_049_06', 'c_128_10', 'c_090_06', 'c_118_20', 'c_013_42', 'c_014_06', 'c_060_03', 'c_060_12', 'c_061_15'];

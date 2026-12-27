@@ -64,16 +64,24 @@ export function setTheScene(scene, renderer) {
 let slow = 0, quick = 0, wait = 2, cap = 9, count = 0;
 export function keepPace(renderer, dt) {
   if (LEVEL.every > 1 && count++ % LEVEL.every === 0) renderer.shadowMap.needsUpdate = true;
-  if (!keepPace.adapt) { if (renderer.getPixelRatio() !== Math.min(devicePixelRatio, keepPace.max)) renderer.setPixelRatio(Math.min(devicePixelRatio, keepPace.max)); return; }
+  const top = keepPace.fine ?? Math.min(devicePixelRatio, keepPace.max), now = renderer.getPixelRatio(), beat = keepPace.fps ? 1 / keepPace.fps : 0; // a frame-rate limit isn't falling behind
+  if (!keepPace.adapt) { cap = 9; if (Math.abs(now - top) > 0.001) renderer.setPixelRatio(top); return; }
   if ((wait -= dt) > 0 || dt <= 0 || dt > (LEVEL.small ? 0.25 : 0.09)) return; // still starting up, or the tab was hidden
-  slow = dt > LEVEL.slow ? slow + dt : Math.max(0, slow - dt * 2); quick = dt < 1 / 55 ? quick + dt : 0;
-  const now = renderer.getPixelRatio(), most = Math.min(devicePixelRatio, keepPace.max, cap), least = Math.min(LEVEL.least, keepPace.max);
+  slow = dt > Math.max(LEVEL.slow, beat * 1.35) ? slow + dt : Math.max(0, slow - dt * 2); quick = dt < Math.max(1 / 55, beat * 1.15) ? quick + dt : 0;
+  const most = Math.min(top, cap), least = Math.min(LEVEL.least, top);
   if (slow > 1 && now > least) { cap = Math.max(least, now * 0.85); renderer.setPixelRatio(cap); slow = quick = 0; wait = 1; }
-  else if (quick > 60 && cap < keepPace.max) { cap = Math.min(keepPace.max, cap * 1.1); quick = 0; wait = 1; renderer.setPixelRatio(Math.min(devicePixelRatio, cap)); }
-  else if (now > most) renderer.setPixelRatio(most);
+  else if (quick > 60 && cap < top) { cap = Math.min(top, cap * 1.1); quick = 0; wait = 1; renderer.setPixelRatio(cap); }
+  else if (now > most || (cap > top && now < top)) renderer.setPixelRatio(most);
   else if (slow > 3 && now <= least) { keepPace.ease?.(); slow = 0; wait = 2; } // as soft as it goes and still behind
 }
-// The sharpest picture allowed, whether to adapt, and a frame-rate limit (0 for none). The settings screen may change them.
-Object.assign(keepPace, { max: LEVEL.ratio, adapt: true, fps: LEVEL.fps, ease: null });
-// Changes the size of the shadow pictures while running: 1 is full size.
-export function shadowSize(scene, scale) { scene.traverse(o => { if (o.isLight && o.shadow && o.userData.full) { o.shadow.mapSize.setScalar(o.userData.full * scale); o.shadow.map?.dispose(); o.shadow.map = null; } }); }
+// The sharpest picture allowed, whether to adapt, and a frame-rate limit (0 for none). The settings screen may change them, and sets `fine` to the exact sharpness the user chose.
+Object.assign(keepPace, { max: LEVEL.ratio, adapt: true, fps: LEVEL.fps, ease: null, fine: null });
+// Changes the size of the shadow pictures while running: 1 is as this device draws them, 0 is none.
+export function shadowSize(scene, scale, renderer) {
+  scene.traverse(o => {
+    if (!o.isLight || !o.userData.full) return;
+    o.castShadow = scale > 0; if (!scale) return;
+    const n = Math.min(4096, o.userData.full * LEVEL.shadow * scale); if (o.shadow.mapSize.x !== n) { o.shadow.mapSize.set(n, n); o.shadow.map?.dispose(); o.shadow.map = null; }
+  });
+  if (renderer) renderer.shadowMap.needsUpdate = true;
+}

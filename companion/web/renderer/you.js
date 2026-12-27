@@ -171,7 +171,7 @@ export class You {
     if (ANSWER[name] && !this.her.busy && !this.them.going) { clearTimeout(this.answer); this.answer = setTimeout(() => { if (!this.her.busy) this.perform(ANSWER[name]); }, 900); }
     return true;
   }
-  act(name) { return isRecorded(name) ? recorded(name) : from(this.body, LIBRARY[name]); }
+  act(name) { return isRecorded(name) && this.body.acting?.can(name) ? recorded(name) : from(this.body, LIBRARY[name]); }
   say(text) { this.body?.say(text.slice(0, 140)); }
   sit(seat) {
     if (!this.body) return; if (this.seated) { this.standUp(); return; }
@@ -185,7 +185,7 @@ export class You {
   // ---- what she does about it ----
   // Her moves are written for someone standing in the middle of the room facing the camera. Here they start from where she is.
   perform(action) {
-    const b = this.her, w = this.them, y = this.spot;
+    const b = this.her, w = this.them, y = this.spot; b.others = y ? [y, ...this.others] : this.others;
     if (action === 'STOP') { this.follows = false; w.halt(); b.stop(); return; }
     if (!y && !(this.aside && action === 'sit')) { this.follows = false; w.halt(); if (action === 'REST') b.relax(); else b.play(action); return; }
     if (action === 'REST') { w.halt(); b.relax(); stay(b); return; }
@@ -226,13 +226,14 @@ export class You {
 
   // ---- keys, clicks and taps ----
   listen() {
-    const KEYS = { KeyW: 'ahead', KeyS: 'back', KeyA: 'left', KeyD: 'right', ShiftLeft: 'run', ShiftRight: 'run' }, typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || !!document.querySelector('dialog[open]');
+    this.keyFor = code => KEYS[code]; // the user can put these on other keys, see web/wiring.js
+    const KEYS = { KeyW: 'ahead', KeyS: 'back', KeyA: 'left', KeyD: 'right', ShiftLeft: 'run', ShiftRight: 'run', KeyE: 'sit' }, typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || !!document.querySelector('dialog[open]');
     addEventListener('keydown', e => {
       if (!this.body || typing() || e.ctrlKey || e.metaKey || e.altKey || !this.playing()) return;
-      if (KEYS[e.code]) { this.keys.add(KEYS[e.code]); if (e.code.startsWith('Key')) e.preventDefault(); }
-      else if (e.code === 'KeyE' && !e.repeat) { e.preventDefault(); this.sit(); }
+      const does = this.keyFor(e.code); if (!does) return;
+      if (does !== 'run') e.preventDefault(); if (does !== 'sit') this.keys.add(does); else if (!e.repeat) this.sit();
     });
-    addEventListener('keyup', e => this.keys.delete(KEYS[e.code]));
+    addEventListener('keyup', e => this.keys.delete(this.keyFor(e.code)));
     addEventListener('blur', () => this.keys.clear()); document.addEventListener('focusin', () => { if (typing()) this.keys.clear(); });
     // A click that isn't a drag walks there. A double click runs.
     let from = null; const c = this.canvas;

@@ -13,7 +13,7 @@ Shortcuts taken for the first version: built-in moves written by hand, no voice 
 
 ## Browser version
 
-Movement: gestures, emotes, idling, talking, walking and sitting play recordings of real people (`web/motions.json`). `src/scenes.js` says which recording and face go with what, `src/renderer/acting.js` chooses between them, `src/renderer/clips.js` plays and blends them, and `src/renderer/body.js` adds looking, reaching, planted feet, face and described moves on top. To change the set, edit `motion/clips.txt` and run `motion/convert.py` (its first lines explain how). Without `motions.json` she falls back to computed moves.
+Movement: gestures, emotes, idling, talking, walking and sitting play recordings of real people (`web/motions.json`). `src/scenes.js` says which recording and face go with what, `src/renderer/acting.js` chooses between them, `src/renderer/clips.js` plays and blends them, and `src/renderer/body.js` adds looking, reaching, planted feet, face and described moves on top. To change the set, edit `motion/clips.txt` and run `motion/convert.py` (its first lines explain how). Acrobatics, jumps and salsa come from Carnegie Mellon's motion capture database by way of `motion/cmu.py`; those names start with `c_`. Without `motions.json` she falls back to computed moves.
 
 `web/` is the page published as the Claude artifact "Companion". `sh build-web.sh` copies the shared files (`moves.js`, `prompts.js`, `body.js`, `look.js`, `camera.js`, `room.js` and the rest of `src/renderer`) into it before publishing. `web/mind.js` does chat, movement commands and memory with the viewer's own Claude account and their private storage, so no API key is needed.
 
@@ -42,6 +42,15 @@ The store's parts:
 - `MOODS` in `src/renderer/room.js` holds the lights sold as rooms.
 
 `web/photo.js` is photo mode, opened from the Photo button. It hides everything outside `#stage`, holds her in a pose, and draws the framed part of the view again at 2400 pixels when the shutter is pressed. Its styles are settings on `Film` (`finish()` in `film.js`). Photos show only the 3D scene, and are saved to the user's device through the `downloads` capability, or as a normal download outside claude.ai. To add a pose, add a line to `POSES`; expressions come from `EXPRESSIONS` by themselves.
+
+## Settings, shortcuts, tutorial and reset
+
+- `web/settings.js` lists every setting. Graphics stay in the browser, because they belong to the device. The rest follows the user, in their own `settings` document. To add one, add a line there and a `settings.watch()` in `web/wiring.js`; a setting nothing works behind isn't shown. `web/options.js` is the screen. It is called `options` because claude.ai keeps `#settings` for itself.
+- `web/keys.js` holds the shortcuts, which users can change. They rest while someone types, in a dialog, or with Ctrl, Alt or Command held.
+- `web/tour.js` runs the tutorial, on a first visit or from Help and about. Its steps are in `web/wiring.js`.
+- `web/vault.js` does backup, reset and undo. `PARTS` is the one list of what the page stores: a new list under `lists/` or a new browser storage key must be added there, while a single document beside `wallet` is found by itself. An erase first writes a copy to `lists/trash`, and goes no further if that fails. If it fails part way it puts everything back. Nothing else can write until the page reloads, and the copy can be undone for seven days.
+- Mira can open these screens with a hidden `[[open: …]]` tag, but only the user can erase anything, by typing a word and confirming again.
+- claude.ai's voice has no volume, so there is no slider for it.
 
 ## Blackjack
 
@@ -83,6 +92,14 @@ Everything in it is made here, with no outside models or pictures. `room/city.py
 `web/activities.js` holds what she and the user can do together: make a drink, cook, look at the city, read, water the plants, watch a film, draw, stretch, and play rock paper scissors. Each starts from the Do button, a click on its object, or a request in chat (`asked()`), and each is one async function that waits on the 3D clock and can be stopped at any point. While one is going on, `describe()` tells her what is happening, so she can talk about it; she can start one herself with a hidden `[[do: ...]]` tag. Finishing one sends a `companion:did` event, which achievements use.
 
 `web/renderer/hands.js` puts her hands and eyes where the work is, `things.js` makes the objects, and `pictures.js` has the drawings and the three short silent films, all made here. The reading texts are in the public domain. If you move furniture, check the places to stand in `ACTIVITIES`; the tests check them against the floor plan with everything from the store out.
+
+## Going out
+
+"Go out" on the page, or asking her in chat, takes the two of you to a beach at sunset or a rooftop café at dusk. Everything there is made here, with no outside models or pictures.
+
+    python places/sky.py /tmp/places && python places/beach.py /tmp/places web/beach && python places/cafe.py /tmp/places web/cafe
+
+`places/` paints the skies, models each place in Blender and bakes its light (add `--draft` for a quick look). `src/renderer/places.js` fetches a place when someone goes there, puts the apartment and its light away, and frees the memory on leaving. `beach.js` and `cafe.js` draw them: the sea, the wind, the fire and the candles are worked out in shaders. In both, her seat stands where the sofa stands at home, so sitting works the same way. At the café, the bar melts away when the camera looks in from behind it, so the camera stays free. `web/outings.js` holds the requests that are acted on at once and what she is told about where she is; she can take you somewhere herself with a hidden `[[go: beach]]` tag. Other parts of the page can use `place.id` and `onPlace(fn)`.
 
 ## Ruby
 
