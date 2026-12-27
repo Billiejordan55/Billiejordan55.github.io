@@ -43,6 +43,15 @@ The store's parts:
 
 `web/photo.js` is photo mode, opened from the Photo button. It hides everything outside `#stage`, holds her in a pose, and draws the framed part of the view again at 2400 pixels when the shutter is pressed. Its styles are settings on `Film` (`finish()` in `film.js`). Photos show only the 3D scene, and are saved to the user's device through the `downloads` capability, or as a normal download outside claude.ai. To add a pose, add a line to `POSES`; expressions come from `EXPRESSIONS` by themselves.
 
+## Settings, shortcuts, tutorial and reset
+
+- `web/settings.js` lists every setting. Graphics stay in the browser, because they belong to the device. The rest follows the user, in their own `settings` document. To add one, add a line there and a `settings.watch()` in `web/wiring.js`; a setting nothing works behind isn't shown. `web/options.js` is the screen. It is called `options` because claude.ai keeps `#settings` for itself.
+- `web/keys.js` holds the shortcuts, which users can change. They rest while someone types, in a dialog, or with Ctrl, Alt or Command held.
+- `web/tour.js` runs the tutorial, on a first visit or from Help and about. Its steps are in `web/wiring.js`.
+- `web/vault.js` does backup, reset and undo. `PARTS` is the one list of what the page stores: a new list under `lists/` or a new browser storage key must be added there, while a single document beside `wallet` is found by itself. An erase first writes a copy to `lists/trash`, and goes no further if that fails. If it fails part way it puts everything back. Nothing else can write until the page reloads, and the copy can be undone for seven days.
+- Mira can open these screens with a hidden `[[open: …]]` tag, but only the user can erase anything, by typing a word and confirming again.
+- claude.ai's voice has no volume, so there is no slider for it.
+
 ## Blackjack
 
 Mira sits at a table and deals, for the same play money as the store (`web/wallet.js`), never real money. `web/blackjack.js` holds the rules, `web/renderer/cards.js` draws the table, cards and chips, and `web/table.js` runs the game: buttons, spoken or typed moves (`heard()`), her hands, and what her chat is told about the hand. The code shuffles, deals and scores; her chat replies never decide a card. A bet is taken when cards are dealt and paid before the hand is acted out, and an unfinished hand is kept in the browser. `PLACE` in `cards.js` says where the table and the player's stool stand. She is moved only through `Body` (its reach joints), so another character with the same body class can deal too.

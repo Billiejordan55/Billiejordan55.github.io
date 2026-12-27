@@ -177,7 +177,7 @@ export class Wiring {
       ...($('mic').hidden ? [] : [{ at: '#mic', title: 'Or talk out loud', text: `Press Talk once and it stays on, so you can go back and forth. Press it again to stop.${phone ? '' : ` The shortcut is ${key('talk')}.`}` }]),
       { at: '[data-go=memories]', title: 'What she knows', text: 'See everything she remembers about you, add to it, or make her forget something.' },
       { at: '[data-go=profile]', title: 'Make her yours', text: 'Her name and personality are up to you. You can also just tell her how you want her to be.' },
-      { at: '[data-go=store]', title: 'Change the room', text: 'New looks for her place. Coins are play money: nothing here costs real money.' },
+      { at: '[data-go=store]', title: 'Things for her and her place', text: 'Decorate, dress her up or give her something. Coins are play money: nothing here costs real money.' },
       { at: getComputedStyle($('nav-settings')).display === 'none' ? '[data-go=profile]' : '#nav-settings', title: 'Settings', text: `Graphics, sound, text size and${phone ? '' : ' shortcuts and'} your data are ${getComputedStyle($('nav-settings')).display === 'none' ? 'in Settings, at the top of Profile' : 'in here'}. This tutorial is there too, under Help and about.` },
     ];
   }
