@@ -72,7 +72,7 @@ def lamp(x, y, z, r, colour, watts):
 def world(panorama, strength=1.):
     """Lights the scene with one of the painted skies: a linear picture, top row straight up, the middle column looking along -z."""
     small = cv2.resize(panorama.astype(np.float32), (1024, 512), interpolation=cv2.INTER_AREA); im = bpy.data.images.new('sky', 1024, 512, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(np.dstack([small, np.ones((512, 1024), np.float32)])[::-1].astype(np.float32).ravel())
-    w = bpy.context.scene.world; w.use_nodes = True; t = w.node_tree; e = t.nodes.new('ShaderNodeTexEnvironment'); e.image = im; m = t.nodes.new('ShaderNodeMapping'); c = t.nodes.new('ShaderNodeTexCoord'); m.vector_type = 'POINT'; m.inputs['Rotation'].default_value = (0, 0, 0)
+    w = bpy.context.scene.world; w.use_nodes = True; t = w.node_tree; e = t.nodes.new('ShaderNodeTexEnvironment'); e.image = im; m = t.nodes.new('ShaderNodeMapping'); c = t.nodes.new('ShaderNodeTexCoord'); m.vector_type = 'POINT'; m.inputs['Rotation'].default_value = (0, 0, -math.pi / 2)
     t.links.new(c.outputs['Generated'], m.inputs[0]); t.links.new(m.outputs[0], e.inputs[0]); t.links.new(e.outputs[0], t.nodes['Background'].inputs[0]); t.nodes['Background'].inputs[1].default_value = strength; return w
 
 # ---- baking ----

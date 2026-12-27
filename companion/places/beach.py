@@ -33,9 +33,8 @@ def heights(xs, zs):
 @njit(parallel=True, cache=True, fastmath=True)
 def coast(W, H, rows, top, sun):
     out = np.zeros((rows, W, 5), np.float32) # colour, how much of it, distance
-    def_ = 0
     for i in prange(W):
-        az = ((i + .5) / W - .5) * 2 * math.pi; dx, dz = math.sin(az), -math.cos(az); best = -9.0; j = rows - 1; t = 90.0
+        az = ((i + .5) / W - .5) * 2 * math.pi; dx, dz = math.sin(az), -math.cos(az); best = -9.0; j = rows - 1; t = 90.0; first = True
         while t < 5200 and j >= 0:
             x, z = dx * t, dz * t; deg = az * 57.2958
             # Land: a headland reaching out on the left, low hills all along behind.
@@ -43,16 +42,17 @@ def coast(W, H, rows, top, sun):
             head = max(head, .62 * smooth(-900, -1500, x) * smooth(-2600, -600, z) * smooth(300, 0, z))
             hills = smooth(40, 420, z) * (.35 + .65 * smooth(60, 900, z))
             n = fbm(x / 520, 0, z / 520, 31, 7); r = fbm(x / 150, 0, z / 150, 47, 6)
-            h = head * (60 + 260 * max(0.0, n - .22) + 26 * (r - .5)) + hills * (18 + 230 * max(0.0, n - .30) + 14 * (r - .5)) - 3
+            h = head * (42 + 190 * max(0.0, n - .22) + 26 * (r - .5)) + hills * (12 + 170 * max(0.0, n - .30) + 14 * (r - .5)) - 3
             e = math.atan2(h - 1.6 - t * t / 1.27e7, t)
             if h > 0 and e > best:
                 hx = 0.0; d = 5.0 + t * .003
-                def_h = h; best = e
+                best = e
                 # How the slope faces the sun, from nearby heights.
                 g = (fbm((x + sun[0] * d) / 150, 0, (z + sun[2] * d) / 150, 47, 6) - r) * 40 / d * 2.0 + (fbm((x + sun[0] * 40) / 520, 0, (z + sun[2] * 40) / 520, 31, 6) - n) * 260 / 40 * 1.5
-                lit = min(1.0, max(0.0, .30 - g * 1.6)); green = smooth(.40, .56, fbm(x / 40, 0, z / 40, 55, 5) + .10 * smooth(2, 30, h)); rockc = .8 + .5 * fbm(x / 14, h / 6, z / 14, 61, 5)
-                cr = (.20 * rockc) * (1 - green) + .060 * green * rockc; cg = .155 * rockc * (1 - green) + .070 * green * rockc; cb = .115 * rockc * (1 - green) + .030 * green * rockc
+                lit = min(1.0, max(0.0, .30 - g * 1.6)); green = smooth(.30, .50, fbm(x / 40, 0, z / 40, 55, 5) + .10 * smooth(2, 30, h)); rockc = .8 + .5 * fbm(x / 14, h / 6, z / 14, 61, 5)
+                cr = (.14 * rockc) * (1 - green) + .034 * green * rockc; cg = .105 * rockc * (1 - green) + .040 * green * rockc; cb = .078 * rockc * (1 - green) + .020 * green * rockc
                 row = int((top - e) / math.pi * H)
+                if first: j = min(rows - 1, int((top + (1.6 + t * t / 1.27e7) / t) / math.pi * H)) if x < 0 and z < 0 else rows - 1; first = False
                 while j >= max(row, 0):
                     out[j, i, 0] = cr * (.55 + lit * 2.6); out[j, i, 1] = cg * (.60 + lit * 1.75); out[j, i, 2] = cb * (.78 + lit * .95); out[j, i, 3] = 1; out[j, i, 4] = t; j -= 1
             t *= 1.0035
@@ -60,7 +60,7 @@ def coast(W, H, rows, top, sun):
 if do('sky'):
     rows, top = int(H * .055), .045 * math.pi; r0 = int(H * (.5 - .045)); sun = np.array([math.sin(SUN[0]) * math.cos(SUN[1]), math.sin(SUN[1]), -math.cos(SUN[0]) * math.cos(SUN[1])])
     big = coast(W * 2, H * 2, rows * 2, top, sun); c = cv2.resize(big[..., :3] * big[..., 3:4], (W, rows), interpolation=cv2.INTER_AREA); a = cv2.resize(big[..., 3], (W, rows), interpolation=cv2.INTER_AREA)[..., None]; far = cv2.resize(big[..., 4], (W, rows), interpolation=cv2.INTER_NEAREST)[..., None]
-    haze = sky[int(H * .492)][None]; k = np.exp(-far / 2600); part = sky[r0:r0 + rows]; sky[r0:r0 + rows] = part * (1 - a) + (c * k + haze * .82 * (1 - k) * a)
+    haze = cv2.GaussianBlur(np.hstack([sky[int(H * .492)][None]] * 3), (0, 0), 90, sigmaY=.1)[:, W:2 * W]; k = np.exp(-far / 1500); part = sky[r0:r0 + rows]; sky[r0:r0 + rows] = part * (1 - a) + (c * k + haze * .82 * (1 - k) * a)
     sky[r0 + rows:] = np.array([.16, .13, .10]); keep = int(H * .54); save(sky[:keep], f'{OUT}/sky.webp', 4.0, 86)
     np.save(f'{TMP}/beach-all.npy', sky.astype(np.float16)); cv2.imwrite(f'{TMP}/coast.jpg', (np.clip(sky[int(H * .40):keep, ::-1][:, ::-1][..., ::-1], 0, 1) ** (1 / 2.2) * 255).astype(np.uint8))
 
@@ -114,19 +114,19 @@ if do('sea'):
 if not do('things'): sys.exit()
 # ---- the things on the sand ----
 S = reset()
-mat('drift', (.20, .165, .135), (.47, .41, .35), (1.6, 34, 34), 9, .85, bump=.012, warp=.6); mat('driftend', (.24, .18, .13), (.42, .33, .25), (20, 20, 20), 6, .9, bump=.004); mat('stone', (.115, .105, .10), (.27, .25, .235), (6, 6, 6), 12, .8, bump=.012); mat('rock', (.10, .085, .072), (.26, .215, .175), (2.2, 2.2, 5), 14, .8, bump=.03)
+mat('drift', (.20, .165, .135), (.47, .41, .35), (1.6, 34, 34), 9, .85, bump=.012, warp=.6); mat('drift2', (.20, .165, .135), (.47, .41, .35), (30, 1.7, 30), 9, .85, bump=.012, warp=.6); mat('driftend', (.24, .18, .13), (.42, .33, .25), (20, 20, 20), 6, .9, bump=.004); mat('stone', (.115, .105, .10), (.27, .25, .235), (6, 6, 6), 12, .8, bump=.012); mat('rock', (.10, .085, .072), (.26, .215, .175), (2.2, 2.2, 5), 14, .8, bump=.03)
 mat('char', (.008, .007, .007), (.05, .045, .042), (14, 14, 14), 6, .95, bump=.01); mat('ash', (.10, .095, .09), (.26, .25, .24), (18, 18, 18), 8, 1, bump=.01); mat('trunk', (.11, .085, .065), (.27, .22, .175), (12, 12, 5), 9, .92, bump=.012); mat('nut', (.13, .085, .03), (.23, .16, .06), (9, 9, 9), 4, .7)
 mat('rug1', (.52, .46, .38), (.62, .56, .47), (90, 90, 90), 2, 1, bump=.002); mat('rug2', (.30, .075, .05), (.38, .10, .065), (90, 90, 90), 2, 1, bump=.002); mat('rug3', (.055, .12, .135), (.08, .16, .175), (90, 90, 90), 2, 1, bump=.002)
 mat('wicker', (.17, .10, .045), (.34, .215, .105), (120, 120, 60), 2, .8, bump=.006); mat('board', (.70, .66, .57), (.76, .72, .64), (3, 3, 3), 3, .28); mat('stripe', (.05, .17, .19), (.06, .19, .21), (3, 3, 3), 3, .28); mat('brass', (.32, .20, .08), (.45, .30, .13), (5, 5, 5), 5, .35, .9); mat('ceramic', (.55, .51, .45), (.66, .61, .54), (6, 6, 6), 3, .45); mat('cloth', (.60, .55, .47), (.70, .65, .57), (60, 60, 60), 3, 1, bump=.002); mat('fruit', (.45, .06, .03), (.62, .22, .05), (12, 12, 12), 3, .4)
 
-def log(ax, az, bx, bz, r, seed, up=0, dip=.0):
+def log(ax, az, bx, bz, r, seed, m='drift', up=0):
     q = random.Random(seed); n = 26; pts, rs = [], []
     for i in range(n): t = i / (n - 1); s = math.sin(t * math.pi); pts.append((ax + (bx - ax) * t + math.sin(t * 5 + seed) * .035, r * .72 + up + .012 * math.sin(t * 9 + seed), az + (bz - az) * t + math.sin(t * 4 + seed * 2) * .05)); rs.append(r * (1.06 - .16 * t + .05 * math.sin(t * 11 + seed)) * (1 if 0 < i < n - 1 else .93))
-    o = tube('drift', pts, rs, 22, lambda i, a: 1 + .035 * math.sin(a * 3 + i * .22 + seed) + .02 * math.sin(a * 7 - i * .4)); rough_up(o, .035, .11, 1); return pts
+    o = tube(m, pts, rs, 22, lambda i, a: 1 + .035 * math.sin(a * 3 + i * .22 + seed) + .02 * math.sin(a * 7 - i * .4)); rough_up(o, .035, .11, 1); return pts
 # Her log takes the place of the sofa, so she sits down in the same way: top at 0.44, front near z = -1.95 (app: SEAT)
 log(-1.45, -2.30, 1.35, -2.22, .262, 1); tube('drift', [(-1.1, .30, -2.38), (-1.32, .58, -2.62), (-1.38, .86, -2.70), (-1.56, 1.05, -2.82)], [.075, .055, .038, .012], 10); tube('drift', [(-1.37, .74, -2.67), (-1.25, .92, -2.80), (-1.22, 1.02, -2.92)], [.03, .02, .007], 8)
 # The fire, with a shorter log facing it
-F = (1.95, -.75); log(2.78, -.95, 3.32, .42, .245, 5); log(-3.3, 2.75, -2.0, 3.3, .13, 9)
+F = (1.95, -.75); log(2.78, -.95, 3.32, .42, .245, 5, 'drift2'); log(-3.3, 2.75, -2.0, 3.3, .13, 9)
 for i in range(11): a = i / 11 * 6.283 + rnd.uniform(-.1, .1); rock('stone', F[0] + math.cos(a) * .43, .035, F[1] + math.sin(a) * .43, rnd.uniform(.085, .125), i)
 cyl('ash', F[0], -.02, F[1], .36, .035, 32)
 for i in range(6): a = i * 1.05 + .2; tube('char' if i % 3 else 'drift', [(F[0] + math.cos(a) * .32, .05, F[1] + math.sin(a) * .32), (F[0] + math.cos(a) * .12, .19, F[1] + math.sin(a) * .12), (F[0] - math.cos(a) * .06, .33, F[1] - math.sin(a) * .06)], [.042, .038, .026], 9)
@@ -155,9 +155,9 @@ for sd in (1, -1):
 for i, (x, z, r_) in enumerate([(-6.6, -5.6, .62), (-7.6, -5.0, .42), (-7.5, -6.5, .85), (-6.0, -6.3, .26), (-9.0, -6.2, 1.1), (6.9, 4.9, .36), (7.4, 5.4, .22), (-5.7, -5.2, .16), (9.3, -6.9, .7), (10.4, -6.2, .45)]): rock('rock', x, ground(x, z) + r_ * .22, z, r_, 40 + i, 4)
 # Palms. The trunks are baked with everything else; the leaves are a mesh of their own, so that the wind can move them.
 PALMS = [(-5.1, -3.0, 6.4, 1.5, -.5, 1), (-6.3, -1.9, 7.6, .5, -1.4, 2), (6.5, -2.9, 5.8, -1.6, -.4, 3), (8.8, 6.6, 7.4, -.9, .6, 4), (-9.2, 6.0, 8.0, .8, -.6, 5)]  # app: BLOCKS
-leaf = []
+leaf, FRONDS, LIFTS = [], [], (1.15, .75, .35, -.05, -.5)  # five shapes of leaf, from upright to hanging, each placed many times
 def frond(top, a, lift, long, tone):
-    d = np.array([math.cos(a), 0, math.sin(a)]); p = np.array(top, float); e = lift; n = 26; q = random.Random(int(a * 1000)); step = long / n; roll = q.uniform(-.25, .25); spine = []
+    d = np.array([math.cos(a), 0, math.sin(a)]); p = np.array(top, float); e = lift; n = 26; q = random.Random(int(lift * 1000)); step = long / n; roll = q.uniform(-.25, .25); spine = []
     for i in range(n + 1): spine.append((p.copy(), e)); p += (d * math.cos(e) + np.array([0, math.sin(e), 0])) * step; e -= (.035 + .055 * (i / n)) * (1.2 + .4 * q.random())
     across = np.array([-d[2], 0, d[0]])
     for i in range(n): leaf.append((spine[i][0], spine[i + 1][0], across * .020 * (1 - i / n), i / n, tone * .8, 1)) # the stalk
@@ -172,7 +172,7 @@ for x, z, h, lx_, lz_, sd in PALMS:
     q = random.Random(sd); y0 = ground(x, z) - .15; n = 34; pts = [(x + lx_ * (i / n) ** 1.7, y0 + h * i / n, z + lz_ * (i / n) ** 1.7) for i in range(n + 1)]; tube('trunk', pts, [(.17 * (1 - .42 * i / n) + .10 * math.exp(-i / 2.2)) * (1 + .055 * (i % 2)) for i in range(n + 1)], 14); top = pts[-1]
     for i in range(7): a = i * .9 + sd; ball('nut', top[0] + math.cos(a) * .16, top[1] - .17 - .05 * (i % 2), top[2] + math.sin(a) * .16, .085, 1.15, 12)
     ball('trunk', top[0], top[1] - .02, top[2], .13, 1.3, 14)
-    for i in range(25): frond((top[0], top[1] + .04, top[2]), i * 2.39996 + q.uniform(-.2, .2), 1.15 - 1.75 * (i / 25) ** .85, q.uniform(2.3, 3.0), 1.0 - .35 * (i / 25))
+    for i in range(25): e = 1.15 - 1.75 * (i / 25) ** .85; FRONDS.append([round(float(top[0]), 3), round(float(top[1]) + .04, 3), round(float(top[2]), 3), round(i * 2.39996 + q.uniform(-.2, .2), 3), round(q.uniform(.9, 1.15), 3), round((1.0 - .35 * (i / 25)) * q.uniform(.85, 1.15), 3), int(np.argmin([abs(e - l) for l in LIFTS]))])
 things = join(PARTS)
 # Sand under it all, so its light bounces up. It is left out of the bake itself.
 me = bpy.data.meshes.new('s'); me.from_pydata([P(-60, -.003, 60), P(60, -.003, 60), P(60, -.003, -9), P(-60, -.003, -9)], [], [(0, 1, 2, 3)]); so = bpy.data.objects.new('s', me); S.collection.objects.link(so); mat('sandy', (.46, .37, .27)); me.materials.append(MATS['sandy'][0])
@@ -180,12 +180,13 @@ world(np.load(f'{TMP}/beach-all.npy'), 1.0)
 if '--look' in sys.argv: look(TMP, 'beach-look', [((-1, 1.7, 5.5), (0, 1.0, -3)), ((2.5, 1.5, 2.6), (-1.2, .3, -1.2))], 16)
 size = 1024 if DRAFT else 2048; save(bake(things, 'colour', size, 2), f'{OUT}/things.webp', 1.0, 86); save(bake(things, 'normal', size, 2) * 1.0, f'{OUT}/things-normal.webp', None, 86); save(calm(bake(things, 'light', 1024, 16 if DRAFT else 72)), f'{OUT}/things-light.webp', 4.0, 88)
 out = {'things': shape(things)}
-v, n_, c_, idx = [], [], [], []
-for a, b, w, t, tone, kind in leaf:
-    k = len(v); f = np.cross(b - a, w); f /= np.linalg.norm(f) + 1e-9; f *= np.sign(f[1]) or 1; w2 = w * (0.12 if kind == 2 else 1); v += [a - w, a + w, b + w2, b - w2]; n_ += [f] * 4; base = np.array([.095, .125, .032]) * tone if kind != 1 else np.array([.20, .19, .07]) * tone; c_ += [[*base, t]] * 4; idx += [k, k + 1, k + 2, k, k + 2, k + 3]
-v, n_, c_ = np.array(v, np.float32), np.array(n_), np.array(c_, np.float32); lo, hi = v.min(0), v.max(0); print('leaf triangles', len(idx) // 3)
-c_[:, :3] = encode(c_[:, :3], 1)
-out['leaves'] = {'lo': lo.tolist(), 'size': (hi - lo).tolist(), 'position': b64(np.round((v - lo) / (hi - lo) * 65535).astype(np.uint16)), 'normal': b64(np.round(np.c_[n_, np.zeros(len(n_))] * 127).astype(np.int8)), 'colour': b64(np.round(c_.clip(0, 1) * 255).astype(np.uint8)), 'index': b64(np.array(idx, np.uint32))}
+out['fronds'] = FRONDS; out['leaves'] = []
+for lift in LIFTS:
+    leaf.clear(); frond((0, 0, 0), 0, lift, 2.6, 1); v, n_, c_, idx = [], [], [], []
+    for a, b, w, t, tone, kind in leaf:
+        k = len(v); f = np.cross(b - a, w); f /= np.linalg.norm(f) + 1e-9; f *= np.sign(f[1]) or 1; w2 = w * (0.12 if kind == 2 else 1); v += [a - w, a + w, b + w2, b - w2]; n_ += [f] * 4; base = (np.array([.095, .125, .032]) if kind != 1 else np.array([.20, .19, .07])) * tone; c_ += [[*base, t]] * 4; idx += [k, k + 1, k + 2, k, k + 2, k + 3]
+    v, n_, c_ = np.array(v, np.float32), np.array(n_), np.array(c_, np.float32); lo, hi = v.min(0), v.max(0); c_[:, :3] = encode(c_[:, :3], 1)
+    out['leaves'].append({'lo': lo.tolist(), 'size': (hi - lo).tolist(), 'position': b64(np.round((v - lo) / (hi - lo) * 65535).astype(np.uint16)), 'normal': b64(np.round(np.c_[n_, np.zeros(len(n_))] * 127).astype(np.int8)), 'colour': b64(np.round(c_.clip(0, 1) * 255).astype(np.uint8)), 'index': b64(np.array(idx, np.uint32))})
 # The lie of the land, close together near the middle and wide apart far off.
 xs = np.sinh(np.linspace(-1, 1, 161) * 4.2); xs = xs / xs[-1] * 420; zs = np.concatenate([np.linspace(-26, 8, 70), 8 + (np.linspace(0, 1, 71)[1:] ** 2.2) * 190]); y = heights(xs, zs)
 out['land'] = {'x': xs.round(3).tolist(), 'z': zs.round(3).tolist(), 'lo': float(y.min()), 'size': float(y.max() - y.min()), 'y': b64(np.round((y - y.min()) / (y.max() - y.min()) * 65535).astype(np.uint16))}
