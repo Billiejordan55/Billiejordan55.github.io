@@ -320,7 +320,7 @@ for f in bm.faces: f.smooth = True
 me = bpy.data.meshes.new('buttons'); bm.to_mesh(me); bm.free(); buttons = bpy.data.objects.new('buttons', me); scene.collection.objects.link(buttons); weigh(buttons)
 
 # ---- hair (hair.py) ----
-hair = grow_long(head, [shell, collar])
+hair = grow_long(head, [shell, collar], tied=True)
 
 # ---- materials, binding, export ----
 sets = [(head, material('skin', map='face.png', normal='face_normal.png', rough=.5)), (hands, material('hands', map='hands.png', normal='hands_normal.png', rough=.5)),

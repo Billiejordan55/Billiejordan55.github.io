@@ -639,7 +639,7 @@ export class Body {
     this.blink = Math.max(0, this.blink - dt / 0.2);
     const lid = Math.sin(this.blink * Math.PI);
     this.eyesClosed += ((this.gazeName === 'closed' ? 1 : 0) - this.eyesClosed) * Math.min(1, dt * 10);
-    for (const s of ['Left', 'Right']) out[`eyeBlink${s}`] = clamp(Math.max(out[`eyeBlink${s}`] ?? 0, 0.1 + lid * 0.9, this.eyesClosed), 0, 1);
+    for (const s of ['Left', 'Right']) out[`eyeBlink${s}`] = clamp(Math.max(out[`eyeBlink${s}`] ?? 0, 0.17 + lid * 0.83, this.eyesClosed), 0, 1);
     if (T > this.saccadeAt) { this.saccade = [(Math.random() - 0.5) * 5, (Math.random() - 0.5) * 3]; this.saccadeAt = T + 0.8 + Math.random() * 2.2; }
 
     // Looking at the viewer: turn the eyes back by however far the head has turned from the camera.

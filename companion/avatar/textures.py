@@ -20,7 +20,7 @@ for cx, cy in ((.2575, .387), (.7475, .387)):
 y, x = np.mgrid[0:2048, 0:2048].astype(np.float32); blur = lambda a, s: gaussian_filter(a, (s, s, 0) if np.ndim(a) == 3 else s)
 soft = blur(f, 11); warm = soft[..., 0] - soft[..., 1] * 1.28; part = ((soft[..., 0] > .50) & (soft[..., 0] - soft[..., 2] > .10) & ((warm < .10) | ((np.abs(x - 1024) < 75) & (y > 520) & (y < 700)))).astype(np.float32)
 part *= 1 - np.clip(1.6 * np.exp(-((x - 1024) / 120) ** 4 - ((y - 838) / 52) ** 4), 0, 1); part[(x < 290) & (y > 1190) | (x < 620) & (y > 1480)] = 0; part = blur(part, 5) * part
-low = blur(f * part[..., None], 42) / (blur(part, 42)[..., None] + 1e-3); TONE = np.array([.870, .682, .575], np.float32); spots = blur(f, 1.6) - blur(f, 15)
+low = blur(f * part[..., None], 42) / (blur(part, 42)[..., None] + 1e-3); TONE = np.array([.775, .550, .420], np.float32); spots = blur(f, 1.6) - blur(f, 15)
 f = np.clip(f + part[..., None] * ((TONE - low) * .82 - spots * .72), 0, 1)
 save(f, 'face.png')
 n = np.asarray(src('head_normal').convert('RGB'), np.float32) / 255; k = (.55 * np.exp(-((x - 1024) / 420) ** 6 - ((y - 740) / 420) ** 6))[..., None]; save(n * (1 - k) + np.array([.5, .5, 1], np.float32) * k, 'face_normal.png')
@@ -39,7 +39,7 @@ a = src('opacity_color').convert('RGBA'); al = np.asarray(a)[..., 3]; z = np.zer
 # Eye: polar layout, centre = pupil, edge = back of the eyeball (radius .5 = 180 degrees).
 n = 1024; y, x = np.mgrid[0:n, 0:n] / (n - 1) - .5; r = np.hypot(x, y); t = np.arctan2(y, x); ang = r / .5 * 180
 noise = lambda s, sh=(n, n): (lambda q: (q - q.mean()) / q.std())(gaussian_filter(rng.standard_normal(sh).astype(np.float32), s, mode='wrap'))
-IR, PU = 27.5, 9.5
+IR, PU = 29.5, 10.5
 rays = gaussian_filter(rng.standard_normal((64, 1440)), (6, 1.1), mode='wrap'); rays += .7 * gaussian_filter(rng.standard_normal((64, 1440)), (14, 3), mode='wrap') * 2; rays /= rays.std()
 k = np.clip((ang - PU) / (IR - PU), 0, 1); ray = map_coordinates(rays, [k * 63, (t / (2 * np.pi) % 1) * 1439], order=1, mode='wrap')
 mix = lambda A, B, w: np.asarray(A, np.float32) * (1 - w[..., None]) + np.asarray(B, np.float32) * w[..., None]
@@ -57,7 +57,7 @@ save(mix(iris, scl, 1 / (1 + np.exp(-(ang - IR) / 1.0))), 'eye.png')
 
 # Hair: eight locks side by side, root at the top, dense to wispy.
 W, H = 256, 2048; img = np.zeros((H, W * 8, 4), np.float32)
-base = np.array([.175, .118, .084]); warm = np.array([.36, .245, .160])
+base = np.array([.120, .082, .062]); warm = np.array([.27, .180, .118])
 for c in range(8):
     dense = [330, 270, 210, 140, 90, 56, 30, 12][c]; layer = Image.new('RGBA', (W * 2, H), (0, 0, 0, 0)); cols = np.zeros((H, W, 3), np.float32); A = np.zeros((H, W), np.float32)
     lay = Image.new('L', (W * 2, H)); 

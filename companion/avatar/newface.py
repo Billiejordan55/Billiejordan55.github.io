@@ -9,10 +9,10 @@ from scipy.spatial import cKDTree
 
 # How far each MakeHuman shape is applied. '@' stands for left and right.
 DESIGN = {'caucasian-female-young': 1, 'universal-female-young-averagemuscle-averageweight': 1, 'female-young-averagemuscle-averageweight-idealproportions': .6,
-    'head-oval': .85, 'head-invertedtriangular': .45, 'head-fat-decr': .42, '@-cheek-bones-incr': .22, '@-cheek-volume-incr': .15, 'chin-width-decr': .70, 'chin-jaw-drop-decr': .45, 'chin-triangle': .35, 'chin-prominent-incr': .15,
-    'nose-scale-horiz-decr': .55, 'nose-scale-vert-decr': .15, 'nose-point-up': .20, 'nose-hump-decr': .5, 'nose-point-width-decr': .2, 'nose-nostrils-width-decr': .4, 'nose-width3-decr': .3, 'nose-volume-decr': .3, 'nose-scale-depth-decr': .2,
-    'mouth-lowerlip-volume-incr': .55, 'mouth-upperlip-volume-incr': .55, 'mouth-lowerlip-height-incr': .30, 'mouth-upperlip-height-incr': .12, 'mouth-trans-down': .25, 'mouth-angles-up': .75, 'mouth-cupidsbow-incr': .3, 'mouth-scale-horiz-incr': 0,
-    '@-eye-trans-in': .45, '@-eye-scale-incr': .60, '@-eye-height2-incr': .55, '@-eye-corner2-up': .55, 'eyebrows-trans-up': .4, 'eyebrows-angle-up': .3}
+    'head-oval': 1.0, 'head-invertedtriangular': .22, 'head-fat-decr': .42, '@-cheek-bones-incr': .25, '@-cheek-volume-incr': 0, 'chin-width-decr': .70, 'chin-jaw-drop-decr': .05, 'chin-triangle': .35, 'chin-prominent-incr': .15,
+    'nose-scale-horiz-decr': .25, 'nose-scale-vert-decr': .55, 'nose-point-up': .60, 'nose-septumangle-decr': .35, 'nose-hump-decr': .5, 'nose-point-width-incr': .1, 'nose-nostrils-width-decr': .6, 'nose-width3-decr': .3, 'nose-volume-decr': .3, 'nose-scale-depth-decr': .2,
+    'mouth-lowerlip-volume-incr': .75, 'mouth-upperlip-volume-incr': .75, 'mouth-scale-horiz-incr': .60, 'mouth-lowerlip-height-incr': .15, 'mouth-upperlip-height-incr': .30, 'mouth-angles-up': .60, 'mouth-cupidsbow-incr': .3,
+    '@-eye-scale-incr': .95, '@-eye-height2-incr': .30, '@-eye-corner2-up': .55, 'eyebrows-trans-up': .4, 'eyebrows-angle-up': .0}
 
 # The same places on the front of both faces (x, z): first on the Rocketbox head, then on MakeHuman's plain young woman scaled to the same eyes.
 PAIRS = [((.0152, 1.6095), (.0150, 1.6103)), ((.0330, 1.6168), (.0320, 1.6170)), ((.0240, 1.6152), (.0235, 1.6153)), ((.0412, 1.6150), (.0388, 1.6166)), ((.0474, 1.6100), (.0440, 1.6110)),
@@ -40,9 +40,13 @@ def makehuman(data, weights):
                 if p and p[0].isdigit(): V[int(p[0])] += np.array([float(x) for x in p[1:4]]) * k
     return np.c_[V[:, 0], -V[:, 2], V[:, 1]], F, G
 
-def small_jaw(P, narrow=.080, short=.0025):  # tapers the face from the cheekbones down and lifts the chin; the mouth keeps its width
+def small_jaw(P, narrow=.12, short=.003):  # tapers the face from the cheekbones down and lifts the chin; the mouth keeps its width
     x, y, z = P.T; back = (1 - smooth(.060, .105, y)); low = 1 - smooth(1.530, 1.545, z); w = (1 - smooth(1.532, 1.600, z)) * smooth(1.478, 1.506, z) * back * np.maximum(low, smooth(.016, .040, np.abs(x)))
     return np.c_[x * (1 - narrow * w), y, z + short * (1 - smooth(1.524, 1.548, z)) * smooth(1.482, 1.510, z) * back]
+
+def slim_head(P, k=.30):  # the base head is wide for its eyes: brings the temples, cheekbones and ears in, and leaves the features alone
+    x, y, z = P.T; t = np.maximum(0, np.abs(x) - .034)
+    return np.c_[x - np.sign(x) * k * t * t / (t + .012) * smooth(1.525, 1.575, z), y, z]
 
 class Face:
     def __init__(self, rest, tri, eyes, radius, data, design=DESIGN):  # radius: of her eyeballs
@@ -81,7 +85,7 @@ class Face:
     def warp(self, P): return P + np.linalg.norm(P[:, None] - self.S[None], axis=2) @ self.W[:-4] + np.c_[np.ones(len(P)), P] @ self.W[-4:]
     def __call__(self, P):
         P = np.array(P, float); d, i = self.near.query(P, k=4); w = 1 / (d + 1e-6) ** 2; out = self.warp(P) + (self.settle[i] * (w / w.sum(1)[:, None])[..., None]).sum(1)
-        out = small_jaw(out)
+        out = slim_head(small_jaw(out))
         for e in self.eyes:  # lids lie on the eyeball, never inside it
             v = out - e; r = np.linalg.norm(v, axis=1); k = (r < self.radius * 1.03) & (r > self.radius * .7) & (v[:, 1] < 0); out[k] = e + v[k] / r[k][:, None] * self.radius * 1.03
         return out

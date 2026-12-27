@@ -52,7 +52,8 @@ export class Lips {
     if (each > 1 && wider) for (const n of [...both('mouthStretch'), ...both('mouthDimple')]) { const m = this.name(n); if (S[m]) out[m] = clamp((out[m] ?? 0) + clamp(wider / each, -0.8, 0.8) * much / this.gain(n), -0.8, 1); }
     for (const n of both('mouthPress')) put(n, mouth.press * 0.3);
     // Whatever is still missing between the lips comes from lifting the top one and lowering the bottom one; anything extra is closed.
-    const want = mouth.gap * (1 - mouth.press) - 0.5 * mouth.press, missing = want - now('gap');
+    // Lips are round, so pressed ones have to overlap by a few millimetres before they look sealed.
+    const want = mouth.gap * (1 - mouth.press) - 3 * mouth.press, missing = want - now('gap');
     if (missing > 0 && want > 0) {
       const lift = Math.min(0.55, 0.25 + mouth.teeth * 0.6), u = 2 * size('mouthUpperUpLeft', 'gap'), l = 2 * size('mouthLowerDownLeft', 'gap');
       if (u > 1) for (const n of both('mouthUpperUp')) put(n, Math.min(0.7, missing * lift / u)); if (l > 1) for (const [i, n] of both('mouthLowerDown').entries()) put(n, Math.min(0.9, missing * (1 - lift) / l * (i ? 0.94 : 1.06)));
