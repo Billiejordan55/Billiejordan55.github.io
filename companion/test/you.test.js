@@ -16,7 +16,7 @@ test('two people never stand inside each other, and a blocked walk ends', () => 
   const w = new Walker(stand(0, 2, 180)), her = { x: 0, z: 0, r: 0.22 }; let done = 0; w.goTo(0, 0, { then: () => { done++; } });
   walk(w, 6, [her], () => assert.ok(Math.hypot(w.x, w.z) > 0.4)); assert.equal(done, 1); assert.equal(w.going, false);
 });
-test('steering against a wall stops there', () => { const w = new Walker(stand(3, 3, 90)); w.steer = { turn: 90, speed: 2.9 }; walk(w, 3); assert.ok(w.x < 3.77 && w.x > 3.7); });
+test('steering against a wall stops there', () => { const w = new Walker(stand(3, 4.3, 90)); w.steer = { turn: 90, speed: 2.9 }; walk(w, 3); assert.ok(w.x < 3.77 && w.x > 3.7); });
 test('a move written for the middle of the room starts from where she is, and ends there', () => {
   const at = stand(2, 1, 90), hug = from(at, LIBRARY.hug), end = hug.steps.at(-1).joints, get = (s, j) => s.joints.find(x => x.joint === j)?.value;
   assert.ok(Math.abs(get(hug.steps[0], 'body.x') - 2.5) < 1e-9 && Math.abs(get(hug.steps[0], 'body.z') - 1) < 1e-9); // she faces +x, so half a metre ahead is +x
@@ -38,5 +38,5 @@ test('both characters have every recording that has to be there', () => {
 test('another place brings its own floor and seats, and the apartment comes back', () => {
   setFloor({ blocks: { table: [-1, 1, -1, 1] }, bounds: [-10, 10, -10, 10], seats: [] }); assert.ok(isFree(8, 8) && !isFree(0, 0)); assert.equal(SEATS.length, 0);
   const w = new Walker(stand(-3, 0, 0)); w.goTo(3, 0); walk(w, 8, [], () => assert.ok(isFree(w.x, w.z, 0.2))); assert.ok(Math.abs(w.x - 3) < 0.1);
-  setFloor(); assert.ok(BLOCKS.sofa && SEATS.length === 3 && !isFree(8, 8));
+  setFloor(); assert.ok(BLOCKS.sofa && SEATS.some(s => s.id === 'bed-left') && !isFree(9, 9));
 });

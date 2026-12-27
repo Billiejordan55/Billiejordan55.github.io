@@ -146,6 +146,8 @@ export class FollowCamera {
     const back = Math.max(0, far - WHOLE); fog.near = this.fog.near + back; fog.far = this.fog.far + back;
   }
 
+  // Where the one being looked at stands, for the walls that make way for the view.
+  get subject() { return this.other && this.seen ? this.seen : this.walked ?? { x: 0, z: 0 }; }
   spot(name, out) { const b = this.body?.bones[name]; if (!b) return null; b.updateWorldMatrix(true, false); return out.setFromMatrixPosition(b.matrixWorld); }
 
   // When she walks toward or away from the viewer the camera stays put, so "come closer" really brings her closer.

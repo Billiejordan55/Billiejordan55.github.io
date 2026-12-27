@@ -13,7 +13,7 @@ Shortcuts taken for the first version: built-in moves written by hand, no voice 
 
 ## Browser version
 
-Movement: gestures, emotes, idling, talking, walking and sitting play recordings of real people (`web/motions.json`). `src/scenes.js` says which recording and face go with what, `src/renderer/acting.js` chooses between them, `src/renderer/clips.js` plays and blends them, and `src/renderer/body.js` adds looking, reaching, planted feet, face and described moves on top. To change the set, edit `motion/clips.txt` and run `motion/convert.py` (its first lines explain how). Without `motions.json` she falls back to computed moves.
+Movement: gestures, emotes, idling, talking, walking and sitting play recordings of real people (`web/motions.json`). `src/scenes.js` says which recording and face go with what, `src/renderer/acting.js` chooses between them, `src/renderer/clips.js` plays and blends them, and `src/renderer/body.js` adds looking, reaching, planted feet, face and described moves on top. To change the set, edit `motion/clips.txt` and run `motion/convert.py` (its first lines explain how). Acrobatics, jumps and salsa come from Carnegie Mellon's motion capture database by way of `motion/cmu.py`; those names start with `c_`. Without `motions.json` she falls back to computed moves.
 
 `web/` is the page published as the Claude artifact "Companion". `sh build-web.sh` copies the shared files (`moves.js`, `prompts.js`, `body.js`, `look.js`, `camera.js`, `room.js` and the rest of `src/renderer`) into it before publishing. `web/mind.js` does chat, movement commands and memory with the viewer's own Claude account and their private storage, so no API key is needed.
 
@@ -72,6 +72,14 @@ To rebuild the two characters: `python avatar/you.py <Rocketbox checkout> web/yo
 
 `avatar/` builds the character in Blender from the Microsoft Rocketbox avatars plus hair, eyes and a jacket made here: run `textures.py`, `face.py` (the close-up face pictures), `build.py`, then `pack.py`, then `node glb-to-gltf.mjs`. After that, set `CHARACTER_BYTES` in `web/app.js` to the size of `web/character.json`. `src/renderer/look.js` holds the lighting, `skin.js` how light behaves on her skin, eyes and hair, and `film.js` the camera finish. The face uses ARKit shape names plus `viseme_*`.
 
+## Her wardrobe
+
+The jacket is part of her model. Every other outfit is fetched when she first puts it on, and swapped for the last one in a single frame, so she is never seen changing. `web/goods.js` has each outfit's name, price and what people call it, `web/clothes.js` handles requests in chat and what she is told about her clothes, and `src/renderer/wardrobe.js` has the colours and the cloth material. What she wears is saved in the wallet, in the slot `outfit`. An outfit marked `reward` can't be bought: `wallet.grant(id)` gives it.
+
+- A new colour of something that exists needs only an entry in `OUTFITS` (wardrobe.js), one in `goods.js`, and a picture at `web/shop/<id>.webp`.
+- A new shape is cut in `wardrobe/pieces.py`, then `python wardrobe/build.py <Rocketbox checkout> web/character.json web/wardrobe <name>`. It needs Blender from pip (`bpy`), numpy, scipy and pillow. It stops with an error if skin that should always be covered would show.
+- The clothes are cut to her body, joints and neck. After changing any of these, run build.py again with no names. They hide the meshes named `brocade`, `buttons`, `trousers` and `hands`, and hang on the skeleton of the one named `skin`, so keep those names.
+
 ## Her lips
 
 `src/lipsync.js` turns words into speech sounds, gives each a length, and says where the mouth is at any moment, in millimetres (`mouthAt`). Neighbouring sounds share the mouth, lips round early for "oo", and always meet on m, b and p. English comes from `web/words.txt` (28,000 common words from the CMU Pronouncing Dictionary, leaving out those the spelling rules get right), other languages from spelling rules. `src/renderer/lips.js` measures how far each of the face's shapes moves the lips when she loads, and works out the weights from that, so a reshaped or new face with ARKit shape names needs no new numbers; for other names pass `names`.
@@ -80,18 +88,52 @@ Timing depends on the voice. claude.ai's voice gives no audio, so sound lengths 
 
 ## Her apartment
 
-Everything in it is made here, with no outside models or pictures. `room/city.py` renders the city as two panoramas, and `room/build.py` models the apartment in Blender, bakes its lighting, and writes `web/room/` (add `--draft` for a quick look). Each takes several minutes:
+Everything in it is made here, with no outside models or pictures. `room/city.py` renders the city as two panoramas, and `room/build.py` models the apartment in Blender, bakes its lighting, and writes `web/room/` (add `--draft` for a quick look, `--look` for pictures without baking, `--only=kitchen,games` for some of the rooms). The rooms take about 20 minutes in all:
 
     pip install bpy numpy pillow opencv-python-headless
     python room/city.py /tmp/room && python room/build.py /tmp/room web/room
 
-`src/renderer/room.js` draws it. The light on the room is already in its pictures, so only she and the floor use live lights. The rain, the view through the wet glass and the reflections are worked out in shaders. The sides of the room dissolve as the camera passes them, and the city goes all the way round outside. `ROOM` holds the size of the room and `SEAT` the sofa: keep both in step with `build.py`.
+`src/renderer/room.js` draws it. The light on the room is already in its pictures, so only she and the floor use live lights. The rain, the view through the wet glass and the reflections are worked out in shaders. The sides of the room dissolve as the camera passes them, and the city goes all the way round outside. `ROOM` holds the size of the living room and `SEAT` the sofa: keep both in step with `build.py`.
+
+### The rooms
+
+There are five: the living room, a kitchen, a bedroom, a balcony and a games room, joined by open doorways. The user walks anywhere, and the Do list, or asking her ("let's go to the balcony"), takes them both. She can suggest it herself with a hidden `[[room: ...]]` tag.
+
+- `room/rooms.py` models the four newer rooms, and each is baked into its own files. The living room loads first and the others follow one at a time. Phones shrink their pictures.
+- `ROOMS` in `room.js` holds the size of each. A wall between the camera and whoever it follows dissolves (`openSides`), and clicks and store objects follow the same answer (`goneAt`).
+- `floor.js` holds the furniture, the walls between the rooms, the doorways and the seats. The route finder goes through the doorways by itself.
+- `web/rooms.js`: where each of them stands in a room, what she knows about it, and which requests count as asking to go. `web/touchables-rooms.js`: what can be clicked there.
+- `arcades.js` draws the two arcade screens. The pool table, the darts and the arcade games are only scenery so far.
+- Outings, films, books and cards happen in the living room, and they go back there first.
+
+To add a room: model it in `rooms.py`, add its box to `ROOMS`, its furniture and walls to `floor.js`, a spot to `SPOTS`, and what can be clicked. `test/rooms.test.js` checks that everything can be reached.
 
 ### Things to do there
 
 `web/activities.js` holds what she and the user can do together: make a drink, cook, look at the city, read, water the plants, watch a film, draw, stretch, and play rock paper scissors. Each starts from the Do button, a click on its object, or a request in chat (`asked()`), and each is one async function that waits on the 3D clock and can be stopped at any point. While one is going on, `describe()` tells her what is happening, so she can talk about it; she can start one herself with a hidden `[[do: ...]]` tag. Finishing one sends a `companion:did` event, which achievements use.
 
 `web/renderer/hands.js` puts her hands and eyes where the work is, `things.js` makes the objects, and `pictures.js` has the drawings and the three short silent films, all made here. The reading texts are in the public domain. If you move furniture, check the places to stand in `ACTIVITIES`; the tests check them against the floor plan with everything from the store out.
+
+### Clicking anything
+
+Everything in the apartment, on the beach and at the café can be clicked or tapped, and so can Mira, Ruby and the user's own character. Mira looks at it, turns if it is behind her, makes a small move and says a line. Clicking a seat also sits the user down, the record player plays or stops the music, and what belongs to an activity starts it.
+
+- `web/touchables.js`: the list for each place: where a thing is (boxes in metres), the moves, and lines for when there is no line from the model. To make something new clickable, add an entry here.
+- `web/renderer/reach.js`: finds what is under the pointer. Each place is one large mesh, so its triangles are shared out over the boxes once, the first time someone points at something. Clicks therefore follow the real shapes, and the floor between them still means walking. It also draws the soft glow under the mouse. On a touch screen the glow is a short flash, and a tap within 10 pixels of something small counts as on it.
+- `web/react.js`: what she does about it. `mind.notice()` asks the quick model for a line of her own at most every 9 seconds, and the ready lines cover the rest. These lines are not saved in the chat, but she knows the last few when the user answers.
+- Boxes have to follow the scenery: `test/touchables.test.js` fails when a box no longer has anything in it.
+
+## Achievements
+
+`web/achievements.js` holds the list, what counts towards each, and its reward: play coins, or something from `goods.js`. Any part of the page reports what was done with `dispatchEvent(new CustomEvent('companion:did', { detail: { what, id } }))`. To add one, add a line to `ACHIEVEMENTS`. A reward that isn't in `goods.js` yet is remembered and handed over once it is. They are only for trying things: never for hours, days in a row or spending.
+
+## Going out
+
+"Go out" on the page, or asking her in chat, takes the two of you to a beach at sunset or a rooftop café at dusk. Everything there is made here, with no outside models or pictures.
+
+    python places/sky.py /tmp/places && python places/beach.py /tmp/places web/beach && python places/cafe.py /tmp/places web/cafe
+
+`places/` paints the skies, models each place in Blender and bakes its light (add `--draft` for a quick look). `src/renderer/places.js` fetches a place when someone goes there, puts the apartment and its light away, and frees the memory on leaving. `beach.js` and `cafe.js` draw them: the sea, the wind, the fire and the candles are worked out in shaders. In both, her seat stands where the sofa stands at home, so sitting works the same way. At the café, the bar melts away when the camera looks in from behind it, so the camera stays free. `web/outings.js` holds the requests that are acted on at once and what she is told about where she is; she can take you somewhere herself with a hidden `[[go: beach]]` tag. Other parts of the page can use `place.id` and `onPlace(fn)`.
 
 ## Ruby
 

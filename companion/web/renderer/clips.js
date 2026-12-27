@@ -1,4 +1,4 @@
-// Plays recorded human motion (motions.json, made by motion/convert.py from Microsoft Rocketbox's recordings, MIT).
+// Plays recorded human motion (motions.json, made by motion/convert.py from the recordings named in CREDITS.txt).
 // A name ending in ~ is that recording in a mirror, left for right.
 // Several recordings can play at once while one fades into the next; `pose` holds the blended result.
 export const plain = name => name.replace('~', '');
@@ -6,7 +6,7 @@ export class Clips {
   constructor(file) {
     this.bones = file.bones; this.list = file.clips; this.wide = 3 + 3 * file.bones.length;
     if (typeof file.data === 'string') { const raw = atob(file.data), bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i); this.data = new Int16Array(bytes.buffer); } else this.data = file.data; // unpack.js hands over the numbers themselves
-    this.beats = file.beats ?? {};
+    this.beats = file.beats ?? {}; this.travels = file.travels ?? [];
     this.twin = this.bones.map(b => this.bones.indexOf(b.startsWith('Left') ? b.replace('Left', 'Right') : b.replace('Right', 'Left')));
     this.pose = { hips: [0, 0.923, 0], turns: Object.fromEntries(this.bones.map(b => [b, [0, 0, 0, 1]])) };
     this.playing = []; this.q = new Float64Array(4 * this.bones.length); this.sum = new Float64Array(4 * this.bones.length);
@@ -56,6 +56,9 @@ export class Clips {
     const gap = B[i + 1] - B[i]; return [i + (t - B[i]) / gap, gap];
   }
 
+  // Where a recording that takes her somewhere has taken her so far, or null. Her hips leave this out, so that fading into the next recording doesn't drag her back.
+  get path() { const p = this.current; return p && this.travels.includes(plain(p.name)) ? this.gone : null; }
+
   update(dt) {
     let total = 0; const hips = [0, 0, 0], S = this.sum; S.fill(0);
     for (const p of this.playing) {
@@ -65,8 +68,8 @@ export class Clips {
     // The newest recording takes its full share and the ones before it split the rest.
     let rest = 1; const share = new Map(); for (const p of [...this.playing].reverse()) { const w = p.end === null ? Math.max(p.start, Math.min(1, p.age / p.fade)) : 1, k = p.end === null ? w * w * (3 - 2 * w) : 1; share.set(p, rest * k); rest *= 1 - k; }
     for (const p of this.playing) {
-      const w = share.get(p); if (w < 1e-4) continue; total += w;
-      const h = this.read(p.name, p.t, p.loop), q = this.q; for (let k = 0; k < 3; k++) hips[k] += h[k] * w;
+      const w = share.get(p); if (w < 1e-4 && p !== this.current) continue; total += w;
+      const h = this.read(p.name, p.t, p.loop), q = this.q; if (this.travels.includes(plain(p.name))) { if (p === this.current) this.gone = [h[0], h[2]]; h[0] = h[2] = 0; } for (let k = 0; k < 3; k++) hips[k] += h[k] * w;
       const near = p.last ?? Float64Array.from(this.bones.flatMap(b => this.pose.turns[b]));
       // A turn and its negative are the same turn. Each recording sticks to one of the two, or a joint could flip half way through a fade.
       for (let j = 0; j < q.length; j += 4) if (near[j] * q[j] + near[j + 1] * q[j + 1] + near[j + 2] * q[j + 2] + near[j + 3] * q[j + 3] < 0) for (let k = 0; k < 4; k++) q[j + k] *= -1;

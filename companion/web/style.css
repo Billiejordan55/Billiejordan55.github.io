@@ -23,8 +23,15 @@ input, textarea, select { width: 100%; min-height: 44px; padding: 10px 14px; bac
 #stage, #view, #shade { position: fixed; inset: 0; width: 100%; height: 100%; }
 #shade { pointer-events: none; background: linear-gradient(to left, #0c1316e6, #0c131680 var(--side), transparent calc(var(--side) + 220px)); }
 #loading { position: fixed; left: var(--mid-x, 50%); top: var(--mid-y, 50%); width: 260px; transform: translate(-50%, -50%); text-align: center; color: var(--quiet); }
-#views { position: fixed; left: calc(var(--rail) + 16px); bottom: 20px; display: flex; padding: 3px; background: #0c1316b3; border-radius: 25px; }
-#views button { background: none; min-height: 40px; padding: 4px 16px; color: var(--quiet); } #views button:hover { color: var(--silk); }
+#views { position: fixed; z-index: 3; left: calc(var(--rail) + 16px); bottom: 20px; } #open-more { background: #0c1316b3; } #open-more:hover, #open-more[aria-expanded=true] { background: var(--raised); }
+#more { position: absolute; left: 0; bottom: 52px; display: grid; width: max-content; min-width: 190px; max-height: calc(100vh - 110px); overflow-y: auto; padding: 6px; border-radius: 20px; background: #152024f7; } #more button { text-align: start; background: none; border-radius: 14px; } #more button:hover { background: var(--raised); }
+:is(.folded, .playing, .doing) #more { top: 52px; bottom: auto; }
+#places { position: fixed; left: calc(var(--rail) + 16px); bottom: 78px; z-index: 5; display: flex; gap: 6px; padding: 10px; background: var(--panel); border-radius: 24px; } #places button { padding: 6px 16px; font-size: 15px; } #places [aria-pressed=true] { background: none; border-color: var(--gold); }
+.folded #places, .playing #places { bottom: auto; top: 78px; }
+#cover { position: absolute; inset: 0; background: var(--night); opacity: 0; pointer-events: none; transition: opacity .5s ease; } #cover.on { opacity: 1; }
+body:not([data-place=home]).folded #log > * { text-shadow: 0 0 6px #000, 0 1px 3px #000; }
+body:not([data-place=home]) #hint { padding: 6px 12px; background: #0c1316a6; border-radius: 14px; color: var(--silk); }
+#going { position: fixed; left: var(--mid-x, 50%); top: 84px; transform: translateX(-50%); padding: 8px 18px; background: #0c1316cc; border-radius: 20px; pointer-events: none; } #going:empty { display: none; }
 
 #nav { position: fixed; inset: 0 auto 0 0; width: var(--rail); display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 8px; background: #0c1316b3; }
 #nav button { position: relative; display: grid; justify-items: center; gap: 3px; padding: 9px 0; border-radius: 14px; background: none; color: var(--quiet); font-size: 13px; }
@@ -39,12 +46,14 @@ input, textarea, select { width: 100%; min-height: 44px; padding: 10px 14px; bac
 #welcome .or { font-size: 15px; color: var(--quiet); text-align: center; } #welcome .sample { font-size: 14px; margin-top: 22px; }
 .ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; } .ways button { padding-inline: 6px; }
 [data-view=welcome] #welcome { display: flex; }
-[data-view=welcome] :is(#nav, #views, #chat-page) { display: none; }
+[data-view=welcome] :is(#nav, #views, #places, #going, #chat-page) { display: none; }
 [data-view=welcome] #shade { background: linear-gradient(to right, #0c1316f2, #0c1316b3 36vw, transparent 62vw); }
 
 /* Chat */
 #chat-page { position: fixed; inset: 0 0 0 auto; width: var(--side); display: flex; flex-direction: column; padding: 18px 20px 20px 0; }
 body:not([data-view=chat]) #chat-page { display: none; }
+/* The empty parts of the chat let clicks through to the room behind it. */
+#chat-page, #chat-page header, #chat-page h1, #log { pointer-events: none; } #chat-page > :not(header, #log), #chat-page header button, #log > * { pointer-events: auto; }
 #chat-page header { display: flex; align-items: center; gap: 6px; padding-bottom: 8px; }
 #chat-page h1 { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
 #chat-page header button { background: #0c131699; padding: 6px 14px; font-size: 14px; flex: none; } #chat-page header button:hover { background: var(--raised); }
@@ -126,10 +135,10 @@ body:not([data-view=chat]) #table { display: none; }
   /* A touch of transparency on purpose: Chromium can paint a second copy of a solid bar over the canvas. */
   #nav { inset: auto 0 0; width: auto; height: var(--bar); flex-direction: row; justify-content: space-around; padding: 3px 8px var(--sab); background: #0c1316fa; } #nav button { flex: 1; max-width: 110px; padding: 5px 0; }
   #nav button[aria-current] { background: none; color: var(--gold); }
-  #views, .folded #views { left: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; } #views button { padding: 4px 9px; font-size: 15px; }
+  #views, .folded #views { left: auto; right: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; } #more { left: auto; right: 0; top: 52px; bottom: auto; }
   #chat-page, .folded #chat-page { inset: auto 0 var(--bar); width: auto; max-width: none; height: 50%; padding: 0 14px 8px; } .folded #chat-page { height: auto; }
   #chat-page header, .folded #chat-page header { position: fixed; right: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); padding: 0; } #chat-page h1 { display: none; } #chat-page header button { padding: 6px 12px; }
-  body:not([data-view=chat]) #views { display: none; }
+  body:not([data-view=chat]) :is(#views, #places) { display: none; }
   #log { padding-top: 40px; }
   #shade, .folded[data-view=chat] #shade { background: linear-gradient(to top, #0c1316 62px, #0c1316d9 34%, transparent 62%); }
   .shelf { grid-template-columns: repeat(auto-fill, minmax(min(140px, 44%), 1fr)); }
