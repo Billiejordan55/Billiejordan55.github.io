@@ -25,7 +25,7 @@ const FINGERS = { thumb: 'Thumb', index: 'Index', middle: 'Middle', ring: 'Ring'
 const ease = t => t * t * t * (10 - 15 * t + 6 * t * t);
 const SIDES = ['left', 'right'], ONE = new Q4(), CAP = { left: 'Left', right: 'Right' };
 const part = (q, k) => new Q4().slerp(q, k), inv = q => q.clone().invert(); // `part` is a share of a rotation
-const SOFA = { x: 0, z: -1.75, drop: 0.06 }; // where she stands to sit down, and how much lower the sofa is than the recorded chair
+const SOFA = { x: 0, z: -1.75, turn: 0, high: 0.44 }, CHAIR = 0.5; // where she stands to sit down, the way she faces and how high it is, and how high the recorded chair was
 // Loose parts trail the parts that carry them and settle a moment later: [speed, settling].
 const TRAIL = { 'head.turn': [30, 0.85], 'head.nod': [34, 0.8], 'head.tilt': [22, 0.85] };
 for (const s of SIDES) { Object.assign(TRAIL, { [`${s}Arm.wrist`]: [24, 0.6], [`${s}Arm.wave`]: [30, 0.6], [`${s}Arm.palm`]: [26, 0.8] });
@@ -52,7 +52,7 @@ export class Body {
     for (const j in JOINTS) { this.v[j] = this.base[j] = rest(j); this.speed[j] = 0; if (!j.startsWith('face.')) this.carry[j] = new Spring(); if (TRAIL[j]) this.trail[j] = new Spring(rest(j)); }
     const sp = n => Object.fromEntries(n.map(k => [k, new Spring()]));
     this.s = sp(['calm', 'soft', 'shift', 'sink', 'armSwing', 'turnRate', 'lookYaw', 'lookPitch', 'glanceYaw', 'glancePitch', 'talk', 'beatNod', 'beatTilt', 'beatTwist', 'leftBeat', 'rightBeat', 'leftStroke', 'rightStroke', 'clips', 'leftFree', 'rightFree', 'leftGrip', 'rightGrip', 'leftLift', 'rightLift', 'fingers', 'headYaw', 'headPitch']); this.s.leftFree.x = this.s.rightFree.x = 1;
-    this.acting = null; this.C = {}; this.listening = false; this.music = null; this.others = []; this.dancing = null; this.danceT = 0; this.beatPace = 1;
+    this.acting = null; this.seat = null; this.C = {}; this.listening = false; this.music = null; this.others = []; this.dancing = null; this.danceT = 0; this.beatPace = 1;
     this.s.calm.x = 1; this.frozen = false; this.effort = 0; this.breathAt = 0;
     this.stance = 0.7; this.stanceAt = 4; this.glance = [0, 0]; this.glanceAt = 3; this.beatAt = 0; this.beatGoal = { left: 0, right: 0 }; this.strokeGoal = 0; this.beatEnd = 0;
     this.feet = null; this.plant = 0; this.drift = { x: 0, z: 0 }; this.origin = null; this.contact = null; this.hair = Hair.of(root);
@@ -145,7 +145,7 @@ export class Body {
     const parts = [];
     for (const j in this.base) { if (j.startsWith('face.') || /Reach\./.test(j) && !this.touch[j.startsWith('left') ? 'left' : 'right'].reach) continue; const x = this.base[j]; if (Math.abs(x - rest(j)) > (JOINTS[j][1] <= 1.5 ? 0.06 : 2)) parts.push(`${j} ${+x.toFixed(JOINTS[j][1] <= 1.5 ? 2 : 0)}`); }
     for (const side of SIDES) for (const n in this.touch[side]) if (n !== 'reach' && this.touch[side][n] > 0.5) parts.push(`${side}Touch ${n}`);
-    const p = this.acting?.posture, how = this.dancing || SCENES[this.active?.scene]?.dance ? 'dancing' : p === 'sit' ? 'sitting on the sofa' : p === 'crouch' ? 'crouching' : '';
+    const p = this.acting?.posture, how = this.dancing || SCENES[this.active?.scene]?.dance ? 'dancing' : p === 'sit' ? `sitting ${this.seat?.by ?? 'on the sofa'}` : p === 'crouch' ? 'crouching' : '';
     return parts.length ? (how ? `${how}, ` : '') + parts.join(', ') : how || 'standing normally, arms hanging';
   }
 
@@ -166,13 +166,14 @@ export class Body {
     return Math.max(step.seconds, walk > 0.05 ? 0.35 + walk / 0.7 : 0, turn > 20 ? 0.4 + turn / 170 : 0);
   }
 
-  // Walks over to the sofa, turns round and sits.
+  // Walks over to the sofa, or to `seat` when it is set, turns round and sits.
   toSofa(step) {
-    this.unwind(); const b = this.base, dx = SOFA.x - b['body.x'], dz = SOFA.z - b['body.z'], go = (seconds, joints) => ({ seconds, hold: 0, joints: Object.entries(joints).map(([joint, value]) => ({ joint, value })), poses: [] }), out = [];
+    const to = this.seat ?? SOFA;
+    this.unwind(); const b = this.base, dx = to.x - b['body.x'], dz = to.z - b['body.z'], go = (seconds, joints) => ({ seconds, hold: 0, joints: Object.entries(joints).map(([joint, value]) => ({ joint, value })), poses: [] }), out = [];
     let yaw = b['body.turn'];
-    if (Math.hypot(dx, dz) > 0.35) { yaw += turnBy(deg(Math.atan2(dx, dz)) - yaw); out.push(go(0.5, { 'body.turn': yaw }), go(0.5, { 'body.x': SOFA.x, 'body.z': SOFA.z })); }
-    else out.push(go(0.5, { 'body.x': SOFA.x, 'body.z': SOFA.z }));
-    out.push(go(0.4, { 'body.turn': yaw > 90 ? 360 : yaw < -90 ? -360 : 0 }), { ...step, clip: 'sit_down', pace: 1.3 * step.pace }); return out;
+    if (Math.hypot(dx, dz) > 0.35) { yaw += turnBy(deg(Math.atan2(dx, dz)) - yaw); out.push(go(0.5, { 'body.turn': yaw }), go(0.5, { 'body.x': to.x, 'body.z': to.z })); }
+    else out.push(go(0.5, { 'body.x': to.x, 'body.z': to.z }));
+    out.push(go(0.4, { 'body.turn': yaw + turnBy(to.turn - yaw) }), { ...step, clip: 'sit_down', pace: 1.3 * step.pace }); return out;
   }
   // Whether a step needs her on her feet.
   needsLegs(step) {
@@ -609,7 +610,7 @@ export class Body {
 
   // The sofa is lower than the chair in the recording: lowers her and bends her legs to match.
   sink(W) {
-    const down = SOFA.drop * smooth(0.15, 0.42, -this.acting.main.pose.hips[2]) * W; if (down < 0.001) return;
+    const down = (CHAIR - (this.seat ?? SOFA).high) * smooth(0.15, 0.42, -this.acting.main.pose.hips[2]) * W; if (Math.abs(down) < 0.001) return;
     const B = this.bones; B.Hips.updateMatrixWorld(true);
     const legs = SIDES.map(side => { const S = CAP[side]; return { side, S, a: this.pos(`${S}Foot`), foot: this.delta(`${S}Foot`) }; });
     B.Hips.position.add(new V3(0, -down, 0).applyQuaternion(this.parentInv).divideScalar(this.parentScale)); B.Hips.updateMatrixWorld(true);

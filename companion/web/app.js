@@ -8,8 +8,8 @@ import { canUnpack, unpack, unpackMotions } from './renderer/unpack.js';
 import { fitPhone, Stick } from './touch.js';
 import { phoneVoice } from './phonevoice.js';
 import { loadDog, Petting, askOfDog, DOG_ACTS } from './renderer/dog.js';
-import { alsoHere, touchRoom } from './renderer/room.js';
-import { setBlock } from './renderer/floor.js';
+import { alsoHere, touchRoom, watchRoom } from './renderer/room.js';
+import { setBlock, roomOf } from './renderer/floor.js';
 import { PLACE } from './renderer/cards.js';
 import { FollowCamera } from './renderer/camera.js';
 import { You, EMOTES, askedToWalk } from './renderer/you.js';
@@ -25,6 +25,7 @@ import { Voice, Reply, Ears, browserDictation, VOICES } from './voice.js';
 import { Talk } from './talk.js';
 import { Places, place, onPlace } from './renderer/places.js';
 import { OUT, whereTo } from './outings.js';
+import { SPOTS, roomName, roomRules, whichRoom } from './rooms.js';
 import { Table } from './table.js';
 import { Activities } from './activities.js';
 import { React } from './react.js';
@@ -48,7 +49,7 @@ const CHARACTER_BYTES = small ? 3434525 : 20307019;
 const $ = id => document.getElementById(id), hot = window.claude?.hot;
 const mind = new Mind(), wallet = new Wallet({ slotOf }), achievements = setUpAchievements($, wallet);
 const did = (what, id) => dispatchEvent(new CustomEvent('companion:did', { detail: { what, id } })); // see achievements.js
-mind.surroundings = () => [clothesRules(wallet), surroundings(wallet, Date.now(), place.id === 'home')].filter(Boolean).join('\n\n');
+mind.surroundings = () => [clothesRules(wallet), place.id === 'home' && you ? roomRules(roomOf(you.them), you.spot && roomOf(you.spot)) : '', surroundings(wallet, Date.now(), place.id === 'home')].filter(Boolean).join('\n\n');
 let body = null, wardrobe = null, stage = null, you = null, sending = false, voice = null, talk = null, table = null, music = null, doing = null, wiring = null;
 
 // ---- screens ----
@@ -127,7 +128,7 @@ async function start3D() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, keepPace.max));
   scene = new THREE.Scene(); setTheScene(scene, renderer);
   camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
-  follow = new FollowCamera(camera, canvas, scene); film = new Film(renderer);
+  follow = new FollowCamera(camera, canvas, scene); watchRoom(() => follow.subject); film = new Film(renderer);
 
   const loader = new GLTFLoader();
   // Load textures through <img>, because the page's security policy may refuse the default route.
@@ -188,7 +189,7 @@ const faceAt = new THREE.Vector3();
 function draw() { body.bones.Head.getWorldPosition(faceAt); film.render(scene, camera, store.looking ? follow.now.zoom : doing.focus(camera.position) ?? Math.max(faceAt.distanceTo(camera.position), you.body ? follow.now.zoom : 0)); photo?.drawn(); }
 photo = new Photo({ body: () => body, you: () => window.__test.you, follow: () => follow, film: () => film, renderer: () => renderer, camera: () => camera, draw, name: () => mind.person.name, reframe: aim });
 $('open-photo').onclick = () => { if (talk?.on) talk.press(); photo.open(); };
-window.__test = { photo, get wardrobe() { return wardrobe; }, get dressing() { return dressing; }, get music() { return music; }, get dog() { return dog; }, get petting() { return petting; }, get react() { return react; }, tellDog, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, get doing() { return doing; }, get places() { return places; }, place, goOut, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform, wallet, store: () => store, stage: () => stage };
+window.__test = { photo, get wardrobe() { return wardrobe; }, get dressing() { return dressing; }, get music() { return music; }, get dog() { return dog; }, get petting() { return petting; }, get react() { return react; }, tellDog, frame, draw, film: () => film, go, fold, get body() { return body; }, get you() { return you; }, get voice() { return voice; }, get talk() { return talk; }, get table() { return table; }, get doing() { return doing; }, get places() { return places; }, place, goOut, visit, camera: () => camera, scene: () => scene, renderer: () => renderer, follow: () => follow, perform, wallet, store: () => store, stage: () => stage };
 $('reset-view').onclick = () => { if (you?.body && !table.open) you.follow(you.watching); else follow?.view('half'); };
 $('look-at').onclick = () => { you.follow(!you.watching); showYou(); };
 $('see-dog').onclick = () => {
@@ -246,8 +247,16 @@ async function goOut(id) {
   if (mind.going !== id) return there; // somewhere else was picked on the way
   mind.going = null; $('going').textContent = ''; if (!there) add('note', `${OUT[id].name} couldn’t be loaded. Check your connection, then try again.`); return there;
 }
-onPlace(({ id }) => { you?.arrive(); petting?.stop(); dog?.arrive(); music?.suggest(id === 'home' ? 'apartment' : id); mind.place = document.body.dataset.place = id; dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'place', id } })); });
+onPlace(({ id }) => { if (body) body.seat = null; you?.arrive(); petting?.stop(); dog?.arrive(); music?.suggest(id === 'home' ? 'apartment' : id); mind.place = document.body.dataset.place = id; dispatchEvent(new CustomEvent('companion:did', { detail: { what: 'place', id } })); });
 document.body.dataset.place = 'home';
+// To another room of the apartment, on foot: she leads the way, and the user's own character comes too. The camera follows as always.
+async function visit(id) {
+  if (!SPOTS[id] || !you) return false; if ((place.id !== 'home' || places?.going) && !await goOut('home')) return false;
+  if (table.open) table.leave(); if (doing.on) doing.end(false); petting?.stop(); scenePlaying = null; const { her, you: them, alone } = SPOTS[id], w = you.them, solo = !you.body, face = solo ? alone : her[2];
+  you.follows = false; body.interrupt(); w.goTo(her[0], her[1], { face, then: () => { w.face = face; } });
+  if (solo) follow.face(face + 180); else you.walk(them[0], them[1], () => { you.walker.face = them[2]; if (!you.watching) follow.face(them[2]); }); // and the view comes round to the best of the room
+  did('room', id); return true;
+}
 
 function perform(action, opts) {
   if (!body) return; scenePlaying = null; petting?.stop();
@@ -261,12 +270,15 @@ function remarkOn(line) {
   if (remarked?.isConnected && remarked === $('log').lastElementChild) remarked.remove(); remarked = add('them', line); if (!voice || !aloud()) body?.say?.(line);
 }
 
+// Sitting down for a film, a book or cards means the sofa, whichever room they are in.
+function sofa(action) { if (you && action === 'sit') you.sofa = true; perform(action); }
+
 // ---- blackjack ----
 // A line of hers that is heard but not kept as chat. She never talks over a reply.
 const aside = text => { if (!voice || voice.state !== 'idle' || sending || !aloud() || screen !== 'chat') return; const said = talk?.sent() ?? (() => {}); voice.say(text).finally(said); };
 const CARDS = [PLACE.table.x - PLACE.table.width / 2, PLACE.table.x + PLACE.table.width / 2, PLACE.table.z - PLACE.table.depth / 2, PLACE.seat.z + 0.18]; // the floor the card table and its stool cover
 table = new Table({
-  wallet, goHome: () => goOut('home'), sit: () => perform('sit'), move: name => { if (body && !body.busy) perform(name); }, kept, name: () => mind.person.name,
+  wallet, goHome: () => goOut('home'), sit: () => sofa('sit'), move: name => { if (body && !body.busy) perform(name); }, kept, name: () => mind.person.name,
   speak: aside,
   remark: what => sending ? null : mind.remark(what),
   changed: on => { setBlock('cards', on ? CARDS : null); mind.table = on ? () => table.describe() : null; $('play').setAttribute('aria-pressed', on); if (on && (upright.matches || sideways.matches)) fold(true); aim(); },
@@ -277,8 +289,8 @@ new ResizeObserver(aim).observe($('table'));
 table.onOpen = () => { if (doing.on) doing.end(false); you?.stepAside(true); }; table.onClose = () => you?.stepAside(false);
 
 // ---- things to do in the apartment ----
-doing = new Activities({ goHome: () => place.id === 'home' && !places?.going ? null : goOut('home'), out: () => place.id !== 'home', trips: Object.entries(OUT).map(([id, { name }]) => ({ id, name, go: () => goOut(id) })), where: () => place.id, blackjack: () => table.start(), wardrobe: () => { go('store'); store.show('outfit'); },
-  speak: aside, perform, kept, ready: () => screen === 'chat' && !!body, record: () => music, hush: on => music?.hush(on),
+doing = new Activities({ rooms: Object.keys(SPOTS).map(id => ({ id, name: roomName(id), go: () => visit(id) })), goHome: () => place.id === 'home' && !places?.going ? null : goOut('home'), out: () => place.id !== 'home', trips: Object.entries(OUT).map(([id, { name }]) => ({ id, name, go: () => goOut(id) })), where: () => place.id === 'home' && you ? ['home', roomOf(you.spot ?? you.them)] : place.id, blackjack: () => table.start(), wardrobe: () => { go('store'); store.show('outfit'); },
+  speak: aside, perform: sofa, kept, ready: () => screen === 'chat' && !!body, record: () => music, hush: on => music?.hush(on),
   changed: on => { mind.doing = on ? () => doing.describe() : null; if (on && (upright.matches || sideways.matches)) fold(true); aim(); },
 });
 doing.onStart = () => { scenePlaying = null; if (table.open) table.leave(); }; doing.turnedTo = () => showYou();
@@ -381,7 +393,7 @@ async function send(spoken = false, gift = null) {
   const asked = gift || toDog ? null : outfitNamed(text), changed = asked && changeInto(asked); // “wear the dress”
   if (asked && !changed) add('note', GOODS[asked].reward ? `The ${GOODS[asked].name.toLowerCase()} is unlocked by an achievement.` : `The ${GOODS[asked].name.toLowerCase()} is in the store, for ${GOODS[asked].price} play coins.`);
   if (changed) mind.lastMove = `changing into ${GOODS[asked].tell}`;
-  const out = gift || toDog || asked ? null : whereTo(text); if (out) goOut(out);
+  const out = gift || toDog || asked ? null : whereTo(text) ?? whichRoom(text); if (OUT[out]) goOut(out); else if (out) visit(out);
   const tune = gift || toDog || out || asked ? null : musicCommand(text, music.on), show = gift || toDog || tune || out || asked ? null : sceneNamed(text, id => wallet.owns(id)), began = gift || toDog || tune || show || out || asked ? null : doing.hear(text), quick = toDog || tune || began || out || asked ? null : gift?.move ?? show?.id ?? ((you?.body && askedToWalk(text)) || quickMatch(text));
   if (began === 'done') { answered(); return; } // “next page”, “let’s stop”
   if (toDog) tellDog(toDog); else if (dog && /\bruby\b/i.test(text)) dog.do('look');
@@ -410,6 +422,7 @@ async function send(spoken = false, gift = null) {
     if (speech) speech.mood = moodOf(tag) ?? speech.mood;
     if (/^face_/.test(tag) && body) { body.feel(tag.slice(5), 0.85, 30); return; } // her mood while she talks
     if (/^go:/.test(tag)) { const to = tag.slice(3).trim(); if (!out && OUT[to]) goOut(to); return; }
+    if (/^room:/.test(tag)) { const to = tag.slice(5).trim(); if (!out) visit(to); return; }
     if (/^wear:/.test(tag)) { const id = tag.slice(5).trim(); if (!asked && hasOutfit(wallet, id)) changeInto(id); return; }
     if (tag === 'play') { table.start(); return; }
     if (/^open:/.test(tag)) { wiring.open(tag.slice(5).trim()); return; }

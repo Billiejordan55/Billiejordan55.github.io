@@ -40,7 +40,7 @@ export class React {
     if (i.start) { if (i.start !== this.doing.on) { this.doing.start(i.start); return true; } this.notice(hit.at); return true; }
     if (i.flicker) this.flicker(i.id);
     // They walk to the blanket or take the seat, and she has something to say about it.
-    const seat = i.sit && you.body && !this.doing.on && !this.sitting(i) ? SEATS.filter(s => i.sit.includes(s.id) && you.free(s)).sort((a, b) => Math.hypot(a.x - hit.at.x, a.z - hit.at.z) - Math.hypot(b.x - hit.at.x, b.z - hit.at.z))[0] : null;
+    const seat = i.sit && you.body && !this.doing.on && !this.sitting(i) ? SEATS.filter(s => i.sit.includes(s.id) && you.free(s) && !you.byHer(s)).sort((a, b) => Math.hypot(a.x - hit.at.x, a.z - hit.at.z) - Math.hypot(b.x - hit.at.x, b.z - hit.at.z))[0] : null;
     if (seat) { if (you.seated) you.standUp(); you.sit(seat); } else if (i.floor && you.body && hit.floor) you.walk(hit.floor.x, hit.floor.z); else this.face(hit.at);
     this.react(i, hit.at); return true;
   }

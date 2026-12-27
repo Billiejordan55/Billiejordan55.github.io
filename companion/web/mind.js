@@ -71,7 +71,7 @@ export const opening = (name, now) => `${HELLO[dayPart(now)] ?? 'Hi'}, I’m ${n
 const OPENING_RULES = said => `The two of you have just met, and you opened with: "${said}" If they answer it, even in a few words, become that. If they talk about something else, go along with it and don't ask again.`;
 
 // Tags that are acted on and never kept in the conversation.
-const HIDDEN = /\[\[(open|do|go|wear|remember|forget|done|be|name|in|language):[\s\S]*?\]\]/g;
+const HIDDEN = /\[\[(open|do|go|room|wear|remember|forget|done|be|name|in|language):[\s\S]*?\]\]/g;
 const usable = l => l.m.content && (!l.m.off || l.m.here);
 const tidy = (t, max) => typeof t === 'string' ? t.replace(/\[\[[\s\S]*?\]\]|\[\[|\]\]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 

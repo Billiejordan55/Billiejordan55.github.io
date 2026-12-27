@@ -2,6 +2,7 @@
 // boxes: the shapes inside [min x, max x, min y, max y, min z, max z], in metres, belong to it. Where boxes overlap, the smallest wins. Keep them in step with room/build.py, places/beach.py and places/cafe.py.
 // solid: the whole box counts as a hit, for thin or glowing things. balls: [x, y, z, radius], the same for crowns of leaves.
 // what: how it is put to her. lines: said when she has none of her own ready. moves: one is picked. start: an activity. sit: ids of seats in renderer/floor.js. floor: they walk there as well.
+import { ROOMS } from './touchables-rooms.js';
 const HOME = [
   { id: 'window', what: 'the rainy city outside the big window', solid: [[-3.3, 3.0, 0.27, 2.73, -3.64, -3.56]], boxes: [[-4, 4, 0, 0.25, -3.7, -3.3]], start: 'window' },
   { id: 'curtain', what: 'the long curtains by the window', boxes: [[2.95, 4, 0, 2.8, -3.55, -3.12], [-4, -3.28, 0, 2.8, -3.55, -3.12]], moves: ['shrug', 'look_around'], lines: ['I never close them. The rain’s too good.', 'Careful, they’re older than they look.', 'You’re not hiding someone behind there, are you?'] },
@@ -32,9 +33,8 @@ const HOME = [
   { id: 'jar', what: 'the brass jar on the counter', boxes: [[-0.83, -0.57, 0.945, 1.13, 4.36, 4.64]], moves: ['shake_head', 'face_playful'], lines: ['Coffee beans. Guard them with your life.', 'It’s nearly empty. That’s an emergency.'] },
   { id: 'cups', what: 'the row of small cups', boxes: [[-1.28, -0.88, 0.945, 1.06, 4.5, 4.7]], start: 'tea' },
   { id: 'board', what: 'the chopping board leaning on the wall', boxes: [[-3.42, -2.98, 0.945, 1.42, 4.5, 4.8]], moves: ['shrug', 'face_proud'], lines: ['That board has survived a lot of onions.', 'I chop, you stir. Deal?'] },
-  { id: 'door', what: 'the front door', boxes: [[1.6, 3.0, 0, 2.35, 4.55, 4.85]], moves: ['face_curious', 'beckon'], lines: ['Going somewhere? The beach is nice this time of day. So’s the rooftop café.', 'It’s raining out there. You sure?', 'If we go out, I’m bringing Ruby.'] },
-  { id: 'lock', what: 'the tiny red light by the door', solid: [[3.03, 3.17, 1.2, 1.38, 4.5, 4.82]], moves: ['nod', 'shrug'], lines: ['It means locked. It’s just us.', 'Don’t press it twice. It sulks.'] },
-  { id: 'ceiling', what: 'the ceiling', boxes: [[-4.2, 4.2, 2.82, 3.3, -3.8, 5.2]], moves: ['look_up', 'shrug'], lines: ['Someone upstairs tap-dances. I’m nearly sure.', 'What? Is there a spider? Don’t tell me if there’s a spider.'] },
+  { id: 'ceiling', what: 'the ceiling', boxes: [[-8.4, 8.8, 2.82, 3.3, -3.8, 8.8]], moves: ['look_up', 'shrug'], lines: ['Someone upstairs tap-dances. I’m nearly sure.', 'What? Is there a spider? Don’t tell me if there’s a spider.'] },
+  ...ROOMS,
 ];
 // Things that have a shape of their own in the scene, by the name of the object they are part of.
 export const THINGS = {

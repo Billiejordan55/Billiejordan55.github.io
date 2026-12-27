@@ -88,12 +88,25 @@ Timing depends on the voice. claude.ai's voice gives no audio, so sound lengths 
 
 ## Her apartment
 
-Everything in it is made here, with no outside models or pictures. `room/city.py` renders the city as two panoramas, and `room/build.py` models the apartment in Blender, bakes its lighting, and writes `web/room/` (add `--draft` for a quick look). Each takes several minutes:
+Everything in it is made here, with no outside models or pictures. `room/city.py` renders the city as two panoramas, and `room/build.py` models the apartment in Blender, bakes its lighting, and writes `web/room/` (add `--draft` for a quick look, `--look` for pictures without baking, `--only=kitchen,games` for some of the rooms). The rooms take about 20 minutes in all:
 
     pip install bpy numpy pillow opencv-python-headless
     python room/city.py /tmp/room && python room/build.py /tmp/room web/room
 
-`src/renderer/room.js` draws it. The light on the room is already in its pictures, so only she and the floor use live lights. The rain, the view through the wet glass and the reflections are worked out in shaders. The sides of the room dissolve as the camera passes them, and the city goes all the way round outside. `ROOM` holds the size of the room and `SEAT` the sofa: keep both in step with `build.py`.
+`src/renderer/room.js` draws it. The light on the room is already in its pictures, so only she and the floor use live lights. The rain, the view through the wet glass and the reflections are worked out in shaders. The sides of the room dissolve as the camera passes them, and the city goes all the way round outside. `ROOM` holds the size of the living room and `SEAT` the sofa: keep both in step with `build.py`.
+
+### The rooms
+
+There are five: the living room, a kitchen, a bedroom, a balcony and a games room, joined by open doorways. The user walks anywhere, and the Do list, or asking her ("let's go to the balcony"), takes them both. She can suggest it herself with a hidden `[[room: ...]]` tag.
+
+- `room/rooms.py` models the four newer rooms, and each is baked into its own files. The living room loads first and the others follow one at a time. Phones shrink their pictures.
+- `ROOMS` in `room.js` holds the size of each. A wall between the camera and whoever it follows dissolves (`openSides`), and clicks and store objects follow the same answer (`goneAt`).
+- `floor.js` holds the furniture, the walls between the rooms, the doorways and the seats. The route finder goes through the doorways by itself.
+- `web/rooms.js`: where each of them stands in a room, what she knows about it, and which requests count as asking to go. `web/touchables-rooms.js`: what can be clicked there.
+- `arcades.js` draws the two arcade screens. The pool table, the darts and the arcade games are only scenery so far.
+- Outings, films, books and cards happen in the living room, and they go back there first.
+
+To add a room: model it in `rooms.py`, add its box to `ROOMS`, its furniture and walls to `floor.js`, a spot to `SPOTS`, and what can be clicked. `test/rooms.test.js` checks that everything can be reached.
 
 ### Things to do there
 

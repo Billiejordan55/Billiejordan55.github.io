@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { setFloor } from './floor.js';
-import { LEVEL } from './quality.js';
+import { LEVEL, shrink } from './quality.js';
 
 // Where the two of them are. Home is the apartment. The others are fetched when someone goes there and thrown away when they leave, because phones close pages that use too much memory.
 // place.id is 'home', 'beach' or 'cafe'. onPlace(fn) is told once a new place is showing.
@@ -62,8 +62,6 @@ export class Places {
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
 export const swap = (s, from, to) => { if (!s.includes(from)) throw new Error(`three.js changed: ${from}`); return s.replace(from, to); };
 export async function json(url) { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); }
-// On phones every picture is made smaller before it reaches the graphics card, to 1024 pixels, or 2048 for the `big` ones.
-function shrink(t, most) { const { width: w, height: h } = t.image, k = most / Math.max(w, h); if (k >= 1) return; const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(t.image, 0, 0, c.width, c.height); t.image = c; }
 export function pictures(base, renderer) {
   const loader = new THREE.TextureLoader(), sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   return async (name, { colour = false, tile = false, lod = true, big = false } = {}) => { const t = await loader.loadAsync(base + name); if (LEVEL.small) shrink(t, big ? 2048 : 1024); if (colour) t.colorSpace = THREE.SRGBColorSpace; if (tile) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = sharp; if (!lod) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } return t; };

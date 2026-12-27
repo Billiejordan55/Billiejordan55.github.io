@@ -56,7 +56,7 @@ box('walnut', bx0 + .05, .1, BZ, .07, 1.15, 2.9, .01, 2); [cushion('plum', bx0 +
 def cover(u, v):  # a duvet over the foot of the bed, hanging down on three sides and rucked up a little
     X = -7.25 + 1.24 * u; Z_ = BZ - 1.02 + 2.04 * v; over = max(0, abs(Z_ - BZ) - .9); end = max(0, X + 6.09); k = math.sin(X * 9 + Z_ * 3.1) * .012 + math.sin(Z_ * 13 - X * 4) * .008
     return (X - end * .55, .545 + k - (over * 2.4) - end * 2.2 + (.03 * math.exp(-((u - .02) / .05) ** 2)), Z_ - math.copysign(over * .55, Z_ - BZ))
-grid('blanket', cover, 60, 60)
+grid('blanket', lambda u, v: cover(u, 1 - v), 60, 60)  # this way round it faces up
 for s in (-1, 1): box('walnut', -7.93, .22, BZ + s * 1.24, .42, .26, .44, .008, 2); box('metal', -7.93, 0, BZ + s * 1.24, .05, .22, .3); shade(-7.95, .56, BZ + s * 1.24, .11, .2, 4.2, cord=False); cyl('brass', -7.95, .48, BZ + s * 1.24, .02, .09, 12)
 box('book1', -7.82, .48, BZ - 1.14, .13, .022, .19, .002, 1, 20); cyl('ceramic', -7.82, .48, BZ + 1.12, .032, .1)
 glow([(bx0 + .03, 1.45, BZ - 1.45), (bx0 + .03, 1.45, BZ + 1.45)], .008, SOFT_PINK, 24); moon = [(bx0 + .05, 2.05 + .33 * math.sin(a), BZ + .33 * math.cos(a)) for a in np.linspace(.9, 5.6, 44)] + [(bx0 + .05, 2.05 + .27 * math.sin(a), BZ + .16 + .27 * math.cos(a)) for a in np.linspace(5.3, 1.05, 34)]; glow(moon, .009, WARM, 26)
@@ -81,8 +81,8 @@ for i in range(4): box('cabinet', bx0 + .33, .1 + i * .21, mid, .58, .2, wd - .0
 for y in (.96, 1.36, 1.76): box('walnut', bx0 + .3, y, mid, .56, .025, wd - .03, .003); [box(rnd.choice(['linen', 'blanket', 'slate', 'gold', 'chair']), bx0 + .33, y + .025 + k * .045, mid + s * wd * .23, .34, .042, .3, .014, 3, rnd.uniform(-3, 3)) for s in (-1, 1) for k in range(rnd.randrange(2, 5))]
 [box('black', bx0 + .4 + k * .0, .095, W0 + .2 + k * .14, .26, .09, .09, .03, 3) for k in range(5)]
 cyl('gold', -6.35, .0, 2.55, .33, .06, 40); o = cyl('gold', -6.35, .06, 2.55, .34, .36, 40); o.modifiers.new('b', 'BEVEL').width = .05; o.modifiers['b'].segments = 4; o.modifiers['b'].limit_method = 'ANGLE'
-shade(-6.35, 2.12, 2.55, .24, .2, 3.4); picture_('paper', 'x', (bz1, -1), -5.7, 1.15, .75, 1.0, ('gold', 'blanket', 'paper', 'ink'), 9); picture_('paper', 'z', (bx1 - .015, -1), 1.35, 1.2, .7, .95, ('slate', 'ink', 'gold'), 14)
-lamp(cx, 1.5, Z0 + .22, 3.6, 2.4, (.34, .66, .9), 30, (cx, .8, 4)); lamp(-7.4, 1.0, Z0 + .22, 1, 1.6, (1, .18, .42), 9, (-5.5, .6, 1)); lamp(cx, 2.9, 1.6, 1, 1, (1, .74, .5), 7, (cx, 0, 1.6))
+shade(-6.35, 2.12, 2.55, .24, .2, 6); picture_('paper', 'x', (bz1, -1), -5.7, 1.15, .75, 1.0, ('gold', 'blanket', 'paper', 'ink'), 9); picture_('paper', 'z', (bx1 - .015, -1), 1.35, 1.2, .7, .95, ('slate', 'ink', 'gold'), 14)
+lamp(cx, 1.5, Z0 + .22, 3.6, 2.4, (.34, .66, .9), 40, (cx, .8, 4)); lamp(-7.4, 1.0, Z0 + .22, 1, 1.6, (1, .18, .42), 9, (-5.5, .6, 1)); lamp(cx, 2.9, 1.6, 1, 1, (1, .74, .5), 16, (cx, 0, 1.6))
 
 # ---- kitchen: behind the counter ----
 K = (-4, 4, 4.92, 8.6); x, z, noise, r = ground_plan(K, 1280, 6); gx = np.abs(x / .6 - np.round(x / .6)) * .6; gz = np.abs(z / .6 - np.round(z / .6)) * .6; tone = r.random((60, 60))[np.floor(x / .6).astype(int) + 20, np.floor(z / .6).astype(int)]
@@ -116,16 +116,16 @@ box('steel', 1.08, .03, kz1 - .36, .9, 1.95, .7, .01, 2); box('metal', 1.08, .04
 IX, IZ = -1.5, 6.75; box('cabinet', IX, .08, IZ + .08, 2.2, .82, .62, .006, 2); box('metal', IX, 0, IZ + .08, 2.1, .08, .54); box('counter', IX, .9, IZ, 2.4, .045, .9, .008, 3)
 def stool(x, z): cyl('metal', x, 0, z, .19, .015, 32); cyl('metal', x, .015, z, .02, .6, 12); cyl('sofa', x, .6, z, .17, .065, 32, .16); ring_ = [(x + .13 * math.cos(a), .25, z + .13 * math.sin(a)) for a in np.linspace(0, 6.28, 9)]; [box('metal', x, .245, z, .27, .012, .012, 0, 1, a) for a in (0, 90)]
 [stool(IX + k * .75, 6.12) for k in (-1, 0, 1)]
-[shade(IX + k * .75, 1.78, IZ, .13, .2, 5.5) for k in (-1, 0, 1)]
+[shade(IX + k * .75, 1.78, IZ, .13, .2, 9) for k in (-1, 0, 1)]
 cyl('walnut', IX + .6, .945, IZ + .1, .15, .035, 40, .19); [ball(rnd.choice(['fruit', 'apple']), IX + .6 + a, 1.0, IZ + .1 + b, .042) for a, b in ((.06, .03), (-.05, .05), (0, -.06), (-.07, -.03), (.07, -.05))]; ball('apple', IX + .6, 1.055, IZ + .1, .042); box('walnut', IX - .5, .945, IZ + .05, .42, .022, .28, .006, 2, 8); box('steel', IX - .42, .967, IZ + .1, .02, .003, .3, .001, 1, 30)
 # Table for four, and the front door
 TX, TZ = 2.65, 6.35; box('walnut', TX, .71, TZ, .86, .04, 1.5, .01, 3); [box('metal', TX + sx * .36, 0, TZ + sz * .66, .04, .71, .04) for sx in (-1, 1) for sz in (-1, 1)]
-[chair('chair', TX + sx * .62, TZ + sz * .36, -90 * sx) for sx in (-1, 1) for sz in (-1, 1)]; shade(TX, 1.62, TZ, .22, .2, 4.2)
+[chair('chair', TX + sx * .84, TZ + sz * .36, -90 * sx) for sx in (-1, 1) for sz in (-1, 1)]; shade(TX, 1.62, TZ, .22, .2, 7.5)
 cyl('ceramic', TX, .75, TZ + .05, .055, .17, 28, .035); [grid('leaf', (lambda a: lambda u, v: (TX + math.cos(a) * .2 * v + (u - .5) * .05 * math.sin(a) * math.sin(math.pi * v), .9 + .26 * v * (1.2 - .7 * v), TZ + .05 + math.sin(a) * .2 * v - (u - .5) * .05 * math.cos(a) * math.sin(math.pi * v)))(a), 2, 7) for a in np.linspace(0, 6.28, 8)[:7]]; [cyl('ceramic', TX + sx * .22, .75, TZ + sz * .36, .105, .012, 32, .12) for sx in (-1, 1) for sz in (-1, 1)]
 picture_('paper', 'z', (4, -1), TZ, 1.2, 1.3, .8, ('tile', 'fruit', 'gold', 'slate', 'blanket'), 21)
 box('metal', 2.9, 0, kz1 - .03, 1.12, 2.24, .08, .006); box('door', 2.9, 0, kz1 - .06, 1.0, 2.18, .06, .006); box('metal', 3.28, 1.0, kz1 - .11, .02, .3, .03); glow([(3.62, 1.25, kz1 - .02), (3.62, 1.33, kz1 - .02)], .012, (1, .05, .04), 12); box('rubber', 2.9, 0, kz1 - .5, .9, .012, .55, .004); glow([(2.3, .02, kz1 - .05), (2.3, 2.28, kz1 - .05), (3.5, 2.28, kz1 - .05), (3.5, .02, kz1 - .05)], .005, AMBER, 9)
 [cyl('brass', 2.0 + i * .11, 1.62, kz1 - .05, .012, .05, 10) for i in range(2)]
-lamp(-4.3, 1.7, 6.65, 1.8, 1.3, (.36, .72, .9), 26, (0, .8, 6.8)); lamp(0, 2.92, 6.7, 3, 1.4, (1, .8, .6), 16, (0, 0, 6.7))
+lamp(-4.3, 1.7, 6.65, 1.8, 1.3, (.36, .72, .9), 38, (0, .8, 6.8)); lamp(0, 2.92, 6.7, 3, 1.4, (1, .8, .6), 42, (0, 0, 6.7))
 
 # ---- balcony: past the right wall, open to the city on two sides, with a roof against the rain ----
 Y = (4.12, 8.6, -3.6, -.56); x, z, noise, r = ground_plan(Y, 1024, 7); f = boards(z, x, noise, r, (.13, .08, .052), .14, 1.9, .005); begin('balcony', Y, f.clip(0, 1), np.clip(.35 + (noise(9, 12) > .52) * .5 + (noise(60, 80) - .5) * .3, 0, 1) * (.3 + .7 * np.clip((-1.5 - z) / 1.6, 0, 1)))
@@ -149,7 +149,7 @@ def sag(a, b, n, drop):  # warm bulbs on a wire under the roof
     for p_, q_ in zip(pts, pts[1:]): grid('black', (lambda p_, q_: lambda u, v: tuple(p_[i] + (q_[i] - p_[i]) * u + (.004 if i == 1 else 0) * v for i in range(3)))(p_, q_), 1, 1)
     for p_ in pts[1:-1]: cyl('black', p_[0], p_[1] - .035, p_[2], .011, .04, 8); o = ball('ceramic', p_[0], p_[1] - .06, p_[2], .026); PARTS.remove(o); light_up(o, WARM, 16)
 sag((4.2, -.7), (8.5, -3.4), 10, .22); sag((4.2, -3.4), (8.5, -.7), 10, .22)
-lamp(mx, 1.6, yz0 - .3, 4.4, 2.6, (.34, .7, .9), 34, (mx, .9, 0)); lamp(yx1 + .3, 1.6, -2.1, 2.8, 2.6, (1, .3, .5), 13, (5, .8, -2)); lamp(mx, 2.88, -2, 2.5, 1.5, (1, .72, .42), 8, (mx, 0, -2))
+lamp(mx, 1.6, yz0 - .3, 4.4, 2.6, (.34, .7, .9), 34, (mx, .9, 0)); lamp(yx1 + .3, 1.6, -2.1, 2.8, 2.6, (1, .3, .5), 13, (5, .8, -2)); lamp(mx, 2.88, -2, 2.5, 1.5, (1, .72, .42), 14, (mx, 0, -2))
 
 # ---- games room: past the right wall, behind the balcony ----
 G = (4.12, 8.6, -.44, 4.8); x, z, noise, r = ground_plan(G, 1024, 8); f = boards(x, z, noise, r, (.055, .042, .046)); gloss = np.clip(.6 + (noise(50, 40) - .5) * .35, 0, 1)
@@ -196,8 +196,8 @@ for y in (.33, .73):
         for i in range(n): box(rnd.choice(['book0', 'book1', 'book2', 'book5', 'book6', 'blue', 'gold', 'paper']), gx1 - .17, y + i * .062, q + w / 2, .24, .058, w, .004, 1, rnd.uniform(-3, 3))
         q += w + .05
 cyl('brass', gx1 - .17, 1.13, .75, .05, .03, 24); cyl('brass', gx1 - .17, 1.16, .75, .012, .1, 12); cyl('brass', gx1 - .17, 1.26, .75, .03, .11, 24, .06); box('walnut', gx1 - .17, 1.13, 1.5, .26, .025, .26, .004); [box('ivory' if (i + j) % 2 else 'black', gx1 - .17 + (i - 3.5) * .03, 1.155, 1.5 + (j - 3.5) * .03, .03, .003, .03, 0) for i in range(8) for j in range(8)]
-picture_('paper', 'z', (gx0 + .015, 1), 1.0, 1.35, 1.2, .75, ('red', 'blue', 'gold', 'ink'), 33); plant(8.15, .1, 1.3, 11, .065)
+picture_('paper', 'z', (gx0 + .015, 1), 1.0, 1.35, 1.2, .75, ('red', 'blue', 'gold', 'ink'), 33); plant(4.52, 4.38, 1.3, 11, .065)
 glow([(gx0 + .03, 2.86, gz0 + .1), (gx0 + .03, 2.86, 2.55)], .008, VIOLET, 22); glow([(gx0 + .1, 2.86, gz1 - .03), (gx1 - .1, 2.86, gz1 - .03)], .008, VIOLET, 22)
-lamp(5.8, 1.5, gz0 - .1, 2.2, 1.8, (.34, .7, .9), 10, (6.2, .8, 3)); lamp(gx, 2.92, 2.2, 1.4, 1.6, (.85, .72, 1), 12, (gx, 0, 2.2))
+lamp(5.8, 1.5, gz0 - .1, 2.2, 1.8, (.34, .7, .9), 10, (6.2, .8, 3)); lamp(gx, 2.92, 2.2, 1.4, 1.6, (.85, .72, 1), 24, (gx, 0, 2.2))
 
 VIEWS = [((-4.4, 1.6, 2.2), (-7.2, .9, -1.8)), ((-5.0, 1.6, -2.2), (-7.4, 1.0, 3.6)), ((3.5, 1.7, 5.2), (-2.2, .9, 7.6)), ((-3.4, 1.7, 5.3), (3, .9, 7.4)), ((8.2, 1.7, -.9), (4.6, .9, -3.0)), ((4.5, 1.6, -3.2), (7.4, 1.0, -.6)), ((4.5, 1.7, 4.4), (7.6, .9, .6)), ((8.0, 1.7, .2), (5, 1.0, 4.4)), ((0, 1.5, 1), (2, 1.2, 5)), ((-1, 1.5, 1), (4.5, 1.2, 1))]

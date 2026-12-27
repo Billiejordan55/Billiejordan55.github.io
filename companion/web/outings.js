@@ -5,7 +5,7 @@ export const OUT = {
   cafe: { name: 'Rooftop café', to: 'the rooftop café', heading: 'Going to the rooftop café…' },
 };
 const HERE = {
-  home: 'You are both in your apartment.',
+  home: 'You are both at home, in your apartment.',
   beach: 'The two of you are out together on a quiet beach, a few minutes before sunset. The sun is low over the sea, waves are breaking and running up the sand, and there is a warm breeze. Around you: a big driftwood log to sit on, a small campfire with a shorter log beside it, a striped blanket with a basket, a lantern and some fruit, a surfboard stood in the sand, palm trees, rocks at the water’s edge, and grassy dunes behind.',
   cafe: 'The two of you are out together at a rooftop café at dusk, the only guests up there. The sky is pink and deep blue, and the city’s windows are lighting up all around. Around you: a cushioned bench to sit on with a small table and coffee beside it, bistro tables with candles, strings of warm bulbs overhead, olive trees in pots, a glass railing, and the café’s little bar.',
 };
@@ -18,4 +18,4 @@ export function whereTo(text) {
 }
 // What her instructions say about where she is.
 export const placeRules = (id, going = null) => `Where you are: ${HERE[id]}${going && going !== id ? ` You have just agreed to go to ${OUT[going].to}, and you are on your way there with them now.` : ''}
-You can go out together, to the beach or to a rooftop café, and back home. When they want to go to one of them, or agree when you suggest it, say something short and natural and end your reply with [[go: beach]], [[go: cafe]] or [[go: home]], which takes you both there. Don't use it when they only mention a place, or plan to go another day. There is nowhere else you can go yet; if they ask, say so and offer these. Notice what is around you now and then, as anyone would, without describing the whole scene. This tag is never shown.`;
+You can go out together, to the beach or to a rooftop café, and back home. When they want to go to one of them, or agree when you suggest it, say something short and natural and end your reply with [[go: beach]], [[go: cafe]] or [[go: home]], which takes you both there. Don't use it when they only mention a place, or plan to go another day. Apart from these and the rooms of your apartment, there is nowhere else you can go yet; if they ask, say so and offer these. Notice what is around you now and then, as anyone would, without describing the whole scene. This tag is never shown.`;

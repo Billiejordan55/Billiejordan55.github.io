@@ -5,6 +5,7 @@ import { Hands } from './renderer/hands.js';
 import { Things, PLACES, DRINKS, DISHES } from './renderer/things.js';
 import { DRAWINGS, FILMS, SHEET, sketch, long, show, running } from './renderer/pictures.js';
 import { SEATS, isFree } from './renderer/floor.js';
+import { goneAt } from './renderer/room.js';
 
 const V = (x, y, z) => new Vector3(x, y, z), pick = l => l[Math.floor(Math.random() * l.length)], RAD = Math.PI / 180;
 const STOP = Symbol('stopped');
@@ -60,7 +61,7 @@ export function asked(text) {
 
 export class Activities {
   // speak(text): says a line aloud if her voice is on. perform(name): one of her moves. changed(on): an activity began or ended. ready(): whether the room is on screen.
-  constructor({ speak, perform, changed, kept, ready, record, hush = () => {}, blackjack, wardrobe, goHome = () => null, out = () => false, trips = [], where = () => 'home' }) { Object.assign(this, { blackjack, wardrobe, goHome, out, trips, where });
+  constructor({ speak, perform, changed, kept, ready, record, hush = () => {}, blackjack, wardrobe, goHome = () => null, out = () => false, trips = [], rooms = [], where = () => 'home' }) { Object.assign(this, { blackjack, wardrobe, goHome, out, trips, rooms, where });
     Object.assign(this, { speak, perform, changed, kept, ready, record, hush }); this.on = null; this.kind = null; this.clock = 0; this.waits = []; this.run = 0; this.body = this.things = this.hands = null; this.stage = ''; this.sharp = null; this.tick = null; this.spot = null; this.log = []; this.build();
   }
   attach({ body, scene, camera, canvas, you, follow }) { Object.assign(this, { body, scene, camera, canvas, you, follow }); this.hands = new Hands(body); this.things = new Things(scene); if (this.kept.get('drawing') in SUBJECTS) sketch(this.things.sheet.c, DRAWINGS[this.kept.get('drawing')](), 0, 1e9); this.listen(); }
@@ -70,13 +71,14 @@ export class Activities {
     const make = (tag, o = {}, ...in_) => { const e = Object.assign(document.createElement(tag), o); e.append(...in_); return e; };
     this.menu = make('section', { id: 'doing-list', hidden: true }, make('h2', { textContent: 'Things to do' }), make('p', { textContent: 'Pick one, click its object in the room, or just ask her.' })); this.menu.setAttribute('aria-label', 'Things to do');
     const list = make('div', { className: 'do-list' }); for (const [id, a] of Object.entries(ACTIVITIES)) list.append(make('button', { type: 'button', textContent: a.name, onclick: () => { this.showMenu(false); this.start(id); } })); if (this.blackjack) list.append(make('button', { type: 'button', textContent: 'Play blackjack', onclick: () => { this.showMenu(false); this.blackjack(); } })); if (this.wardrobe) list.append(make('button', { type: 'button', textContent: 'Change her outfit', onclick: () => { this.showMenu(false); this.wardrobe(); } })); this.menu.append(list);
+    if (this.rooms.length) this.menu.append(make('h2', { id: 'do-rooms', textContent: 'Rooms' }), make('div', { className: 'do-list' }, ...this.rooms.map(({ id, name, go }) => { const b = make('button', { type: 'button', textContent: name, onclick: () => { this.showMenu(false); go(); } }); b.dataset.trip = id; return b; })));
     // Going out. On phones this is the only way there besides asking, so that the picture has fewer buttons on it.
     if (this.trips.length) this.menu.append(make('h2', { id: 'do-out', textContent: 'Go out' }), make('div', { className: 'do-list' }, ...this.trips.map(({ id, name, go }) => { const b = make('button', { type: 'button', textContent: name, onclick: () => { this.showMenu(false); go(); } }); b.dataset.trip = id; return b; })));
     this.bar = make('section', { id: 'doing', hidden: true }); this.bar.setAttribute('aria-label', 'What you are doing'); this.words = make('p', { id: 'do-line' }); this.words.setAttribute('role', 'status');
     this.meter = make('div', { id: 'do-meter', hidden: true }, make('i'), make('b')); this.pad = make('canvas', { id: 'do-pad', width: SHEET.w, height: SHEET.h, hidden: true }); this.pad.setAttribute('aria-label', 'Your half of the drawing. Draw with the mouse or a finger.');
     this.row = make('div', { className: 'row' }); this.bar.append(this.words, this.meter, this.pad, this.row); this.tip = make('div', { id: 'do-tip', hidden: true }); document.body.append(this.menu, this.bar, this.tip); this.drawPad();
   }
-  showMenu(on = this.menu.hidden) { this.menu.hidden = !on; for (const b of this.menu.querySelectorAll('[data-trip]')) b.hidden = b.dataset.trip === this.where(); document.getElementById('do')?.setAttribute('aria-expanded', on); if (on) this.menu.querySelector('.do-list button').focus({ preventScroll: true }); }
+  showMenu(on = this.menu.hidden) { this.menu.hidden = !on; for (const b of this.menu.querySelectorAll('[data-trip]')) b.hidden = [this.where()].flat().includes(b.dataset.trip); document.getElementById('do')?.setAttribute('aria-expanded', on); if (on) this.menu.querySelector('.do-list button').focus({ preventScroll: true }); }
   // Buttons under the line, as { id: label }. The last is always the way out.
   buttons(list = {}) { this.offers = list; const had = document.activeElement?.dataset?.act; this.row.replaceChildren(...Object.entries({ ...list, stop: 'Finish' }).map(([id, label], i) => { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: label, className: i === 0 && id !== 'stop' ? 'primary' : '', onclick: () => this.press(id) }); b.dataset.act = id; return b; })); if (had) (this.row.querySelector(`[data-act="${had}"]`) ?? this.row.firstChild).focus({ preventScroll: true }); }
   say(text, aloud = true) { this.words.textContent = text; if (aloud) { this.speak(text); this.log.push(text); this.log = this.log.slice(-4); } }
@@ -279,7 +281,7 @@ export class Activities {
     if (!this.you.spot && !w.going && w.face !== null && w.up && !b.busy) w.update(dt, []); // without the user's character, renderer/you.js leaves the last turn to us
     this.hands.before(dt, !!this.on && !posing && !b.busy);
   }
-  after(dt) { this.things?.update(dt); this.things?.clear(this.camera.position.z > 4); }
+  after(dt) { this.things?.update(dt); this.things?.clear(goneAt({ x: 0, y: 1, z: 4.5 }) > 0.4); }
   // How far off the view should be sharp, when that isn't at her.
   focus(eye) { return this.sharp ? this.sharp.distanceTo(eye) : null; }
   // What they are doing, for her chat.

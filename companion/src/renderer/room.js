@@ -1,9 +1,23 @@
 import { calm } from './calm.js';
 import * as THREE from 'three';
+import { arcades } from './arcades.js';
+import { LEVEL, shrink } from './quality.js';
 
 // Mira's apartment. The shapes and their light are baked by room/build.py, so drawing it costs little more than a picture.
 // Metres: x to her left, y up, z the way she faces. Keep ROOM and SEAT in step with room/build.py.
 export const ROOM = { minX: -4, maxX: 4, minZ: -3.6, maxZ: 4.8, minY: 0, maxY: 3 };
+// The other rooms are baked by room/rooms.py, and a doorway joins each to this one. All of them share these axes.
+// box: [min x, max x, min z, max z]. window: glass along the front wall, from one x to the other. deep: how far what stands against each wall reaches into the room, so that it dissolves with the wall. glow: what its floor mirrors, as [wall, where it is, colour, strength, lines along it].
+export const ROOMS = {
+  living: { name: 'Living room', box: [-4, 4, -3.6, 4.8], window: [-4, 4] },
+  kitchen: { name: 'Kitchen', box: [-4, 4, 4.92, 8.6], deep: [,,, 0.85], glow: [['z', 8.5, [1, 0.62, 0.32], 7, [[-3.9, 1.6, -2.05, 1.6], [-0.63, 1.6, 0.53, 1.6], [-1.65, 1.71, -1.05, 1.71]]], ['z', 4.98, [0.08, 0.75, 1], 2, [[1.75, 0.05, 1.75, 2.2], [2.85, 0.05, 2.85, 2.2]]]] },
+  bedroom: { name: 'Bedroom', box: [-8.2, -4.12, -3.6, 4.3], window: [-8.2, -4.12], deep: [0.66, 0.6], glow: [['x', -8.15, [1, 0.2, 0.3], 6, [[-2.8, 1.45, 0.1, 1.45]]], ['x', -7.7, [1, 0.62, 0.32], 5, [[1.3, 2.43, 4.1, 2.43]]]] },
+  games: { name: 'Games room', box: [4.12, 8.6, -0.44, 4.8], deep: [0.95, 0.92], glow: [['x', 8.54, [0.7, 0.16, 0.8], 7, [[0.3, 2.3, 0.75, 1.88], [0.75, 1.88, 1.2, 2.3], [1.2, 2.3, 1.65, 1.88], [1.65, 1.88, 2.1, 2.3]]], ['x', 7.8, [0.4, 0.5, 0.9], 4, [[2.95, 0.1, 2.95, 1.8], [4.55, 0.1, 4.55, 1.8]]], ['z', 4.76, [1, 0.62, 0.32], 3, [[5.05, 1.73, 5.65, 1.73]]]] },
+  balcony: { name: 'Balcony', box: [4.12, 8.6, -3.6, -0.56], deep: [0.8, 0.8, 0.85, 1], air: true },
+};
+export const BOUNDS = [-8.2, 8.6, -3.6, 8.6];
+// Which room a place on the floor is in, or null. In a doorway it is the nearer one.
+export function roomAt(x, z) { let best = null, near = 0.15; for (const id in ROOMS) { const [a, b, c, d] = ROOMS[id].box, far = Math.hypot(Math.max(a - x, 0, x - b), Math.max(c - z, 0, z - d)); if (far < near) { near = far; best = id; if (!far) break; } } return best; }
 export const SEAT = { x: 0, y: 0.44, front: -1.9, back: -2.45 };
 // How strong the drawn glow round the neon is. Turn it down where a bloom pass adds its own: neonGlow.value = 0.3.
 export const neonGlow = { value: 1 };
@@ -39,16 +53,35 @@ const CITY = /* glsl */`
     float dip = step( 0.93, fract( sin( floor( time * 9.0 ) * 12.9898 ) * 43758.5 ) ) * step( 0.55, fract( time * 0.071 ) ) * step( 0.68, p.x ) * step( p.x, 0.8 );
     return mix( far, near.rgb * ( 1.0 - 0.45 * dip ), near.a ) * outside;
   }`;
-// The camera may go anywhere. As it passes a side of the room, that side and whatever is fixed to it dissolves, so she can always be seen.
+// The camera may go anywhere. A side of a room dissolves, with whatever is fixed to it, when it comes between the camera and whoever the view is of. `gap` says how far each side has gone: left, right, back (toward -z), front, and `lid` the ceiling.
 const OPEN = /* glsl */`
+  uniform vec4 gap, rim; uniform float lid;
   float gone( vec3 p ) {
-    vec3 c = cameraPosition; float k = 0.0;
-    if ( p.x > 3.5 ) k = max( k, smoothstep( 3.3, 3.9, c.x ) ); if ( p.x < -3.38 ) k = max( k, smoothstep( 3.2, 3.8, -c.x ) );
-    if ( p.z > 4.05 ) k = max( k, smoothstep( 3.9, 4.6, c.z ) ); if ( p.z < -3.12 ) k = max( k, smoothstep( 3.0, 3.5, -c.z ) );
-    if ( p.y > 2.7 ) k = max( k, smoothstep( 2.6, 2.95, c.y ) );
-    return k;
+    vec4 k = gap * vec4( step( p.x, rim.x ), step( rim.y, p.x ), step( p.z, rim.z ), step( rim.w, p.z ) );
+    return max( max( max( k.x, k.y ), max( k.z, k.w ) ), lid * step( 2.7, p.y ) );
   }
   void dissolve( vec3 p ) { if ( fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) < gone( p ) ) discard; }`;
+const sides = Object.fromEntries(Object.entries(ROOMS).map(([id, { box: [a, b, c, d], deep = [] }]) => [id, { gap: { value: new THREE.Vector4() }, lid: { value: 0 }, rim: { value: id === 'living' ? new THREE.Vector4(-3.38, 3.5, -3.12, 4.05) : new THREE.Vector4(a + (deep[0] ?? 0.55), b - (deep[1] ?? 0.55), c + (deep[2] ?? 0.55), d - (deep[3] ?? 0.7)) } }]));
+// Who the view is of: a function that gives { x, z }. Without one it is her.
+let watched = null; export const watchRoom = f => { watched = f; };
+const ramp = THREE.MathUtils.smoothstep;
+// How far a wall at `at` is open, for a camera at c and somebody at p, both measured along the axis that crosses it.
+export function between(at, c, p) { const past = p <= at ? c - at : at - c; return ramp(past, -0.3, 0); }
+// ease: how much of the way to go now, so that walking through a door doesn't make the walls jump.
+export function openSides(c, p, ease = 1) {
+  const apart = ramp(Math.hypot(c.x - p.x, c.z - p.z), 0.5, 1.1); // through somebody's own eyes there is nothing in between
+  for (const id in ROOMS) {
+    const [a, b, d, e] = ROOMS[id].box, s = sides[id], v = s.gap.value;
+    [['x', a, 'x'], ['y', b, 'x'], ['z', d, 'z'], ['w', e, 'z']].forEach(([k, at, along]) => { v[k] += (between(at, c[along], p[along]) * apart - v[k]) * ease; });
+    s.lid.value += (ramp(c.y, 2.6, 2.95) - s.lid.value) * ease;
+  }
+}
+// The same answer as gone(), for clicks: 0 where the room is solid, 1 where it has dissolved.
+export function goneAt(p) {
+  let id = roomAt(p.x, p.z); if (!id) { let near = Infinity; for (const k in ROOMS) { const [a, b, c, d] = ROOMS[k].box, far = Math.hypot(Math.max(a - p.x, 0, p.x - b), Math.max(c - p.z, 0, p.z - d)); if (far < near) { near = far; id = k; } } }
+  const { gap: { value: o }, rim: { value: e }, lid } = sides[id];
+  return Math.max(p.x <= e.x ? o.x : 0, p.x >= e.y ? o.y : 0, p.z <= e.z ? o.z : 0, p.z >= e.w ? o.w : 0, p.y > 2.7 ? lid.value : 0);
+}
 const TOUCH = /* glsl */`
   uniform vec4 body[ 13 ];
   float touched( vec3 p, vec3 n ) {
@@ -73,25 +106,33 @@ const MIRROR = /* glsl */`
       c += vec3( 1.0, 0.42, 0.11 ) * 6.0 * k * ( w * w / ( l * l + w * w ) + bar( q, vec2( -3.1, 2.87 ), vec2( 1.65, 2.87 ), w ) ); }
     return c;
   }`;
+const num = v => Number(v).toFixed(3), BAR = MIRROR.slice(0, MIRROR.indexOf('vec3 mirrored'));
+// The same for another room, from its window and its lights.
+function mirrorOf({ window: w, air, box: [, , z0], glow = [] }) {
+  let c = ''; if (air) c += 'if ( r.z < -0.01 ) c += city( p, r, 3.0 + rough * 4.0 ) * 0.8 * smoothstep( 0.0, 0.1, -r.z );';
+  if (w) c += `if ( r.z < -0.01 ) { float t = ( ${num(z0 + 0.05)} - p.z ) / r.z; vec3 q = p + r * t; float blur = 0.03 + rough * t * 0.16; c += city( q, r, 4.0 + rough * 4.0 ) * smoothstep( -blur, blur, q.y - 0.27 ) * smoothstep( -blur, blur, 2.72 - q.y ) * smoothstep( -blur, blur, q.x - ${num(w[0] + 0.7)} ) * smoothstep( -blur, blur, ${num(w[1] - 0.6)} - q.x ) * 1.5; }`;
+  for (const [axis, at, tint, power, lines] of glow) c += `{ float t = ( ${num(at)} - p.${axis} ) / ( abs( r.${axis} ) < 1e-4 ? 1e-4 : r.${axis} ); if ( t > 0.0 && t < 20.0 ) { vec2 q = ( p + r * t ).${axis === 'x' ? 'zy' : 'xy'}; float w = 0.02 + rough * t * 0.07; c += vec3( ${tint.map(num).join()} ) * ${num(power)} * 0.02 / w * ( ${lines.map(l => `bar( q, vec2( ${num(l[0])}, ${num(l[1])} ), vec2( ${num(l[2])}, ${num(l[3])} ), w )`).join(' + ')} ); } }`;
+  return `${BAR} vec3 mirrored( vec3 p, vec3 r, float rough ) { vec3 c = vec3( 0.0 ); ${c} return c; }`;
+}
 const WORLD = /* glsl */`varying vec3 vAt; varying vec3 vOut;`;
-const use = (m, change) => { m.onBeforeCompile = s => { Object.assign(s.uniforms, shared); change(s); }; return m; };
+// `key` keeps three.js from sharing one program between rooms whose shaders differ.
+const use = (m, own, key, change) => { m.onBeforeCompile = s => { Object.assign(s.uniforms, shared, own); change(s); }; m.customProgramCacheKey = () => key; return m; };
 const swap = (s, from, to) => { if (!s.includes(from)) throw new Error(`room shader: ${from}`); return s.replace(from, to); };
 const addWorld = s => { s.vertexShader = swap(swap(s.vertexShader, '#include <common>', `#include <common>\n${WORLD}`), '#include <project_vertex>', '#include <project_vertex>\n vAt = position; vOut = normal;'); };
 
-function bakedMaterial(map) {
-  return use(new THREE.MeshBasicMaterial({ map, fog: false, dithering: true }), s => {
+function bakedMaterial(map, id, mirror) {
+  return use(new THREE.MeshBasicMaterial({ map, fog: false, dithering: true }), sides[id], `baked ${id}`, s => {
     addWorld(s); s.vertexShader = swap(s.vertexShader, '#include <common>', '#include <common>\nattribute float gloss; varying float vGloss;').replace('vOut = normal;', 'vOut = normal; vGloss = gloss;');
-    s.fragmentShader = swap(swap(s.fragmentShader, '#include <common>', `#include <common>\n${WORLD} varying float vGloss; uniform vec3 inside;\n${CITY}${OPEN}${TOUCH}${MIRROR}`), '#include <map_fragment>', `dissolve( vAt );\n#include <map_fragment>
+    s.fragmentShader = swap(swap(s.fragmentShader, '#include <common>', `#include <common>\n${WORLD} varying float vGloss; uniform vec3 inside;\n${CITY}${OPEN}${TOUCH}${mirror}`), '#include <map_fragment>', `dissolve( vAt );\n#include <map_fragment>
       vec3 n = normalize( vOut ), look = normalize( vAt - cameraPosition ); diffuseColor.rgb *= 2.0 * inside * touched( vAt, n );
       if ( vGloss > 0.02 ) { float edge = pow( 1.0 - clamp( -dot( n, look ), 0.0, 1.0 ), 5.0 ); diffuseColor.rgb += mirrored( vAt, reflect( look, n ), 0.8 ) * vGloss * ( 0.05 + 0.6 * edge ); }`);
   });
 }
 // The floor also takes the live lights that follow her look, so her real shadow falls on it.
-function floorMaterial(map, gloss) {
-  shared.floorGloss = { value: gloss };
-  return use(new THREE.MeshLambertMaterial({ map, fog: false, dithering: true }), s => {
+function floorMaterial(map, gloss, id, mirror) {
+  return use(new THREE.MeshLambertMaterial({ map, fog: false, dithering: true }), { floorGloss: { value: gloss } }, `floor ${id}`, s => {
     addWorld(s);
-    s.fragmentShader = swap(swap(swap(s.fragmentShader, '#include <common>', `#include <common>\n${WORLD} uniform vec3 inside; uniform sampler2D floorGloss;\n${CITY}${TOUCH}${MIRROR}`),
+    s.fragmentShader = swap(swap(swap(s.fragmentShader, '#include <common>', `#include <common>\n${WORLD} uniform vec3 inside; uniform sampler2D floorGloss;\n${CITY}${TOUCH}${mirror}`),
       '#include <map_fragment>', '#include <map_fragment>\n vec3 baked = diffuseColor.rgb * 2.0 * inside; diffuseColor.rgb = baked * 0.9;'),
       '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float open = touched( vAt, vec3( 0.0, 1.0, 0.0 ) ); vec3 look = normalize( vAt - cameraPosition ); float shine = texture2D( floorGloss, vMapUv ).r, edge = pow( 1.0 - clamp( -look.y, 0.0, 1.0 ), 5.0 );
@@ -163,23 +204,24 @@ const SKY = /* glsl */`
   }`;
 
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
-function buildShapes(data, map, floorMap, gloss) {
+function buildShapes(data, map, floorMap, gloss, id) {
+  const mirror = id === 'living' ? MIRROR : mirrorOf(ROOMS[id]), [x0, x1, z0, z1] = ROOMS[id].box;
   const g = new THREE.BufferGeometry(), q = new Uint16Array(bytes(data.position)), p = new Float32Array(q.length), n4 = new Int8Array(bytes(data.normal)), count = q.length / 3, normal = new Int8Array(count * 4), shine = new Uint8Array(count);
   for (let i = 0; i < q.length; i++) p[i] = data.lo[i % 3] + q[i] / 65535 * data.size[i % 3];
   for (let i = 0; i < count; i++) { for (let k = 0; k < 3; k++) normal[i * 4 + k] = n4[i * 4 + k]; shine[i] = n4[i * 4 + 3] * 2; }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(bytes(data.uv)), 2, true)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(bytes(data.index)), 1));
   const packed = new THREE.InterleavedBuffer(normal, 4); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(packed, 3, 0, true)); g.setAttribute('gloss', new THREE.BufferAttribute(shine, 1, true));
-  const shell = new THREE.Mesh(g, bakedMaterial(map)); shell.name = 'room';
+  const shell = new THREE.Mesh(g, bakedMaterial(map, id, mirror)); shell.name = id === 'living' ? 'room' : id;
 
-  const w = ROOM.maxX - ROOM.minX, d = ROOM.maxZ - ROOM.minZ, floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(0, 0, (ROOM.maxZ + ROOM.minZ) / 2), floorMaterial(floorMap, gloss)); floor.receiveShadow = true; floor.name = 'floor';
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2), floorMaterial(floorMap, gloss, id, mirror)); floor.receiveShadow = true; floor.name = 'floor';
 
   const tubes = new THREE.BufferGeometry(); tubes.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bytes(data.glow.position)), 3)); tubes.setAttribute('color', new THREE.BufferAttribute(new Float32Array(bytes(data.glow.color)), 3)); tubes.setIndex(new THREE.BufferAttribute(new Uint32Array(bytes(data.glow.index)), 1));
   // The middle of a tube is almost white, and its colour shows in the glow round it.
-  const neon = new THREE.Mesh(tubes, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })); neon.material.onBeforeCompile = s => { addWorld(s); s.fragmentShader = swap(swap(s.fragmentShader, '#include <common>', `#include <common>\n${WORLD}${OPEN}`), '#include <color_fragment>', '#include <color_fragment>\n dissolve( vAt ); diffuseColor.rgb = diffuseColor.rgb * 2.4 + 0.22;'); };
-  return [shell, floor, neon, halos(data.halos)];
+  const neon = new THREE.Mesh(tubes, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })); use(neon.material, sides[id], `neon ${id}`, s => { addWorld(s); s.fragmentShader = swap(swap(s.fragmentShader, '#include <common>', `#include <common>\n${WORLD}${OPEN}`), '#include <color_fragment>', '#include <color_fragment>\n dissolve( vAt ); diffuseColor.rgb = diffuseColor.rgb * 2.4 + 0.22;'); });
+  return [shell, floor, neon, halos(data.halos, id)];
 }
 // A soft glow round each tube and lamp: flat strips that always turn to face the camera.
-function halos(list) {
+function halos(list, id) {
   const pos = [], a = [], b = [], col = [], size = [], index = [];
   for (const h of list) for (let i = 0; i < Math.max(1, h.line.length - 1); i++) {
     const p = h.line[i], q = h.line[i + 1] ?? p, n = pos.length / 3, wide = h.r > 0.05 ? h.r * 4.2 : 0.05 + h.r * 13;
@@ -187,7 +229,7 @@ function halos(list) {
     index.push(n, n + 1, n + 2, n, n + 2, n + 3);
   }
   const g = new THREE.BufferGeometry(); g.setIndex(index); for (const [k, v, n] of [['position', pos, 3], ['from', a, 3], ['to', b, 3], ['tint', col, 3], ['wide', size, 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
-  const m = new THREE.ShaderMaterial({ uniforms: { neonGlow }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  const m = new THREE.ShaderMaterial({ uniforms: { neonGlow, ...sides[id] }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: `attribute vec3 from, to, tint; attribute float wide; varying vec3 vTint, vA, vB, vP, vAt; varying float vWide;
       void main() { vec3 a = ( viewMatrix * vec4( from, 1.0 ) ).xyz, b = ( viewMatrix * vec4( to, 1.0 ) ).xyz; vec2 e = b.xy - a.xy; float l = length( e ); e = l > 1e-4 ? e / l : vec2( 1.0, 0.0 );
         vec3 p = mix( a, b, position.x ); p.xy += e * ( position.x * 2.0 - 1.0 ) * wide + vec2( -e.y, e.x ) * position.y * wide; p.z += 0.03; vP = p; vA = a; vB = b; vAt = mix( from, to, position.x ); vTint = tint; vWide = wide; gl_Position = projectionMatrix * vec4( p, 1.0 ); }`,
@@ -201,18 +243,21 @@ const BONES = [['LeftFoot', 0.10], ['RightFoot', 0.10], ['LeftLeg', 0.09], ['Rig
 // Someone else in the room, whose feet and hips darken the floor as hers do. Null for nobody.
 export function alsoHere(bones) { also = bones; if (!bones) for (let i = 5; i < 8; i++) shared.body.value[i].set(0, -9, 0, 0.1); }
 let also = null; const ALSO = [['LeftFoot', 0.11], ['RightFoot', 0.11], ['Hips', 0.17]];
+// onRoom(fn) is told the id of each further room as it appears.
+const told = new Set(); export const onRoom = f => told.add(f);
 // Adds the apartment. It fills in once its files arrive; until then she stands in the dark, so nothing else has to wait.
 export function buildRoom(scene, renderer, base = 'room/') {
   const group = new THREE.Group(); group.name = 'apartment'; scene.add(group);
-  const loader = new THREE.TextureLoader(), sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy()), load = async (name, colour = true) => { const t = await loader.loadAsync(base + name); if (colour) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = sharp; return t; };
-  const glass = (shader, z, more) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(8, 2.6).translate(0, 1.5, z), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }', fragmentShader: shader, ...more })); m.name = 'window'; return m; };
+  const loader = new THREE.TextureLoader(), sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy()), load = async (name, colour = true, most = 0) => { const t = await loader.loadAsync(base + name); if (most && LEVEL.small) shrink(t, most); if (colour) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = sharp; return t; };
+  const glass = (shader, z, more, id = 'living', [a, b] = ROOMS[id].window, y = 1.5, tall = 2.6) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, tall).translate((a + b) / 2, y, z), new THREE.ShaderMaterial({ uniforms: { ...shared, ...sides[id] }, vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }', fragmentShader: shader, ...more })); m.name = 'window'; return m; };
   // Her bones and the clock are read just before drawing, so the app has nothing to call each frame.
-  let bones = null, lights = null; const at = new THREE.Vector3(), still = calm;
-  const prepare = () => {
+  let bones = null, lights = null, last = -1e9, machines = null; const at = new THREE.Vector3(), still = calm;
+  const prepare = (renderer_, scene_, camera) => {
     shared.time.value = still.matches ? 40 : performance.now() / 1000 % 3600;
     if (!bones) { const f = BONES.map(([n]) => scene.getObjectByName(n)); if (f.every(Boolean)) bones = f; }
     bones?.forEach((b, i) => { at.setFromMatrixPosition(b.matrixWorld); shared.body.value[i].set(at.x, at.y, at.z, BONES[i][1]); });
     if (also) ALSO.forEach(([n, r], i) => { at.setFromMatrixPosition(also[n].matrixWorld); shared.body.value[5 + i].set(at.x, at.y, at.z, r); });
+    const of = watched?.() ?? shared.body.value[4]; const now = performance.now(), dt = now - last; last = now; openSides(camera.position, of, dt > 1000 ? 1 : 1 - Math.exp(-dt * 0.009)); machines?.tick(shared.time.value, goneAt);
     // Her lights go where she goes, so she looks as good on the sofa as in the middle of the room.
     if (!bones) return; const hips = shared.body.value[4];
     if (!lights) { lights = []; scene.traverse(o => { if (o.isSpotLight) { o.userData.home = o.position.clone(); lights.push([o, o.position.clone(), o.target.position.clone()]); } }); }
@@ -221,12 +266,22 @@ export function buildRoom(scene, renderer, base = 'room/') {
   const ready = (async () => {
     const [data, map, floor, gloss, far, near] = await Promise.all([fetch(`${base}room.json`).then(r => { if (!r.ok) throw new Error(`room.json: ${r.status}`); return r.json(); }), load('room.webp'), load('floor.webp'), load('floor-gloss.webp', false), load('city-far.webp'), load('city-near.webp')]);
     shared.cityFar.value = far; shared.cityNear.value = near;
-    const parts = buildShapes(data, map, floor, gloss), pane = glass(GLASS, ROOM.minZ), rain = glass(RAIN, ROOM.minZ + 0.002, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    parts[0].onBeforeRender = prepare; parts[0].renderOrder = -1; parts[0].frustumCulled = false; 
+    const parts = buildShapes(data, map, floor, gloss, 'living'), pane = glass(GLASS, ROOM.minZ), rain = glass(RAIN, ROOM.minZ + 0.002, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    parts[0].onBeforeRender = prepare; parts[0].renderOrder = -1; parts[0].frustumCulled = false;
     const sky = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), new THREE.ShaderMaterial({ uniforms: shared, side: THREE.BackSide, depthWrite: false, fragmentShader: SKY,
       vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = ( projectionMatrix * vec4( mat3( viewMatrix ) * position, 1.0 ) ).xyww; }' })); sky.frustumCulled = false; sky.renderOrder = 1; sky.name = 'sky'; // last of the solid things, so it only fills gaps
-    group.add(...parts, pane, rain, sky); return true;
+    group.add(...parts, pane, rain, sky); others(); return true;
   })().catch(e => { console.error('The apartment could not be loaded.', e); return false; });
+  // The other rooms follow one at a time, once the living room is up. Until then their doorways show the city.
+  const others = async () => {
+    for (const id of ['kitchen', 'games', 'balcony', 'bedroom']) try {
+      const [data, map, floor, gloss] = await Promise.all([fetch(`${base}${id}.json`).then(r => { if (!r.ok) throw new Error(`${id}.json: ${r.status}`); return r.json(); }), load(`${id}.webp`, true, 1280), load(`${id}-floor.webp`, true, 768), load(`${id}-gloss.webp`, false)]);
+      const { window: w, air, box } = ROOMS[id], falling = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }, add = buildShapes(data, map, floor, gloss, id);
+      if (w) add.push(glass(GLASS, ROOM.minZ, {}, id), glass(RAIN, ROOM.minZ + 0.002, falling, id)); if (air) add.push(glass(RAIN, box[2] - 0.35, falling, id, [box[0] - 0.4, box[1] + 0.6], 1.2, 4.4));
+      if (id === 'games') { machines = arcades(box[1] - 0.04); add.push(machines.group); }
+      group.add(...add); for (const f of told) f(id);
+    } catch (e) { console.error(`The ${ROOMS[id].name.toLowerCase()} could not be loaded.`, e); }
+  };
   return { group, ready };
 }
 // Changes the apartment's mood. `scene` may still be loading.

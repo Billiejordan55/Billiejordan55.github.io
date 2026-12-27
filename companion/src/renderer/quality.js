@@ -14,3 +14,5 @@ export function levelFor({ finger = false, memory, asked } = {}) {
 const here = globalThis.matchMedia && globalThis.location;
 const name = here ? levelFor({ finger: matchMedia('(hover: none) and (pointer: coarse)').matches, memory: navigator.deviceMemory, asked: new URLSearchParams(location.search).get('level') }) : 'full';
 export const LEVEL = { name, ...LEVELS[name] };
+// On phones pictures are made smaller before they reach the graphics card, so that the longer side is `most` pixels.
+export function shrink(t, most) { const { width: w, height: h } = t.image, k = most / Math.max(w, h); if (k >= 1) return; const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(t.image, 0, 0, c.width, c.height); t.image = c; }

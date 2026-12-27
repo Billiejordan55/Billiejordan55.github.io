@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { place } from './places.js';
 import { LEVEL } from './quality.js';
+import { goneAt, onRoom, BOUNDS } from './room.js';
 import { PLACES, PIECES, THINGS } from '../touchables.js';
 
 // Finds what is under the pointer, down to its real shape, and makes it glow softly.
@@ -14,8 +15,7 @@ export function boxAt(items, x, y, z) { let best = -1, least = Infinity; items.f
 // Whether a side of the room has dissolved for this camera. The same rule as gone() in room.js and melt() in places.js.
 export function dissolved(id, p, c, back = 1) {
   if (id === 'cafe') return p.z > 3.4 && back > 0 && step(2.8, 3.4, c.z) > 0.5;
-  if (id !== 'home') return false;
-  return Math.max(p.x > 3.5 ? step(3.3, 3.9, c.x) : 0, p.x < -3.38 ? step(3.2, 3.8, -c.x) : 0, p.z > 4.05 ? step(3.9, 4.6, c.z) : 0, p.z < -3.12 ? step(3.0, 3.5, -c.z) : 0, p.y > 2.7 ? step(2.6, 2.95, c.y) : 0) > 0.4;
+  return id === 'home' && goneAt(p) > 0.4;
 }
 
 const GLOW = {
@@ -26,7 +26,7 @@ const GLOW = {
 export class Reach {
   // stage(): the pieces bought in the store. things(): what the activities use. people(): [{ id, body } or { id, dog }].
   constructor({ scene, camera, canvas, stage, things, people }) {
-    Object.assign(this, { scene, camera, canvas, stage, things, people }); this.ray = new THREE.Raycaster(); this.ray.params.Points.threshold = 0; this.known = new Map(); this.shown = null; this.now = null; this.until = 0; this.t = 0;
+    Object.assign(this, { scene, camera, canvas, stage, things, people }); this.ray = new THREE.Raycaster(); this.ray.params.Points.threshold = 0; this.known = new Map(); onRoom(() => this.known.clear()); this.shown = null; this.now = null; this.until = 0; this.t = 0;
     this.glow = new THREE.ShaderMaterial({ ...GLOW, uniforms: { on: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   }
   // The shapes of the place they are in now: for each item, the triangles that are its own.
@@ -71,7 +71,7 @@ export class Reach {
       const h = this.ray.intersectObject(root, true).find(h => !h.object.isPoints && h.object.visible && h.object.material.blending !== THREE.AdditiveBlending && h.point.y > 0.02); if (h) take(item, h.point, root);
     }
     // The floor hides whatever is under it, and a click there means walking.
-    const down = ray.direction.y < 0 ? -eye.y / ray.direction.y : Infinity, floor = down > 0 && down < Infinity ? ray.at(down, new V3()) : null, on = { home: f => Math.abs(f.x) < 4 && f.z > -3.6 && f.z < 4.8, beach: f => f.z > -6.8 && Math.hypot(f.x, f.z) < 60, cafe: f => Math.abs(f.x) < 5.2 && Math.abs(f.z) < 5.5 }[id];
+    const down = ray.direction.y < 0 ? -eye.y / ray.direction.y : Infinity, floor = down > 0 && down < Infinity ? ray.at(down, new V3()) : null, on = { home: f => f.x > BOUNDS[0] && f.x < BOUNDS[1] && f.z > BOUNDS[2] && f.z < BOUNDS[3], beach: f => f.z > -6.8 && Math.hypot(f.x, f.z) < 60, cafe: f => Math.abs(f.x) < 5.2 && Math.abs(f.z) < 5.5 }[id];
     const walks = floor && on(floor); if (walks && down < near - 0.004) { near = down; best = null; }
     for (const w of this.people()) this.person(w, take);
     if (best && !best.item) best = { ...best, item: OTHER[id] };
