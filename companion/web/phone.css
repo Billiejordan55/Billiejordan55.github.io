@@ -7,17 +7,21 @@ body { --kb: 0px; --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-in
   #chat-page { padding-top: calc(18px + var(--sat)); } .folded #chat-page { padding-top: 0; } .sheet { padding-top: calc(32px + var(--sat)); } #nav { padding-top: calc(8px + var(--sat)); }
   .embodied[data-view=chat] #stick { display: block; } .playing #stick, .typing #stick, .shooting #stick, body:is(:has(#moves:not([hidden])), :has(#music-panel:not([hidden])), .calling) :is(#stick, #hint) { display: none !important; }
   #music-volume, .photo-sliders input { min-height: 44px; }
-  #stick { position: fixed; left: calc(var(--rail) + 14px + var(--sal)); bottom: 96px; width: 104px; height: 104px; border-radius: 50%; background: #0c131680; border: 1px solid #f2ece259; touch-action: none; }
-  #stick i { position: absolute; inset: 29px; border-radius: 50%; background: #f2ece2b3; pointer-events: none; } #stick.held i { background: var(--silk); }
+  #stick { position: fixed; left: calc(var(--rail) + 14px + var(--sal)); bottom: 96px; width: 88px; height: 88px; border-radius: 50%; background: #0c131666; border: 1px solid #f2ece240; opacity: .75; touch-action: none; }
+  #stick.held { opacity: 1; } #stick i { position: absolute; inset: 25px; border-radius: 50%; background: #f2ece2b3; pointer-events: none; } #stick.held i { background: var(--silk); }
 }
 
 @media (max-width: 640px), (max-width: 860px) and (orientation: portrait) {
   #nav { padding-top: 3px; } #chat-page { padding-top: 0; } .sheet { padding-top: 24px; }
   .typing { --bar: 6px; } .typing #nav { display: none; }
-  /* Buttons down both sides, so her head has the middle. */
-  #views, .folded #views, .playing #views { flex-flow: row wrap; align-items: flex-start; gap: 6px; padding: 0; max-width: 200px; background: none; border-radius: 0; left: calc(12px + var(--sal)); }
-  #views button, #chat-page header button { min-height: 44px; padding: 6px 14px; font-size: 14px; background: #0c1316b3; color: var(--silk); }
-  #chat-page header, .folded #chat-page header { flex-direction: column; align-items: flex-end; right: calc(12px + var(--sar)); }
+  /* The top edge has two small buttons at most, Call and More. The chat is hidden and shown with the arrow on its upper edge. */
+  #views, .folded #views, .playing #views { right: calc(12px + var(--sar)); }
+  #chat-page header, .folded #chat-page header { display: contents; }
+  #start-call { position: fixed; right: calc(64px + var(--sar)); top: calc(12px + var(--sat)); display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0 !important; font-size: 0 !important; grid-auto-flow: column; }
+  #fold { position: absolute; z-index: 1; left: 50%; top: -22px; width: 72px; min-height: 44px; margin-left: -36px; padding: 0 !important; background: none !important; font-size: 0 !important; display: grid; grid-auto-flow: column; place-items: center; }
+  #fold::before { content: ''; width: 11px; height: 11px; border: solid var(--silk); border-width: 0 2px 2px 0; filter: drop-shadow(0 0 3px #000); transform: translateY(-3px) rotate(45deg); } #fold[aria-pressed=true]::before { transform: translateY(3px) rotate(-135deg); }
+  .folded #fold { top: -40px; } :is(.playing, .doing) #fold { position: fixed; left: calc(12px + var(--sal)); top: calc(12px + var(--sat)); width: 44px; margin: 0; border-radius: 22px; background: #0c1316b3 !important; }
+  .in-app #nav { padding-right: 84px; }
   .typing :is(#views, #hint) { display: none !important; } .typing #chat-page header { display: none; }
   #chat-page, .folded #chat-page { bottom: calc(var(--bar) + var(--kb)); } #chat-page { height: calc((100% - var(--kb)) * .5); }
   #log { flex-basis: 0; } .folded #log { flex-basis: auto; }
@@ -25,7 +29,7 @@ body { --kb: 0px; --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-in
   #chat-page:has(#moves:not([hidden])) #log { display: none; } #chat-page:has(#moves:not([hidden])) { height: auto; }
   .sheet { bottom: calc(var(--bar) + var(--kb)); } .typing .sheet { top: max(12px, var(--sat)); }
   #stick { left: calc(16px + var(--sal)); bottom: calc(var(--panel-top) + 10px); }
-  #hint, .folded #hint { left: calc(136px + var(--sal)); right: 16px; top: auto; bottom: calc(var(--panel-top) + 10px); max-width: 230px; line-height: 1.5; }
+  #hint, .folded #hint { left: calc(118px + var(--sal)); right: 16px; top: auto; bottom: calc(var(--panel-top) + 42px); max-width: 230px; line-height: 1.5; }
   #table, .playing.folded #table, .playing:not(.folded) #table { bottom: calc(var(--panel-top) + 8px); }
   .playing.folded #log { max-height: 88px; padding-bottom: 8px; }
   .playing.folded #log > * { max-height: 76px; overflow-y: auto; }
@@ -37,7 +41,7 @@ body { --kb: 0px; --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-in
   body { --rail: calc(64px + var(--sal)); --side: min(330px, 42vw); --sheet: 50vw; }
   h1 { font-size: 26px; } h2 { font-size: 20px; }
   #nav { gap: 2px; padding: calc(4px + var(--sat)) 4px 4px calc(4px + var(--sal)); overflow-y: auto; scrollbar-width: none; } #nav button { flex: 0 1 auto; min-height: 44px; padding: 3px 0; gap: 0; font-size: 11px; line-height: 1.3; } #nav svg { width: 21px; height: 21px; }
-  #views, .folded #views, .playing #views { top: calc(10px + var(--sat)); bottom: auto; left: calc(var(--rail) + 10px); } #views button { min-height: 44px; padding: 4px 12px; font-size: 14px; }
+  #views, .folded #views, .playing #views { top: calc(10px + var(--sat)); bottom: auto; left: calc(var(--rail) + 10px); } #more { top: 50px; bottom: auto; max-height: calc(100vh - 74px); grid-template-columns: 1fr 1fr; }
   .playing #views, body:not([data-view=chat]) #views, .typing #views { display: none; }
   #chat-page { padding: calc(10px + var(--sat)) calc(12px + var(--sar)) 10px 0; bottom: var(--kb); } .folded #chat-page { inset: auto calc(10px + var(--sar)) var(--kb) auto; width: min(420px, 52vw); padding: 0 0 10px; margin: 0; }
   .folded #chat-page header { right: calc(12px + var(--sar)); top: calc(10px + var(--sat)); } #chat-page header { padding-bottom: 0; } #chat-page header button { min-height: 44px; } .typing:not(.folded) #chat-page header { display: none; }

@@ -90,6 +90,11 @@ function aim() {
 
 // ---- 3D ----
 const canvas = $('view');
+// How to walk is shown until they have walked once, and never again on this device.
+if (kept.get('walked')) $('hint').hidden = true;
+function walked() { $('hint').classList.add('done'); kept.set('walked', '1'); }
+// The Claude app lays a round sound button of its own over the bottom right corner, so the bar leaves that corner free.
+document.body.classList.toggle('in-app', /; wv\)|\bClaude\//.test(navigator.userAgent) || (/iPhone|iPad/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent)));
 let renderer, camera, scene, film;
 async function download(url, progress) {
   const res = await fetch(url); if (!res.ok) throw new Error(`${url}: ${res.status}`);
@@ -120,7 +125,7 @@ async function start3D() {
   const { scene: model } = await loader.parseAsync(await toGLB(JSON.parse(await download(small ? 'character-phone.json' : 'character.json', f => { $('loading').textContent = `Loading her… ${Math.round(f * 100)}%`; }))), '');
   dress(model, renderer);
   scene.add(model, record.disc); body = new Body(model); body.mood = 'warm'; follow.body = body; table.attach(body, scene, renderer, follow);
-  you = new You({ scene, renderer, camera, canvas, follow, her: body, playing: what => screen !== 'welcome' && (what === 'seen' || !sheet() && !table.open), onWalk: () => $('hint').classList.add('done'),
+  you = new You({ scene, renderer, camera, canvas, follow, her: body, playing: what => screen !== 'welcome' && (what === 'seen' || !sheet() && !table.open), onWalk: () => walked(),
     load: async kind => { const r = await fetch(`you/${kind}${small ? '-phone' : ''}.json`); if (!r.ok) throw new Error(`you/${kind}.json: ${r.status}`); return (await loader.parseAsync(await toGLB(await r.json()), '')).scene; },
     recordings: async kind => { const r = await fetch(`you/${kind}-motions${small ? '-phone' : ''}.json`); if (!r.ok) throw new Error(`you/${kind}-motions.json: ${r.status}`); return small ? unpackMotions(await r.json()) : r.json(); } });
   you.stepAside(table.open); doing.attach({ body, scene, camera, canvas, you, follow });
@@ -134,7 +139,7 @@ async function start3D() {
   // A phone may throw the picture away while the page is in the background. three.js brings back everything but the reflections.
   canvas.addEventListener('webglcontextrestored', () => { reflect(scene, renderer); renderer.shadowMap.needsUpdate = true; });
   if (LEVEL.small) keepPace.ease = () => { const q = film.quality; if (q.contact) q.contact = false; else if (q.samples > 2) q.samples = 2; else q.blur = 0; };
-  new Stick($('stick'), (x, y) => you.steer(x, y), () => $('hint').classList.add('done'));
+  new Stick($('stick'), (x, y) => you.steer(x, y), () => walked());
   const timer = new THREE.Timer(); let drawn = 0;
   renderer.setAnimationLoop(t => { if (window.__manual || (keepPace.fps && t - drawn < 1000 / keepPace.fps - 3)) return; drawn = t; timer.update(t); frame(timer.getDelta()); });
 }
@@ -184,6 +189,12 @@ $('see-dog').onclick = () => {
   const people = [you.spot, { x: body.v['body.x'], z: body.v['body.z'] }].filter(Boolean), clear = yaw => people.every(p => { const x = p.x - dog.x, z = p.z - dog.z, along = x * Math.sin(yaw) + z * Math.cos(yaw); return along < 0 || along > 3.2 || Math.abs(x * Math.cos(yaw) - z * Math.sin(yaw)) > 0.55; });
   const g = follow.goal, turn = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.5, -2.5, 3.1].find(a => clear(g.yaw + a)); g.yaw += turn ?? 0;
 };
+// The extras wait behind one button. Choosing one closes the list, except the voice, whose words show what it is now.
+function showMore(open) { $('more').hidden = !open; $('open-more').setAttribute('aria-expanded', open); }
+$('open-more').onclick = () => showMore($('more').hidden);
+$('more').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.id !== 'speaks') showMore(false); });
+document.addEventListener('pointerdown', e => { if ($('more').hidden || e.target.closest('#more, #open-more')) return; showMore(false); if (e.target === canvas) e.stopImmediatePropagation(); }, true); // that tap only closes the list, and nobody walks
+$('views').addEventListener('keydown', e => { if (e.key === 'Escape' && !$('more').hidden) { e.stopPropagation(); showMore(false); $('open-more').focus(); } });
 const MOVES = { wave: 'Wave', wave_big: 'Big wave', cheer: 'Cheer', laugh: 'Laugh', laugh_hard: 'Laugh hard', giggle: 'Giggle', face_smile: 'Smile', face_wink: 'Wink', wave_small: 'Little wave', wave_goodbye: 'Wave goodbye', roll_eyes: 'Roll eyes', gasp: 'Gasp', blow_kiss: 'Blow a kiss', nod: 'Nod', shrug: 'Shrug', hand_on_heart: 'Hand on heart', cross_arms: 'Cross arms', clap: 'Clap', hug: 'Hug', think: 'Think', tuck_hair: 'Tuck hair', look_around: 'Look around', stretch: 'Stretch', yawn: 'Yawn', roll_neck: 'Roll neck', act_annoyed: 'Annoyed', dance: 'Dance', dance_silly: 'Silly dance', dance_wild: 'Wild dance', dance_slow: 'Slow dance', disco: 'Disco', robot: 'Robot', salsa: 'Salsa', waltz: 'Waltz', twist: 'Twist', macarena: 'Macarena', charleston: 'Charleston', ballet: 'Ballet', spin: 'Spin', handstand: 'Handstand', cartwheel: 'Cartwheel', backflip: 'Backflip', splits: 'Splits', push_ups: 'Push-ups', bow: 'Bow', sit: 'Sit', crouch: 'Crouch', lie_down: 'Lie down', REST: 'Stand normally' };
 $('moves').append(...Object.entries(MOVES).filter(([m]) => m === 'REST' || LIBRARY[m]).map(([m, name]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => perform(m) })));
 // Scenes that were bought join the ready-made moves.
