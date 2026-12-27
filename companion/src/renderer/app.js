@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { learnWords } from '../lipsync.js';
 import { Body } from './body.js';
 import { dress, setTheScene, keepPace } from './look.js';
 import { Film } from './film.js';
@@ -24,6 +25,7 @@ async function start3D() {
   dress(model, renderer);
   scene.add(model); body = new Body(model); body.mood = 'warm'; follow.body = body;
   // Her recorded movement arrives after she does. Until then she moves with computed motion.
+  fetch('words.txt').then(r => r.ok ? r.text() : '').then(learnWords).catch(() => {}); // without it her lips follow spelling rules
   fetch('motions.json').then(r => r.ok ? r.json() : Promise.reject(new Error(`motions.json: ${r.status}`))).then(m => body.learn(m)).catch(e => console.warn('Recorded movement not loaded.', e));
   $('loading').hidden = true;
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); follow.resize(w, h); };
