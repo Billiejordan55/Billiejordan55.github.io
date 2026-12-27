@@ -69,7 +69,7 @@ const tidy = (t, max) => typeof t === 'string' ? t.replace(/\[\[[\s\S]*?\]\]|\[\
 const ALOUD_RULES = `Your replies are being spoken aloud to the user, and they may be speaking to you. Write for the ear: short natural sentences, no symbols or abbreviations that sound odd read out. The words are also shown on screen, so an emoji is fine if it suits you and them. It is shown but not spoken, so put it at the end of a sentence and never let it stand in for a word. Their words may have been transcribed slightly wrong, so go with the likely meaning.`;
 
 export class Mind {
-  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.aloud = false; this.opening = null; this.saving = 0; this.table = null; this.onChange = () => {}; this.scene = () => ''; this.chunk = null; }
+  constructor() { this.person = { ...DEFAULTS }; this.chats = new Map(); this.memory = []; this.past = []; this.ahead = []; this.era = 0; this.turns = 0; this.aloud = false; this.opening = null; this.saving = 0; this.table = null; this.music = null; this.onChange = () => {}; this.scene = () => ''; this.chunk = null; }
 
   async start() {
     const claude = window.claude;
@@ -152,7 +152,7 @@ export class Mind {
   async reply(text, onText, { spoken = false } = {}) {
     if (!this.sample) throw { code: 'sampling_disabled' };
     this.turns++; const recent = this.recent();
-    const rules = `${system(this.person)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${this.table ? TABLE_RULES(this.table()) : PLAY_RULES}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
+    const rules = `${system(this.person)}\n\n${BECOME_RULES}\n\n${MEMORY_RULES}${this.aloud ? `\n\n${ALOUD_RULES}` : ''}${this.manner(text, spoken)}\n\n${languageRules(this.person.language)}\n\n${this.remembered(text, recent)}${this.opening ? `\n\n${OPENING_RULES(this.opening)}` : ''}\n\n${this.table ? TABLE_RULES(this.table()) : PLAY_RULES}${this.music ? `\n\n${this.music()}` : ''}\n\nThe conversation follows. Answer only as ${this.person.name}, with the words you would send.`;
     const turn = { role: 'user', content: text.slice(0, 8000), t: Date.now(), ...(spoken && { spoken }) };
     const { text: full } = await this.sample([{ role: 'user', content: rules }, ...recent.map(({ m }) => ({ role: m.role, content: m.lang ? `[[in: ${m.lang}]] ${m.content}` : m.content })), { role: 'user', content: turn.content }],
       { cache: false, effort: 'low', onText: ({ delta }) => onText(delta) });
