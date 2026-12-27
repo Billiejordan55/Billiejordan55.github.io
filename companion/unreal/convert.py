@@ -243,8 +243,71 @@ def picture(out, spec, key):
     o = io.BytesIO(); p.save(o, 'WEBP', quality={'map': 90, 'normal': 88, 'rough': 80}[key], method=6); g = out.g; g.setdefault('images', []).append({'bufferView': out.view(o.getvalue()), 'mimeType': 'image/webp'}); g.setdefault('samplers', [{}])
     g.setdefault('textures', []).append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g['images']) - 1}}}); g['extensionsUsed'] = g['extensionsRequired'] = ['EXT_texture_webp']; return {'index': len(g['textures']) - 1}
 
+def whole(out, a, names, rigs, spec, kinds, joints, report):
+    # A finished head in place of Epic's: a scan with its own hair, ears and neck (`st`), and Epic's moving face, eyes and teeth laid into it. The folder holds shapes (m.json, m.bin) and movements
+    # (mm.json, mm.bin), in centimetres in the head file's space. The scan's clothes and shoulders are cut away, and what is left of its neck bends like Epic's.
+    from scipy.spatial import cKDTree
+    from PIL import Image
+    turn, at, have = joints; path = lambda f: os.path.join(a.whole, f); man, mm = json.load(open(path('m.json'))), json.load(open(path('mm.json'))); buf, mbuf = open(path('m.bin'), 'rb').read(), open(path('mm.bin'), 'rb').read(); g = out.g
+    get = lambda b, x, t, k=1: np.frombuffer(b, t, x[1], x[0]).reshape(-1, k) if k > 1 else np.frombuffer(b, t, x[1], x[0]); near, how = [], []
+    for rig in rigs.values():
+        fold = folded(rig, names)
+        for m, n, kind in rig.meshes(0):
+            if kind not in ('skin', 'hands'): continue
+            P, _, _, _, _, J, w = rig.mesh(m); W = np.zeros((len(P), len(names))); np.add.at(W, (np.repeat(np.arange(len(P)), J.shape[1]), fold[J].ravel()), w.ravel()); near.append(P); how.append(W)
+    # For the page's shading inside the mouth and under the lids: the head file's space as a matrix (columns first), the middle of each lip and upper lid, and the middle of each eye
+    F = np.eye(4); F[:3, :3] = turn[names.index('Head')] * .01; F[:3, 3] = at[names.index('Head')] - turn[names.index('Head')] @ have[names.index('Head')]; v = get(mbuf, mm['head']['v'], 'u4').ravel(); first = lambda i: int(np.where(v == i)[0][0])
+    guide = {'space': F.T.ravel().round(7).tolist(), 'lips': [first(12415), first(12742)], 'lids': [first(9124), first(15104)], 'eyes': [mm['eyes'][k]['c'] for k in ('Left', 'Right')]}
+    near, how = np.concatenate(near), np.concatenate(how); tree = cKDTree(near); H = names.index('Head'); cut = spec.get('cut', {})
+    def add(name, kind, P, N, UV, tri, W, moves, extra=None, color=None):
+        top = np.argsort(-W, 1)[:, :4]; tw = np.take_along_axis(W, top, 1); tw = tw / tw.sum(1, keepdims=True); spin = lambda v: np.einsum('vk,vkij,vj->vi', tw, turn[top], v)
+        Y = np.einsum('vk,vkij,vkj->vi', tw, turn[top], (P * .01)[:, None] - have[top]) + np.einsum('vk,vki->vi', tw, at[top]); f = lambda x, k: out.acc(np.ascontiguousarray(x).astype('f4'), k, 34962)
+        prim = {'attributes': {'POSITION': f(Y, 'VEC3'), 'NORMAL': f(spin(N), 'VEC3'), 'TEXCOORD_0': f(np.c_[UV[:, 0], 1 - UV[:, 1]], 'VEC2'), 'JOINTS_0': out.acc(np.where(tw > 0, top, 0).astype('u1'), 'VEC4', 34962), 'WEIGHTS_0': f(tw, 'VEC4')}, 'indices': out.acc(tri.ravel().astype('u2' if len(P) < 65535 else 'u4'), 'SCALAR', 34963)}
+        if color is not None: prim['attributes']['COLOR_0'] = f(color, 'VEC3')
+        if moves: prim['targets'] = [{'POSITION': out.sparse(spin(d * .01), 2e-5), 'NORMAL': out.sparse(spin(n), .03)} for d, n in moves.values()]
+        if kind not in kinds:
+            kinds.append(kind); mat = {'name': kind, 'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': 1 if kind == 'skin' else .5}, 'extras': {'whole': guide}, **({'alphaMode': 'BLEND'} if kind in ('skin', 'lashes') else {})}; s = spec.get(kind, {})
+            if 'map' in s: mat['pbrMetallicRoughness']['baseColorTexture'] = picture(out, s, 'map')
+            if 'normal' in s: mat['normalTexture'] = picture(out, s, 'normal')
+            if 'rough' in s: mat['pbrMetallicRoughness']['metallicRoughnessTexture'] = picture(out, s, 'rough')
+            g['materials'].append(mat)
+        prim['material'] = kinds.index(kind); g['meshes'].append({'name': name, 'primitives': [prim], **({'extras': {'targetNames': list(moves), 'natural': True}} if moves else {})}); g['nodes'].append({'name': name, 'mesh': len(g['meshes']) - 1, 'skin': 0}); g['nodes'][0]['children'].append(len(g['nodes']) - 1); report.append(f'{name}: {len(P)} points, {len(tri)} triangles, {len(moves)} shapes')
+    for name, m in man.items():
+        P, N, UV, tri = get(buf, m['p'], 'f4', 3).astype(float), get(buf, m['n'], 'f4', 3), get(buf, m['uv'], 'f4', 2), get(buf, m['i'], 'u4', 3); moves, color, use = {}, None, np.arange(len(P)); kind = {'st': 'shell', 'head': 'skin', 'eyelashes': 'lashes', 'teeth': 'teeth'}.get(name, 'eyes' if name.startswith('eye') else name)
+        if kind == 'eyes': W = np.zeros((len(P), len(names))); W[:, names.index(name[3:] + 'Eye')] = 1
+        elif kind in ('teeth', 'lashes'): W = how[tree.query(P)[1]]; W[:] = 0; W[:, H] = 1
+        else:
+            far, i = tree.query(P); W = how[i].copy(); W[:, [k for k, n in enumerate(names) if n.endswith('Eye')]] = 0; W[W.sum(1) == 0, H] = 1; W /= W.sum(1, keepdims=True)
+        if kind == 'shell':  # hair is dark, skin and shirt are light. Hair hangs from the head; the light part is kept down to the collar
+            pic = np.asarray(Image.open(path('t1c.jpg')).convert('RGB'), float) / 255; h, w_ = pic.shape[:2]; mid = UV[tri].mean(1); c = pic[((1 - mid[:, 1]) * h).astype(int).clip(0, h - 1), (mid[:, 0] * w_).astype(int).clip(0, w_ - 1)]; at_ = P[tri].mean(1)
+            skin = (c[:, 0] > .42) & (c[:, 0] - c[:, 2] > .13); cloth = (c.min(1) > .45) & (c[:, 0] - c[:, 2] < .12); low = at_[:, 1] < cut.get('from', 143)
+            weld = np.unique(P.round(3), axis=0, return_inverse=True)[1].ravel()
+            def even(x, rounds=6):  # each face takes the view of those round it, so that a pale lock or a dark fold leaves no hole
+                v = x.astype(float)
+                for _ in range(rounds): n = np.maximum(np.bincount(weld[tri].ravel()), 1); v = (np.bincount(weld[tri].ravel(), np.repeat(v, 3)) / n)[weld[tri]].mean(1)
+                return v > .5
+            skin, cloth = even(skin), even(cloth); rim = np.interp(at_[:, 1], *zip(*cut.get('rim', [[138, 5.6], [143, 6.3], [147, 7.5]]))); flare = (at_[:, 1] < 147) & (np.hypot(at_[:, 0], at_[:, 2] + 1) > rim) & (skin | cloth | ((c.min(1) > .33) & (at_[:, 1] < 145))); gone = flare | (low & ~skin & (cloth | (at_[:, 2] > -2))) | (at_[:, 1] < cut.get('to', 137)) & (skin | cloth | (at_[:, 2] > -4)) | (low & (np.abs(at_[:, 0]) > cut.get('wide', 6.5)) & (skin | cloth)); tri = tri[~gone]
+            from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+            t = weld[tri]; one = connected_components(coo_matrix((np.ones(len(t) * 2), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), (weld.max() + 1,) * 2), directed=False)[1][t[:, 0]]; stay = np.bincount(one)[one] > 60; tri, skin = tri[stay], skin[~gone][stay]
+            neck = c[~gone][stay][skin & (at_[~gone][stay][:, 1] < 146) & (np.abs(at_[~gone][stay][:, 0]) < 4)]; report.append(f'neck colour {(np.median(neck, 0) * 255).round().astype(int).tolist()}')
+            hairy = np.zeros(len(P), bool); hairy[tri[~skin].ravel()] = True; back = hairy & (P[:, 2] < 0) | (far > 2.5); W[back] = 0; W[back, H] = 1
+        if name == 'teeth': color = np.tile([.66, .58, .47], (len(P), 1)); color[np.unique(tri[m['split'] // 3:])] = [.36, .12, .11]
+        if name in mm and mm[name].get('mv'):
+            q = mm[name]; v = get(mbuf, q['v'], 'u4'); weld = get(mbuf, q['w'], 'u4').astype(int); rest = get(mbuf, q['rest'], 'f4', 3).astype(float); t3 = get(mbuf, q['tri'], 'u4', 3).astype(int); n0 = None
+            def shade(R): co = np.zeros_like(R); co[weld] = R; return normals(co, t3)[weld[v]]
+            n0 = shade(rest)
+            for k, (i, d) in zip(mm['names'], q['mv']):
+                D = np.zeros_like(rest); D[get(mbuf, i, 'u4')] = get(mbuf, d, 'f4', 3); moves[k] = (D[v], shade(rest + D) - n0)
+        if kind == 'shell':
+            keep_ = np.unique(tri); new = np.full(len(P), -1); new[keep_] = np.arange(len(keep_)); P, N, UV, W, tri = P[keep_], N[keep_], UV[keep_], W[keep_], new[tri]; moves = {k: (d[keep_], n[keep_]) for k, (d, n) in moves.items()}
+        add(name, kind, P, N, UV, tri, W, moves, color=color)
+    # Under the scan's neck, a little inside it: Epic's own neck in the same colour, for where the scan stops
+    fold = folded(rigs['head'], names); m, n, _ = next(x for x in rigs['head'].meshes(1) if x[2] == 'skin'); P, UV, lp, lt, tri, J, w = rigs['head'].mesh(m); W = np.zeros((len(P), len(names))); np.add.at(W, (np.repeat(np.arange(len(P)), J.shape[1]), fold[J].ravel()), w.ravel())
+    N = normals(P, lp[tri]); tri = tri[((P[lp[tri]][:, :, 1] < cut.get('under', 144)) & (np.hypot(P[lp[tri]][:, :, 0], P[lp[tri]][:, :, 2] + 1) < cut.get('round', 7))).all(1)]; use = np.unique(tri); new = np.full(len(lp), -1); new[use] = np.arange(len(use)); i = lp[use]
+    add('neck', 'neck', (P - N * cut.get('in', .35))[i], N[i], UV[lt[use]], new[tri], W[i], {}); g['materials'][kinds.index('neck')]['pbrMetallicRoughness'] |= {'baseColorFactor': [*(np.median(neck, 0) ** 2.2).tolist(), 1], 'roughnessFactor': .55}
+
 def main():
-    a = argparse.ArgumentParser(); [a.add_argument(x) for x in ('head', 'body', 'present', 'out')]; a.add_argument('--lod', type=int, default=1); a.add_argument('--body-lod', type=int, default=1); a.add_argument('--textures'); a.add_argument('--keep', nargs='*', default=[]); a.add_argument('--curves'); a.add_argument('--curves-share', type=float, default=1); a.add_argument('--curves-to', type=json.loads); a.add_argument('--brows'); a.add_argument('--shapes'); a.add_argument('--strips'); a.add_argument('--clothes'); a.add_argument('--scalp'); a.add_argument('--under-clothes', action='store_true'); a = a.parse_args()
+    a = argparse.ArgumentParser(); [a.add_argument(x) for x in ('head', 'body', 'present', 'out')]; a.add_argument('--lod', type=int, default=1); a.add_argument('--body-lod', type=int, default=1); a.add_argument('--textures'); a.add_argument('--keep', nargs='*', default=[]); a.add_argument('--curves'); a.add_argument('--curves-share', type=float, default=1); a.add_argument('--curves-to', type=json.loads); a.add_argument('--brows'); a.add_argument('--shapes'); a.add_argument('--strips'); a.add_argument('--clothes'); a.add_argument('--whole'); a.add_argument('--scalp'); a.add_argument('--under-clothes', action='store_true'); a = a.parse_args()
     names, parent, want = skeleton(a.present); rigs = {'head': Rig(a.head), 'body': Rig(a.body)}; have = np.full((len(names), 3), np.nan)
     for rig in (rigs['body'], rigs['head']):  # the head file places the head, neck and eyes
         for i, n in enumerate(rig.names):
@@ -261,7 +324,7 @@ def main():
     for i, n in enumerate(names): g['nodes'][1 + names.index(parent[n]) if parent[n] else 0].setdefault('children', []).append(1 + i)
     inv = np.tile(np.eye(4, dtype=np.float32), (len(names), 1, 1)); inv[:, :3, 3] = -at
     g['skins'] = [{'joints': [1 + i for i in range(len(names))], 'inverseBindMatrices': out.acc(inv.transpose(0, 2, 1).reshape(-1, 16), 'MAT4')}]; kinds = []; report = []
-    for which, rig, lod in (('head', rigs['head'], a.lod), ('body', rigs['body'], a.body_lod)):
+    for which, rig, lod in (('head', rigs['head'], a.lod), ('body', rigs['body'], a.body_lod))[bool(a.whole):]:
         fold = folded(rig, names); parts = [(name, kind, m, *rig.mesh(m)) for m, name, kind in rig.meshes(lod)]
         full = [(name, kind, m, *rig.mesh(m)) for m, name, kind in rig.meshes(0)] if which == 'head' and lod else []; moves = list(expressions(rig, 0)) if which == 'head' else []; worlds = {n: rig.world(d) @ np.linalg.inv(rig.rest) for n, d, _ in moves}
         for name, kind, m, P, UV, lp, lt, tri, J, w in parts:
@@ -300,11 +363,12 @@ def main():
                 if 'map' in spec.get(kind, {}): mat['pbrMetallicRoughness']['baseColorTexture'] = picture(out, spec[kind], 'map')
                 if 'normal' in spec.get(kind, {}): mat['normalTexture'] = picture(out, spec[kind], 'normal')
                 if 'rough' in spec.get(kind, {}): mat['pbrMetallicRoughness'] |= {'metallicRoughnessTexture': picture(out, spec[kind], 'rough'), 'roughnessFactor': 1}
-                if kind in ('skin', 'hands'): mat['extras'] = {'bounce': .16}
+                if kind in ('skin', 'hands'): mat['extras'] = {'whole': True} if a.whole else {'bounce': .16}
                 if kind == 'eyes': mat['extras'] = {'opening': [.3, -.6]}  # where the page shades her lids, set by eye on a real MetaHuman; the page's own numbers left a black line under the eye
                 g['materials'].append(mat)
             prim['material'] = kinds.index(kind); g['meshes'].append({'name': name, 'primitives': [prim], **({'extras': {'targetNames': list(target), 'natural': True}} if target else {})})
             g['nodes'].append({'name': name, 'mesh': len(g['meshes']) - 1, 'skin': 0}); g['nodes'][0]['children'].append(len(g['nodes']) - 1); report.append(f'{name}: {len(lp)} points, {len(tri)} triangles, {len(target)} shapes')
+    if a.whole: whole(out, a, names, rigs, spec, kinds, (turn, at, have), report)
     if a.keep: keep(out, a.clothes or a.present, a.keep, names, np.zeros_like(at) if a.clothes else at - want, report)
     if a.curves or a.strips: curls(out, a, names, at - have, report)
     out.save(a.out); print('\n'.join(report)); print(f'{os.path.getsize(a.out) / 1e6:.1f} MB')
