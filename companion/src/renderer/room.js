@@ -246,7 +246,7 @@ let also = null; const ALSO = [['LeftFoot', 0.11], ['RightFoot', 0.11], ['Hips',
 // onRoom(fn) is told the id of each further room as it appears.
 const told = new Set(); export const onRoom = f => told.add(f);
 // Adds the apartment. It fills in once its files arrive; until then she stands in the dark, so nothing else has to wait.
-export function buildRoom(scene, renderer, base = 'room/') {
+export function buildRoom(scene, renderer, first = null, base = 'room/') {
   const group = new THREE.Group(); group.name = 'apartment'; scene.add(group);
   const loader = new THREE.TextureLoader(), sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy()), load = async (name, colour = true, most = 0) => { const t = await loader.loadAsync(base + name); if (most && LEVEL.small) shrink(t, most); if (colour) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = sharp; return t; };
   const glass = (shader, z, more, id = 'living', [a, b] = ROOMS[id].window, y = 1.5, tall = 2.6) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, tall).translate((a + b) / 2, y, z), new THREE.ShaderMaterial({ uniforms: { ...shared, ...sides[id] }, vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }', fragmentShader: shader, ...more })); m.name = 'window'; return m; };
@@ -272,8 +272,9 @@ export function buildRoom(scene, renderer, base = 'room/') {
       vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = ( projectionMatrix * vec4( mat3( viewMatrix ) * position, 1.0 ) ).xyww; }' })); sky.frustumCulled = false; sky.renderOrder = 1; sky.name = 'sky'; // last of the solid things, so it only fills gaps
     group.add(...parts, pane, rain, sky); others(); return true;
   })().catch(e => { console.error('The apartment could not be loaded.', e); return false; });
-  // The other rooms follow one at a time, once the living room is up. Until then their doorways show the city.
+  // The other rooms follow one at a time, once the living room is up and `first` (her own download) is done, so they don't slow it. Until then their doorways show the city.
   const others = async () => {
+    await Promise.resolve(first).catch(() => {});
     for (const id of ['kitchen', 'games', 'balcony', 'bedroom']) try {
       const [data, map, floor, gloss] = await Promise.all([fetch(`${base}${id}.json`).then(r => { if (!r.ok) throw new Error(`${id}.json: ${r.status}`); return r.json(); }), load(`${id}.webp`, true, 1280), load(`${id}-floor.webp`, true, 768), load(`${id}-gloss.webp`, false)]);
       const { window: w, air, box } = ROOMS[id], falling = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }, add = buildShapes(data, map, floor, gloss, id);

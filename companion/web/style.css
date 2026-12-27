@@ -71,7 +71,7 @@ body:not([data-view=chat]) #chat-page { display: none; }
 #form { display: flex; align-items: flex-end; gap: 4px; padding: 5px; background: var(--panel); border: 1px solid var(--line); border-radius: 28px; }
 #form:focus-within { border-color: var(--gold); }
 #form button:not(.primary) { background: none; } #form button:not(.primary):hover, #open-moves[aria-expanded=true] { background: var(--raised) !important; }
-#input { flex: 1; border: 0; background: none; padding: 10px 6px; resize: none; max-height: 140px; outline: 0; }
+#input { flex: 1; border: 0; background: none; padding: 10px 6px; resize: none; max-height: 140px; outline: 0; } #input::placeholder { white-space: nowrap; }
 #mic { flex: none; display: flex; align-items: center; gap: 5px; padding: 8px 12px 8px 9px; } #form #mic[aria-pressed=true] { background: var(--red); }
 /* Chat hidden: only her, the latest line, and somewhere to type. */
 .folded #chat-page { inset: auto 0 0 var(--rail); width: auto; margin-inline: auto; max-width: 620px; padding: 0 20px 20px; }
@@ -85,7 +85,7 @@ body:not([data-view=chat]) #chat-page { display: none; }
 #call { padding: 14px 18px 18px; text-align: center; background: #152024e6; border-radius: 28px; } #call div { display: flex; justify-content: center; gap: 12px; margin-top: 12px; }
 #call button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 132px; min-height: 52px; border-radius: 26px; font-weight: 600; } #mute[aria-pressed=true] { background: var(--silk); color: var(--night); }
 #hang-up { background: var(--red); } #hang-up:hover { background: var(--red-up); } #hang-up svg { transform: rotate(135deg); } #call-heard { color: var(--quiet); overflow-wrap: anywhere; } #call-time { color: var(--quiet); font-variant-numeric: tabular-nums; }
-.calling :is(#nav, #views, #form, #voice, #moves, header) { display: none !important; } .calling #chat-page { inset-inline: 0 !important; bottom: 0 !important; margin-inline: auto; max-width: 620px !important; padding-bottom: calc(18px + var(--sab)) !important; }
+.calling :is(#nav, #views, #hint, #form, #voice, #moves, header) { display: none !important; } .calling #chat-page { inset-inline: 0 !important; bottom: 0 !important; margin-inline: auto; max-width: 620px !important; padding-bottom: calc(18px + var(--sab)) !important; }
 .playing #start-call { display: none; } .calling.playing #table { left: 50vw; right: auto; bottom: calc(200px + var(--sab)); transform: translateX(-50%); width: min(520px, calc(100vw - 20px)); margin: 0; } .calling.playing #log { display: none; }
 @media (max-height: 500px) and (orientation: landscape) { .calling #chat-page { inset-inline: auto 0 !important; width: 46vw !important; padding-right: calc(14px + env(safe-area-inset-right, 0px)); } #call { padding: 10px 12px 12px; } #call button { min-width: 0; flex: 1; } }
 
@@ -104,7 +104,7 @@ body:not([data-view=chat]) #chat-page { display: none; }
 .art img { display: block; width: 100%; height: 100%; object-fit: cover; } .art svg { padding: 14%; stroke: var(--gold); stroke-width: 1.2; } .shelf .none { grid-column: 1 / -1; color: var(--quiet); }
 .shelf [aria-pressed=true] small { color: var(--quiet); } .shelf small.on { color: var(--gold) !important; }
 #offer { position: sticky; bottom: 0; z-index: 2; margin-inline: calc(-1 * clamp(18px, 3vw, 36px)); padding: 16px clamp(18px, 3vw, 36px) 20px; background: var(--raised); } #offer-close { position: absolute; top: 10px; right: 12px; background: none !important; } #offer h2 { margin: 0 40px 4px 0; } #offer p { color: var(--quiet); } #offer #offer-status { color: var(--gold); font-size: 14px; } #offer .row { margin-top: 12px; } #offer button:not(.primary) { background: #101a1e; }
-#check-in { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 26px; background: #0c1316d9; font-size: 15px; } #check-in > svg { flex: none; color: var(--gold); } #check-in-text { flex: 1; padding-block: 8px; } #check-in button { flex: none; } #check-in .round { background: none; color: var(--quiet); } .folded #check-in { margin-bottom: 8px; }
+#check-in { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 26px; background: #0c1316d9; font-size: 15px; } #check-in > svg { flex: none; color: var(--gold); } #check-in-text { flex: 1; padding-block: 8px; } #check-in button { flex: none; } #check-in .round { background: none; color: var(--quiet); } .folded #check-in { margin-bottom: 8px; } :is(.playing, .doing, .calling) #check-in { display: none; } /* it waits until they are done */
 #moves .scene { border-color: var(--gold); }
 
 #add-memory { display: flex; gap: 8px; margin-top: 22px; } #add-memory button { flex: none; } #add-date { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } #add-date input { flex: 1 1 100%; } #add-date select { flex: 1; width: auto; } #date-status, #memory-status { min-height: 24px; font-size: 14px; margin-top: 6px; }
@@ -125,7 +125,7 @@ body:not([data-view=chat]) #table { display: none; }
 .score { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px 22px; margin-top: 8px; color: var(--quiet); font-size: 15px; } .score b { color: var(--silk); font-weight: 600; font-variant-numeric: tabular-nums; } .score small { font-size: 14px; }
 #table .row { justify-content: center; margin-top: 10px; gap: 8px; } #table .row button:not(.round) { min-width: 92px; } #table .hint { margin-top: 8px; font-size: 14px; color: var(--quiet); } #bj-less, #bj-more { font-size: 20px; }
 .playing #views { bottom: auto; top: 20px; }
-.playing.folded #table { left: calc((100vw + var(--rail)) / 2); bottom: 150px; width: min(520px, calc(100vw - var(--rail) - 24px)); }
+.playing.folded #table { left: calc((100vw + var(--rail)) / 2); bottom: max(150px, calc(var(--panel-top, 0px) + 8px)); width: min(520px, calc(100vw - var(--rail) - 24px)); }
 
 @media (max-width: 1080px) { :root { --side: 350px; --rail: 76px; } }
 
