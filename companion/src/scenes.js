@@ -32,6 +32,7 @@ export const SCENES = {
   sit_up: { clips: ['sit_stand_up_chair_01'], end: 'stand', look: 0.5, whole: true },
 };
 export const REST_POOL = ['idle_breathe_02', 'idle_neutral_01', 'idle_neutral_02', 'idle_neutral_03', 'idle_neutral_05', 'idle_neutral_06', 'idle_neutral_09', 'idle_move_01', 'idle_waiting_01'];
+export const CALM = ['idle_breathe_02', 'idle_neutral_01']; // under a computed move, where a habit of her own would get in the way
 export const FIDGETS = ['idle_touch_hair_01', 'idle_touch_face_01', 'idle_look_around_01', 'idle_look_around_03', 'idle_roll_head_02', 'idle_finger_nail_01', 'idle_shake_arms_01'];
 export const LISTEN = ['gestic_listen_neutral_01', 'gestic_listen_neutral_02', 'gestic_listen_accept_05'];
 export const SEATED = ['sit_chair_breathe_01', 'sit_chair_idle_neutral_01', 'sit_chair_idle_neutral_02', 'sit_chair_idle_relaxed_01', 'sit_chair_idle_waiting_01'];

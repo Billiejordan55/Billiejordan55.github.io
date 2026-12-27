@@ -13,6 +13,8 @@ Shortcuts taken for the first version: built-in moves written by hand, no voice 
 
 ## Browser version
 
+Movement: gestures, emotes, idling, talking, walking and sitting play recordings of real people (`web/motions.json`). `src/scenes.js` says which recording and face go with what, `src/renderer/acting.js` chooses between them, `src/renderer/clips.js` plays and blends them, and `src/renderer/body.js` adds looking, reaching, planted feet, face and described moves on top. To change the set, edit `motion/clips.txt` and run `motion/convert.py` (its first lines explain how). Without `motions.json` she falls back to computed moves.
+
 `web/` is the page published as the Claude artifact "Companion". `sh build-web.sh` copies the shared files (`moves.js`, `prompts.js`, `body.js`, `look.js`, `camera.js`, `room.js` and the rest of `src/renderer`) into it before publishing. `web/mind.js` does chat, movement commands and memory with the viewer's own Claude account and their private storage, so no API key is needed.
 
 Memory has four parts, all in the viewer's private storage: `chat` (every message), `memory` (facts), `past` (a short note per chat, with `covers` saying which messages it stands for) and `ahead` (things she wants to ask about). When someone returns after four hours, one call writes the note and her opening line. In a long chat, the older part gets its note in the background, so replies carry the notes plus the latest messages rather than everything. `web/recall.js` finds older messages on the page itself, by shared words, and adds the few that fit to the prompt. Forgetting a fact marks the messages about it `off`, so they stay readable but she no longer uses them. Forgetting a past chat deletes its messages.

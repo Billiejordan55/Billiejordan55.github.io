@@ -1,13 +1,15 @@
 // Chooses which recording of a real person plays: at rest, while she listens, while she talks, and for each gesture or emote.
-import { SCENES, REST_POOL, FIDGETS, LISTEN, TALK, SEATED, SEATED_FIDGETS } from '../scenes.js';
+import { Spring } from './motion.js';
+import { SCENES, REST_POOL, CALM, FIDGETS, LISTEN, TALK, SEATED, SEATED_FIDGETS } from '../scenes.js';
 
-const WALK = 'walk_neutral_01';
+const WALK = 'walk_neutral_01', STRIDE_FROM = 0.6;
 const pick = (list, not) => { const l = list.filter(x => x !== not); return (l.length ? l : list)[Math.floor(Math.random() * (l.length || list.length))]; };
 
 export class Acting {
+  get free() { return this.loose.x; } // 1 when her feet go where the recording puts them
   constructor(clips) {
     this.main = clips; this.over = clips.again(); this.overW = 0; // `over` moves her upper body while she sits or crouches
-    this.mode = null; this.posture = 'stand'; this.scene = null; this.free = 0; this.last = null; this.since = 0; this.nodAt = 3;
+    this.mode = null; this.posture = 'stand'; this.scene = null; this.loose = new Spring(); this.last = null; this.since = 0; this.nodAt = 3;
     this.main.start('idle_neutral_01'); this.over.start('idle_breathe_02', { loop: true });
   }
   has(name) { return !!SCENES[name]; }
@@ -27,21 +29,24 @@ export class Acting {
   // What her face does during a gesture: the look that belongs to this moment of it, or null.
   get face() { const s = this.scene; if (!s?.face) return null; let now = null; for (const [at, look] of s.face) if (s.t >= at * s.seconds) now = look; return now; }
 
-  update(dt, { talking, listening, tone, ahead, moving, still }) {
-    const M = this.main, S = this.scene; this.since += dt;
+  update(dt, { talking, listening, tone, ahead, moving, still, held }) {
+    const M = this.main, S = this.scene;
+    if (still) { M.update(dt * 0.03); if (this.overW > 0.01) this.over.update(dt * 0.03); return; } // told to freeze
+    this.since += dt;
     if (S) { S.t += dt; if (S.t >= S.seconds) this.finish(); }
     if (!this.scene) {
-      const walking = this.posture === 'stand' && Math.abs(ahead) > (this.mode === 'walk' ? 0.12 : 0.3) && Math.abs(ahead) > moving * 0.75;
-      const mode = walking ? 'walk' : this.posture === 'stand' && talking ? `talk-${tone}` : this.posture !== 'stand' ? this.posture : listening ? 'listen' : 'rest';
+      const walking = this.posture === 'stand' && Math.abs(ahead) > (this.mode === 'walk' ? 0.32 : 0.36) && Math.abs(ahead) > moving * 0.75;
+      const mode = walking ? 'walk' : this.posture === 'stand' && talking ? `talk-${tone}` : this.posture !== 'stand' ? this.posture : held ? 'calm' : listening ? 'listen' : 'rest';
       const cur = M.current, left = cur.loop ? 1e9 : (M.seconds(cur.name) - cur.t) / (cur.pace || 1), changed = mode !== this.mode;
       // A change of tone waits for a moment, so she doesn't cut from one gesture into another.
       const wait = changed && mode.startsWith('talk') && this.mode?.startsWith('talk') && this.since < 4;
       if ((changed && !wait) || left < 0.5) {
         const was = this.mode; this.mode = mode; this.since = 0;
-        if (mode === 'walk') M.start(WALK, { fade: 0.3, loop: true, from: 0.1 });
+        if (mode === 'walk') M.start(WALK, { fade: 0.3, loop: true, from: STRIDE_FROM });
         else if (mode === 'crouch') M.start('crouch_idle', { fade: 0.3, loop: true });
         else if (mode === 'sit') M.start(Math.random() < 0.15 && !changed ? pick(SEATED_FIDGETS, this.last) : pick(SEATED, cur.name), { fade: changed ? 0.3 : 0.6 });
         else if (mode.startsWith('talk')) { const n = pick(TALK[tone] ?? TALK.calm, cur.name), room = M.seconds(n) - 7; M.start(n, { fade: 0.5, from: changed ? Math.random() * Math.max(0, room) : 0 }); }
+        else if (mode === 'calm') M.start(CALM.includes(cur.name) ? CALM.find(n => n !== cur.name) : CALM[0], { fade: 0.4 });
         else if (mode === 'listen') M.start(pick(LISTEN, cur.name), { fade: 0.7 });
         else { // at rest: mostly quiet standing, and now and then a small habit
           const n = !changed && Math.random() < 0.3 && !FIDGETS.includes(cur.name) ? pick(FIDGETS, this.last) : pick(REST_POOL, cur.name); if (FIDGETS.includes(n)) this.last = n;
@@ -55,7 +60,7 @@ export class Acting {
     }
     const s = this.scene, near = (a, b, r) => a + (b - a) * Math.min(1, dt * r);
     this.overW = near(this.overW, (s?.seated || (this.posture !== 'stand' && this.overTalk)) ? 1 : 0, 6);
-    this.free = near(this.free, (s && !s.seated && s.feet !== 'still') || this.mode === 'walk' || this.posture !== 'stand' ? 1 : 0, 9);
-    const hold = still ? 0.06 : 1; M.update(dt * hold); if (this.overW > 0.01) this.over.update(dt * hold);
+    this.loose.to((s && !s.seated && s.feet !== 'still') || this.mode === 'walk' || this.posture !== 'stand' ? 1 : 0, 13, 1, dt);
+    M.update(dt); if (this.overW > 0.01) this.over.update(dt);
   }
 }

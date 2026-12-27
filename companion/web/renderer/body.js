@@ -43,7 +43,7 @@ export class Body {
     this.v = {}; this.base = {}; this.speed = {}; this.carry = {}; this.trail = {};
     for (const j in JOINTS) { this.v[j] = this.base[j] = rest(j); this.speed[j] = 0; if (!j.startsWith('face.')) this.carry[j] = new Spring(); if (TRAIL[j]) this.trail[j] = new Spring(rest(j)); }
     const sp = n => Object.fromEntries(n.map(k => [k, new Spring()]));
-    this.s = sp(['calm', 'soft', 'shift', 'sink', 'armSwing', 'turnRate', 'lookYaw', 'lookPitch', 'glanceYaw', 'glancePitch', 'talk', 'beatNod', 'beatTilt', 'beatTwist', 'leftBeat', 'rightBeat', 'leftStroke', 'rightStroke', 'clips', 'leftFree', 'rightFree', 'leftGrip', 'rightGrip', 'leftLift', 'rightLift', 'fingers', 'headYaw', 'headPitch']);
+    this.s = sp(['calm', 'soft', 'shift', 'sink', 'armSwing', 'turnRate', 'lookYaw', 'lookPitch', 'glanceYaw', 'glancePitch', 'talk', 'beatNod', 'beatTilt', 'beatTwist', 'leftBeat', 'rightBeat', 'leftStroke', 'rightStroke', 'clips', 'leftFree', 'rightFree', 'leftGrip', 'rightGrip', 'leftLift', 'rightLift', 'fingers', 'headYaw', 'headPitch']); this.s.leftFree.x = this.s.rightFree.x = 1;
     this.acting = null; this.C = {}; this.listening = false;
     this.s.calm.x = 1; this.frozen = false; this.effort = 0; this.breathAt = 0;
     this.stance = 0.7; this.stanceAt = 4; this.glance = [0, 0]; this.glanceAt = 3; this.beatAt = 0; this.beatGoal = { left: 0, right: 0 }; this.strokeGoal = 0; this.beatEnd = 0;
@@ -101,11 +101,11 @@ export class Body {
     if (move.after === 'rest') this.queue.push({ seconds: 0.8, hold: 0, back: { used, slots }, joints: [], poses: [] });
   }
   // Drops the current move. Whatever was moving keeps its momentum for a moment, so nothing jerks.
-  interrupt() {
+  interrupt(hold) {
     for (const j in this.carry) { this.carry[j].v += this.speed[j]; this.speed[j] = 0; }
-    this.queue = []; this.active = null; this.acting?.drop();
+    this.queue = []; this.active = null; if (!hold) this.acting?.drop();
   }
-  stop() { this.interrupt(); this.frozen = true; }
+  stop() { this.interrupt(true); this.frozen = true; }
   relax(seconds = 0.9) {
     this.interrupt(); this.frozen = false; this.unwind();
     const place = ['body.x', 'body.z', 'body.turn'], down = this.base['leftLeg.knee'] > 60 || this.base['rightLeg.knee'] > 60 || Math.abs(this.base['body.pitch']) > 30;
@@ -468,7 +468,7 @@ export class Body {
     // Where the recorded person has their feet, as seen from their own middle.
     if (W > 0.5) { const back = rot(Y, -this.v['body.turn']); this.spot = {}; for (const side of SIDES) { const p = now(side), q = new V3(p.x - this.v['body.x'] - slid.x, 0, p.z - this.v['body.z'] - slid.z).applyQuaternion(back); this.spot[side] = { x: q.x, z: q.z, yaw: turnBy(yawOf(side) - this.v['body.turn']) }; } }
     // In a dance, a walk or a chair the feet go where the recording puts them.
-    const loose = this.acting ? smooth(0, 0.5, this.acting.free) : 0; plant *= 1 - loose;
+    const loose = this.acting ? smooth(0.02, 0.9, this.acting.free) : 0; plant *= 1 - loose;
     if (!this.feet || plant < 0.02) { this.feet = { lastStep: 'right' }; for (const side of SIDES) this.feet[side] = { ...now(side), yaw: W > 0.5 ? yawOf(side) : this.v['body.turn'], lift: 0, tip: 0, go: null }; if (plant <= 0) { this.s.sink.x = this.s.sink.v = 0; return; } }
     this.step(dt, vx, vz, rate);
     // Knees keep a slight bend while she moves, so they never snap straight.
@@ -489,7 +489,7 @@ export class Body {
     for (const side of SIDES) {
       const l = this.leg[side], f = this.feet[side], was = this.delta(`${l.S}Foot`), toe = this.bones[`${l.S}ToeBase`].quaternion.clone();
       const dShin = this.bendTo(side, goal[side].a, turnBy(f.yaw - yawOf(side)) * 0.5 * plant);
-      const flat = rot(Y, this.v['body.turn']).multiply(rot(X, this.v[`${side}Leg.foot`])), foot = chain(rot(Y, f.yaw), rot(X, f.pitch)); foot.slerp(W > 0.5 ? was : flat, 1 - plant);
+      const flat = rot(Y, this.v['body.turn']).multiply(rot(X, this.v[`${side}Leg.foot`])), foot = chain(rot(Y, f.yaw), rot(X, f.pitch)); foot.slerp(this.acting ? was : flat, 1 - plant);
       this.set(`${l.S}Foot`, dShin.clone().invert().multiply(foot)); this.set(`${l.S}ToeBase`, rot(X, -Math.max(0, f.pitch * plant + this.v[`${side}Leg.foot`] * 0.7 * (1 - plant)))); if (loose) this.bones[`${l.S}ToeBase`].quaternion.slerp(toe, 1 - plant);
     }
   }
@@ -501,7 +501,7 @@ export class Body {
   watch(dt, plant, vx, vz) {
     const A = this.acting, S = this.s, v = this.v; if (!A) return 0;
     const yaw = v['body.turn'] * Math.PI / 180, mood = this.exprTarget === 'neutral' ? this.mood : this.exprTarget;
-    A.update(dt, { talking: S.talk.x > 0.3, listening: this.listening, tone: TONE[mood] ?? 'calm', ahead: vx * Math.sin(yaw) + vz * Math.cos(yaw), moving: Math.hypot(vx, vz), still: this.frozen });
+    A.update(dt, { talking: S.talk.x > 0.3, listening: this.listening, tone: TONE[mood] ?? 'calm', ahead: vx * Math.sin(yaw) + vz * Math.cos(yaw), moving: Math.hypot(vx, vz), still: this.frozen, held: this.busy || S.leftFree.x < 0.5 || S.rightFree.x < 0.5 });
     const m = A.main.pose.turns, o = A.over.pose.turns, C = this.C, to = this.active?.to ?? {}, touch = this.active?.touch ?? {};
     for (const b in m) C[b].fromArray(m[b]);
     this.legSpine = C.Spine.clone(); this.shoulder = {}; this.shoulderNeck = {};
