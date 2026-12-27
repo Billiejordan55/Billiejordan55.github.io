@@ -32,15 +32,15 @@ vec3 film( vec3 c ) { // three's ACES fit, with the brightest colours eased towa
   return clamp( mat3( 1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602 ) * c, 0.0, 1.0 );
 }
 void main() {
-  vec3 c = texture2D( map, at ).rgb; float z = away( at ), b = 1.0;
+  vec3 c = texture2D( map, at ).rgb; float z = away( at ), own = loose( z ), b = own;
   for ( int y = -1; y <= 1; y ++ ) for ( int x = -1; x <= 1; x ++ ) b = min( b, loose( away( at + vec2( float( x ), float( y ) ) * 1.5 / size ) ) ); // a fine hair keeps the pixels round it sharp
-  if ( b > 0.02 ) {
+  if ( own > 0.02 ) {
     float turn = noise( gl_FragCoord.xy ) * 6.2832, sum = 1.0; vec3 all = c;
     for ( int i = 0; i < 28; i ++ ) {
-      float k = ( float( i ) + 0.5 ) / 28.0, a = turn + float( i ) * 2.39996; vec2 p = at + vec2( cos( a ) * size.y / size.x, sin( a ) ) * sqrt( k ) * 0.020 * b;
+      float k = ( float( i ) + 0.5 ) / 28.0, a = turn + float( i ) * 2.39996; vec2 p = at + vec2( cos( a ) * size.y / size.x, sin( a ) ) * sqrt( k ) * 0.020 * own;
       float w = smoothstep( 0.0, 0.25, loose( away( p ) ) ); vec3 s = min( texture2D( map, p ).rgb, vec3( 6.0 ) ); w *= 1.0 + 0.5 * max( s.r, max( s.g, s.b ) ); all += s * w; sum += w; // bright points bloom into discs
     }
-    c = all / sum;
+    all /= sum; c = mix( min( c, all ), all, b / own ); // beside a sharp edge keep the dark hair, but not the sharp lights behind it
   }
   float s = 0.0, t = 0.0; vec2 px = 2.0 / size; // smooths the contact shadows without crossing edges
   for ( int y = -1; y <= 2; y ++ ) for ( int x = -1; x <= 2; x ++ ) { vec2 p = at + ( vec2( float( x ), float( y ) ) - 0.5 ) * px; float w = 0.02 + exp( - abs( away( p ) - z ) * 60.0 ); s += texture2D( shade, p ).r * w; t += w; }

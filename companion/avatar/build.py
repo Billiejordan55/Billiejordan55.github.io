@@ -216,7 +216,7 @@ for side in (0, 1):
         for j in range(M + 1):
             h = j / M; H = .052 + .008 * back; out = Vector((p.x, p.y - cx.y, 0)).normalized()
             gap = .02 * h * max(0, 1 - min(u, 1 - u) / .06)  # the two front corners lean apart
-            q = p + Vector((0, .006 * h, 0)) + Vector((0, 0, (H - .012 * max(0, 1 - min(u, 1 - u) / .03) ** 2) * h - .006)) - out * (.010 * math.sin(h * 1.6) * (1 - .4 * back) * (1 - 1.5 * max(0, 1 - min(u, 1 - u) / .13)) + .003 * side - .001)
+            q = p + Vector((0, .006 * h, 0)) + Vector((0, 0, (H - .012 * max(0, 1 - min(u, 1 - u) / .03) ** 2) * h - .006)) - out * (.010 * math.sin(h * 1.6) * (1 - .4 * back) * (1 - 1.5 * min(1, 1.6 * max(0, 1 - min(u, 1 - u) / .34))) + .003 * side - .001)
             q.x += gap * (1 if u < .5 else -1); col.append(bm.verts.new(q))
         row.append(col)
     G.append(row)

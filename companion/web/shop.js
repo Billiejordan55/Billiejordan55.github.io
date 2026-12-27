@@ -1,9 +1,11 @@
+import { setRoom } from './renderer/room.js';
+
 // What the store shows. Rooms are real and free. Everything else is a sample until outfits and payments exist.
 export const ROOMS = {
-  dawn: { name: 'First light', wall: [1, 1, 1], rim: null, art: ['#5e7578', '#a9c0c0'] },
-  ember: { name: 'Ember', wall: [1.35, 0.74, 0.5], rim: '#ff9a55', art: ['#6b3b27', '#d99567'] },
-  rose: { name: 'Rose dusk', wall: [1.25, 0.66, 0.84], rim: '#ff9fb4', art: ['#643848', '#cf8ba1'] },
-  city: { name: 'City rain', wall: [0.52, 0.62, 1.5], rim: '#ff5fa8', art: ['#26346b', '#7486dd'] },
+  dawn: { name: 'First light', art: ['#5e7578', '#a9c0c0'] },
+  ember: { name: 'Ember', art: ['#6b3b27', '#d99567'] },
+  rose: { name: 'Rose dusk', art: ['#643848', '#cf8ba1'] },
+  city: { name: 'City rain', art: ['#26346b', '#7486dd'] },
 };
 const roomArt = ([dark, light]) => `<svg viewBox="0 0 100 100"><defs><radialGradient id="g${dark.slice(1)}" cx=".32" cy=".4" r=".6"><stop stop-color="${light}"/><stop offset="1" stop-color="${dark}"/></radialGradient></defs><path fill="url(#g${dark.slice(1)})" d="M0 0h100v100H0z"/><path fill="#0c1316" opacity=".35" d="M54 0h2v78h-2zM84 0h2v78h-2z"/><path fill="#0c1316" opacity=".75" d="M0 78h100v22H0z"/></svg>`;
 
@@ -52,11 +54,5 @@ export function buildStore(root, { onRoom, onItem }) {
   return current => rooms.forEach(b => { const on = b.dataset.room === current; b.setAttribute('aria-pressed', on); b.querySelector('small').textContent = on ? 'In use' : 'Free'; });
 }
 
-// Repaints the room that look.js built: the wall behind her and the light on her edges.
-export function paintRoom(scene, id) {
-  const room = ROOMS[id] ?? ROOMS.dawn;
-  scene.traverse(o => {
-    if (o.isMesh && o.geometry.type === 'CylinderGeometry' && o.material.isMeshBasicMaterial) o.material.color.setRGB(...room.wall);
-    if (o.isSpotLight && o.position.z < 0) { o.userData.first ??= o.color.clone(); if (room.rim) o.color.set(room.rim); else o.color.copy(o.userData.first); }
-  });
-}
+// Changes the mood of her apartment, in renderer/room.js.
+export const paintRoom = (scene, id) => setRoom(scene, id);

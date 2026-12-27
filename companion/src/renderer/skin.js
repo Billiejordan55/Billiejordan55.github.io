@@ -23,19 +23,21 @@ export function skin(o) {
     Object.assign(s.uniforms, { poreMap: { value: poreTexture() }, closeMap: { value: o.close ?? null }, fineMap: { value: o.fine ?? null } });
     let f = s.fragmentShader;
     f = swap(f, '#include <common>', `#include <common>
-      uniform sampler2D poreMap, closeMap, fineMap; vec3 skinSmooth; vec3 skinFine; float skinNear;`);
+      uniform sampler2D poreMap, closeMap, fineMap; vec3 skinSmooth; vec3 skinFine; float skinNear; float skinInside = 0.0;`);
     // The close-up pictures cover the front of the face, and fade into the base picture round it.
     f = swap(f, '#include <map_fragment>', `#include <map_fragment>
       skinFine = vec3( texture2D( poreMap, vMapUv * ${face ? '30.0' : '18.0'} ).xy * 2.0 - 1.0, 0.0 ); skinFine.z = 0.5 - 0.18 * length( skinFine.xy ); skinFine.xy *= 0.5; skinNear = 0.0;
       ${face ? `vec2 at = ( vMapUv * 2048.0 - vec2( 655.0, 389.0 ) ) / 738.0; vec2 rim = min( at, 1.0 - at ); skinNear = smoothstep( 0.0, 0.10, min( rim.x, rim.y ) );
       vec3 closeUp = texture2D( closeMap, at ).rgb, fineUp = texture2D( fineMap, at ).rgb;
-      diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * closeUp, skinNear ); skinFine = mix( skinFine, vec3( fineUp.xy * 2.0 - 1.0, fineUp.z ), skinNear );` : ''}`);
+      diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * closeUp, skinNear ); skinFine = mix( skinFine, vec3( fineUp.xy * 2.0 - 1.0, fineUp.z ), skinNear );
+      if ( vMapUv.x < 0.225 && vMapUv.y > 0.59 ) { float pale = smoothstep( 0.10, 0.30, diffuseColor.g ); diffuseColor.rgb = mix( diffuseColor.rgb * vec3( 3.2, 2.0, 2.0 ) + vec3( 0.05, 0.012, 0.014 ), diffuseColor.rgb * vec3( 1.05, 1.08, 1.1 ), pale ); skinFine = vec3( 0.0, 0.0, 0.2 ); skinInside = 1.0; } // inside the mouth: wet, and red enough to survive the dark` : ''}`);
     f = swap(f, '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp( roughnessFactor + ( skinFine.z - 0.5 ) * 0.75, 0.24, 0.9 );');
     f = swap(f, '#include <normal_fragment_maps>', `skinSmooth = normal;
       #include <normal_fragment_maps>
       skinSmooth = normalize( mix( skinSmooth, normal, 0.6 ) );
       normal = normalize( normal + ( tbn[ 0 ] * skinFine.x - tbn[ 1 ] * skinFine.y ) * ${face ? '0.55' : '0.4'} );`);
     f = swap(f, '#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\nclearcoatNormal = normal;');
+    f = swap(f, '#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 1.0 - 0.92 * skinInside; clearcoatSpecularIndirect *= 1.0 - 0.92 * skinInside; sheenSpecularIndirect *= 1.0 - skinInside;'); // no room to reflect in there
     s.fragmentShader = swap(f, '#include <lights_physical_pars_fragment>', SKIN_LIGHT);
   };
   m.customProgramCacheKey = () => `skin-${face}`; return m;
@@ -84,7 +86,7 @@ export function eyes(o) {
       diffuseColor.rgb *= mix( vec3( 1.0, 0.86, 0.80 ), vec3( 1.0 ), eyeShade ) * mix( 0.45, 1.0, eyeShade );`);
     f = swap(f, '#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\nclearcoatNormal = normalize( clearcoatNormal + transpose( eyeTurn )[ 1 ] * 0.9 * eyeWet );');
     f = swap(f, '#include <lights_fragment_end>', `#include <lights_fragment_end>
-      reflectedLight.indirectDiffuse *= eyeShade; reflectedLight.directDiffuse *= mix( 0.55, 1.0, eyeShade ) * mix( 1.0, 1.35, eyeIris ); clearcoatSpecularIndirect *= mix( 0.12, 1.0, eyeShade * eyeShade );`);
+      reflectedLight.indirectDiffuse *= eyeShade; reflectedLight.directDiffuse *= mix( 0.55, 1.0, eyeShade ) * mix( 1.0, 1.35, eyeIris ); clearcoatSpecularIndirect *= mix( 0.12, 1.0, eyeShade * eyeShade ) * ( 1.0 - eyeWet );`);
     s.fragmentShader = f;
   };
   m.customProgramCacheKey = () => 'eyes'; return m;
@@ -125,7 +127,7 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
 void RE_Direct_Physical(`).replace('#define RE_Direct RE_Direct_Physical', '#define RE_Direct RE_Direct_Hair').replace('#define RE_Direct\t\t\t\tRE_Direct_Physical', '#define RE_Direct RE_Direct_Hair').replace(/#define\s+RE_Direct\s+RE_Direct_Physical/, '#define RE_Direct RE_Direct_Hair');
 
 export function hair(o) {
-  const m = new THREE.MeshPhysicalMaterial({ map: o.map, vertexColors: true, roughness: 0.62, specularIntensity: 0.25, envMapIntensity: 0.3, side: THREE.DoubleSide, alphaTest: 0.38, alphaToCoverage: true, color: new THREE.Color(1.12, 1.12, 1.12) });
+  const m = new THREE.MeshPhysicalMaterial({ map: o.map, vertexColors: true, roughness: 0.62, specularIntensity: 0.25, envMapIntensity: 0.3, side: THREE.DoubleSide, alphaTest: 0.38, alphaToCoverage: true, color: new THREE.Color(0.74, 0.70, 0.68) });
   m.onBeforeCompile = s => {
     s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec3 hairDir; varying vec3 vHairDir;'), '#include <skinnormal_vertex>', `#include <skinnormal_vertex>
       #ifdef USE_SKINNING

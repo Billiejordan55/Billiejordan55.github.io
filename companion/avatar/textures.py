@@ -58,7 +58,8 @@ for c in range(8):
     T = np.asarray(D.resize((W, H), Image.BILINEAR), np.float32); yy = np.linspace(0, 1, H)[:, None]
     A *= np.clip(yy / .10, 0, 1) if c > 2 else np.clip(yy / .05, 0, 1) ** .7
     rgb = base * (.35 + 1.25 * T[..., None]) + (warm - base) * (T[..., None] * (.25 + .75 * yy[..., None] ** 1.3)) * .9
-    rgb = rgb * [1, 1, 1.05, 1.15, 1.35, 1.6, 1.8, 2.0][c]; fill = base * [.8, .8, .85, .95, 1.1, 1.3, 1.5, 1.7][c]  # single hairs let more light through ; known = np.clip(A * 3, 0, 1)[..., None]; img[:, c * W:(c + 1) * W, :3] = rgb * known + fill * (1 - known); img[:, c * W:(c + 1) * W, 3] = np.clip(A * 1.15, 0, 1)
+    # Single hairs let more light through, so the thin locks are paler.
+    rgb = rgb * [1, 1, 1.05, 1.1, 1.2, 1.3, 1.4, 1.5][c]; fill = base * [.8, .8, .85, .9, 1.0, 1.1, 1.2, 1.3][c]; known = np.clip(A * 3, 0, 1)[..., None]; img[:, c * W:(c + 1) * W, :3] = rgb * known + fill * (1 - known); img[:, c * W:(c + 1) * W, 3] = np.clip(A * 1.15, 0, 1)
 save(img, 'hair.png')
 
 # Brocade: our own scrolling leaf and blossom pattern, tiling, woven in gold on black with red flowers.
