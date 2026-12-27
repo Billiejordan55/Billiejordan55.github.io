@@ -106,15 +106,15 @@ export class You {
   // load(name) resolves to a model, tell(text) shows a short hint, open() says whether walking makes sense on the present screen.
   constructor({ scene, renderer, camera, canvas, follow, her, load, recordings, playing = () => true, onHint = () => {}, onWalk = () => {} }) {
     Object.assign(this, { scene, renderer, camera, canvas, camera3: follow, her, load, recordings, playing, onHint, onWalk });
-    this.body = null; this.kind = null; this.hidden = false; this.watching = false; this.keys = new Set(); this.others = []; // others: anyone else to keep clear of, { x, z, r }
+    this.body = null; this.kind = null; this.hidden = false; this.aside = false; this.first = null; this.watching = false; this.keys = new Set(); this.others = []; // others: anyone else to keep clear of, { x, z, r }
     this.them = new Walker(her, { pace: 1.15 }); this.follows = false; this.lately = null; this.away = 0; this.asked = 0;
     this.ring = new Mesh(new RingGeometry(0.13, 0.165, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#dcb970', transparent: true, opacity: 0, depthWrite: false, fog: false })); this.ring.position.y = 0.012; this.ring.renderOrder = 1; scene.add(this.ring);
     // Her lights stay with her. Away from her, this one keeps them from being only a dark shape.
     this.lamp = new PointLight('#c9dbe2', 0, 5, 1.6); scene.add(this.lamp);
     this.listen();
   }
-  // Where they stand, for anything else in the room. Null without a body.
-  get spot() { return this.body ? { x: this.walker.x, z: this.walker.z, turn: this.walker.turn, r: ROUND } : null; }
+  // Where they stand, for anything else in the room. Null without a body, or while it is put aside.
+  get spot() { return this.body && !this.aside ? { x: this.walker.x, z: this.walker.z, turn: this.walker.turn, r: ROUND } : null; }
   get seated() { return this.seat && !this.walker.up ? this.seat : null; }
 
   // kind: man, woman, or null for no body.
@@ -137,8 +137,15 @@ export class You {
   stand({ x, z, turn = 0 }) { if (!this.body) return; this.seat = null; if (!this.walker.up) this.body.acting.posture = 'stand'; this.walker.place(x, z, turn); }
   arrive(s = START) { if (!this.body) return; this.stand(this.clear(s)); this.follow(); }
 
+  // Puts their body away while something else has them seated and moves the camera, such as the card table, and brings it back afterwards.
+  stepAside(on) {
+    if (on === this.aside) return; this.aside = on; this.keys.clear(); this.walker?.halt(); this.follows = false;
+    if (on && this.body) this.camera3.watch(this.her); else if (!on) this.arrive({ x: -0.5, z: -0.3, turn: 180 });
+  }
+
   // The camera goes behind them, or back to her when they have no body or want to look at her.
   follow(her = false) {
+    if (this.aside) return;
     this.watching = her || !this.body; this.camera3.watch(this.watching ? this.her : this.body, this.watching ? null : { side: this.lean ?? 0.3 });
   }
 
@@ -165,7 +172,7 @@ export class You {
   perform(action) {
     const b = this.her, w = this.them, y = this.spot;
     if (action === 'STOP') { this.follows = false; w.halt(); b.stop(); return; }
-    if (!y) { this.follows = false; w.halt(); if (action === 'REST') b.relax(); else b.play(action); return; }
+    if (!y && !(this.aside && action === 'sit')) { this.follows = false; w.halt(); if (action === 'REST') b.relax(); else b.play(action); return; }
     if (action === 'REST') { w.halt(); b.relax(); stay(b); return; }
     if (action === 'come_closer') { this.come(0.85); return; }
     if (action === 'follow') { this.follows = true; this.come(1.1); return; }
@@ -185,7 +192,7 @@ export class You {
     w.goTo(x, z, { then: () => { w.face = face(); then?.(); } });
   }
   attend(dt) {
-    const w = this.them, b = this.her, y = this.spot; if (!y) return;
+    const w = this.them, b = this.her, y = this.spot; if (!y) { if (w.going) w.update(dt, this.others); return; }
     const dx = y.x - w.x, dz = y.z - w.z, d = Math.hypot(dx, dz), to = Math.atan2(dx, dz) / RAD;
     if (this.follows && !b.busy && !w.going && d > 1.9) this.come(1.1);
     // She turns to face them once they have moved well round her, and her eyes and head follow all the while.
@@ -195,7 +202,7 @@ export class You {
 
   // Tells the chat where they both are, in plain words.
   describe() {
-    if (!this.body) return '';
+    if (!this.spot) return '';
     const y = this.spot, w = this.them, d = Math.hypot(y.x - w.x, y.z - w.z), off = Math.abs(turnBy(Math.atan2(w.x - y.x, w.z - y.z) / RAD - y.turn));
     const where = this.seated ? (this.her.acting?.posture !== 'sit' && this.seated.id.startsWith('sofa') ? 'sitting on the sofa' : `sitting ${this.seated.by}`) : `standing ${d < 1.1 ? 'close to you' : `about ${Math.round(d)} metre${Math.round(d) === 1 ? '' : 's'} from you`}${off > 100 ? ', facing away' : ''}`;
     const did = this.lately && this.body.time - this.lately.at < 25 ? ` They just ${this.lately.text}.` : '';
@@ -219,7 +226,7 @@ export class You {
     c.addEventListener('dblclick', () => { if (this.body && this.walker.going) this.walker.hurry = RUN; });
   }
   click(e) {
-    if (!this.body || !this.playing() || this.watching) return;
+    if (!this.body || !this.playing() || this.first?.(e) || this.watching) return; // first(event): anything clickable in the room goes before walking, and returns true when it was hit
     const box = this.canvas.getBoundingClientRect(), ray = new Raycaster(); ray.setFromCamera(new Vector2((e.clientX - box.left) / box.width * 2 - 1, 1 - (e.clientY - box.top) / box.height * 2), this.camera);
     const at = (y, out = new V3()) => ray.ray.intersectPlane(new Plane(new V3(0, 1, 0), -y), out), w = this.them;
     // On her: walk up to her. On a seat: sit there. On the floor: go there.
@@ -238,7 +245,7 @@ export class You {
   // Before her body moves each frame, and after the last camera move.
   update(dt) {
     dt = Math.min(dt || 0, 0.1); this.attend(dt); this.ring.material.opacity = Math.max(0, this.ring.material.opacity - dt * 1.1);
-    const b = this.body, w = this.walker, h = this.her; h.viewer = b ? this.head(b, this.eyes ??= new V3()) : this.camera.position; if (!b) { this.lamp.intensity = 0; return; }
+    const b = this.aside ? null : this.body, w = this.walker, h = this.her; h.viewer = b ? this.head(b, this.eyes ??= new V3()) : this.camera.position; if (!b) { this.lamp.intensity = 0; if (this.group) this.group.visible = false; return; }
     if (document.body.classList.contains('shooting') && document.activeElement?.tagName === 'BUTTON') this.keys.clear();
     const k = this.keys, ahead = k.has('ahead') - k.has('back'), side = k.has('right') - k.has('left');
     if (ahead || side) {
