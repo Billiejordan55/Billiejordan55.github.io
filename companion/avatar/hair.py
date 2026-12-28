@@ -1,6 +1,7 @@
 # Grows Mira's hair on any head: swept back into a loose coiled knot, with a wispy fringe and long wavy strands beside the face.
-#   from hair import grow
-#   hair = grow(head_mesh_object, marks, weight_to='Head')
+#   from hair import grow, grow_long
+#   hair = grow(head_mesh_object, marks, weight_to='Head')              tied up in a knot
+#   hair = grow_long(head_mesh_object, [clothes, ...], marks)              long, loose waves that lie over the shoulders
 # marks are measured on the head in its rest pose (Blender axes: x to her left, -y the way she faces, z up; metres):
 #   top, brow     heights of the top of the skull and of the brows          front, back   y of the forehead and of the back of the skull
 #   half_width    half the width of the skull above the ears                centre_x      usually 0
@@ -121,3 +122,171 @@ def grow(head, marks=None, weight_to='Head', seed=7):
 
     me = bpy.data.meshes.new('hair'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('hair', me); bpy.context.scene.collection.objects.link(o)
     o.vertex_groups.new(name=weight_to).add(range(len(me.vertices)), 1, 'REPLACE'); print('hair triangles', len(me.polygons) * 2); return o
+
+
+def grow_long(head, over=(), marks=None, weights=('Head', 'Spine2'), seed=11, tied=False, record=None):
+    """Thick, loosely waved hair to the upper chest, parted a little off centre, with a soft curtain fringe. `over` are the meshes it must lie on top of.
+    record: a list that receives every strip as (group, points, outward directions, width, lock), for groom.py."""
+    group = ['scalp']
+    m = {**MIRA, **(marks or {})}; rnd = random.Random(seed); U, N = rnd.uniform, rnd.gauss
+    sx = m['half_width'] / MIRA['half_width']; sy = (m['back'] - m['front']) / (MIRA['back'] - MIRA['front']); sz = (m['top'] - m['brow']) / (MIRA['top'] - MIRA['brow'])
+    here = lambda x, y, z: Vector((m['centre_x'] + x * sx, m['front'] + (y - MIRA['front']) * sy, m['brow'] + (z - MIRA['brow']) * sz))
+    dg = bpy.context.evaluated_depsgraph_get(); skull = BVHTree.FromObject(head, dg); under = [skull] + [BVHTree.FromObject(o, dg) for o in over]; mid = here(0, .055, 1.615)
+    def skin(d, lift):
+        d = d.normalized(); h = None
+        for nudge in (0, .004, -.004, .012, -.012, .03):  # a ray can slip between two triangles and land on the far side
+            e = (d + Vector((nudge, nudge * .7, nudge * .4))).normalized(); q = skull.ray_cast(mid + e * .3, -e)[0]
+            if q and (q - mid).dot(e) > 0: h = mid + d * (q - mid).length; break
+        return (h or mid + d * .1) + d * lift
+    def face(x, z, lift): p = here(x, 0, z); h = skull.ray_cast(Vector((p.x, mid.y - .5, p.z)), Vector((0, 1, 0))); return Vector((p.x, (h[0].y if h[0] and h[0].y < mid.y else here(0, .02, 0).y) - lift, p.z))
+    def clear(p, gap):  # moves a point out of the head, neck and clothes
+        for _ in range(3):
+            for b in under:
+                q, n, _, d = b.find_nearest(p, .09)
+                if q is None: continue
+                depth = (p - q).dot(n)
+                if d > .012 and abs(depth) < .75 * d: continue  # past the edge of the mesh, not behind it
+                if depth < -.03: continue  # the far side of something, like the inside of the mouth
+                if depth < gap: p = p + n * (gap - depth)
+        return p
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap'); col = bm.loops.layers.color.new('Color')
+    def strip(pts, width, lock, normal, taper, tone, root=.6):
+        if record is not None: record.append((group[0], list(pts), [normal(p) for p in pts], width, lock))
+        n = len(pts); rows = []; wide = width > .0125; flip = rnd.random() < .5; warm = 1 + .10 * rnd.random()
+        for i, p in enumerate(pts):
+            t = i / (n - 1); d = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized(); nn = normal(p); side = d.cross(nn).normalized(); w = width * min(1, root + 3 * t) * (1 - (1 - taper) * t ** 3) / 2
+            rows.append([bm.verts.new(q) for q in ((p - side * w, p + nn * width * .07, p + side * w) if wide else (p - side * w, p + side * w))])
+        for i in range(n - 1):
+            for k in range(len(rows[0]) - 1):
+                f = bm.faces.new([rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]]); f.smooth = True
+                for l, (a, b) in zip(f.loops, [(i, k), (i, k + 1), (i + 1, k + 1), (i + 1, k)]):
+                    u = b / (len(rows[0]) - 1); u = 1 - u if flip else u; T = a / (n - 1); c = tone * (1 + .10 * T); l[uvl].uv = ((lock + .004 + u * .992) / 8, 1 - T); l[col] = (min(1, c * warm), min(1, c * .97), min(1, c * .93), 1)
+    around = lambda p: Vector((p.x - mid.x, (p.y - mid.y) * .8, max(0, p.z - mid.z))).normalized()
+    line = lambda a: float(np.interp(abs(a) / math.pi, [0, .22, .34, .42, .5, .6, .75, 1], [.76 - .09 * tied, .68 - .06 * tied, .42, .12, .05, -.30, -.55, -.62]))  # height of the hairline, as in grow()
+    def lock_path(u, side, t0, lift, length, ph, swing, rows, turn=None):
+        th = lerp(.86, 2.25, u); top = Vector((.10 - .035 * side, -math.cos(th), math.sin(th))).normalized(); a0 = math.atan2(top.x, -top.y); el0 = math.asin(top.z); az = side * math.radians(turn or lerp(50, 188, u ** .85)); pts = []
+        for i in range(9):
+            t = lerp(t0, 1, i / 8); s = t ** 1.15; d = top.lerp(Vector((math.sin(az), -math.cos(az), -.10)), s).normalized(); a = math.atan2(d.x, -d.y); el = math.asin(max(-1, min(1, d.z)))
+            if t < .93: el = max(el, line(a) + .04)
+            d = Vector((math.sin(a) * math.cos(el), -math.cos(a) * math.cos(el), math.sin(el))); pts.append(skin(d, (.35 + .65 * smooth(0, .5, t)) * min(1, .4 + (t - t0) * 3) * lift * (1 - .30 * smooth(.35, .9, t) * smooth(1.9, 1.0, abs(az))) + (.0095 - .0070 * smooth(.25, .85, t)) * (.35 + .65 * smooth(0, .35, u))))
+        p = pts[-1].copy(); out = Vector((math.sin(az), -math.cos(az), 0)); fore = -1 if abs(az) < math.radians(100) else 1; step = length / rows
+        for i in range(1, rows + 1):
+            t = i / rows; w = .35 + .65 * t; ang = ph + 2 * math.pi * length * t / .125
+            p = p + Vector((0, 0, -step)) + out * step * (.16 - .50 * t) + Vector((0, fore * step * .42 * smooth(.15, .5, t) * smooth(1, .6, t), 0))
+            q = p + out * (math.cos(ang) * .0085 * w) + Vector((-out.y, out.x, 0)) * (math.sin(ang) * .0105 * w + swing * t); pts.append(clear(q, .0035 + lift * .8))
+        for _ in range(1): pts[9:-1] = [(pts[i - 1] + pts[i] * 2 + pts[i + 1]) / 4 for i in range(9, len(pts) - 1)]
+        return pts
+    def bez(P, n):
+        r = []
+        for i in range(n):
+            Q = list(P)
+            while len(Q) > 1: Q = [a.lerp(b, i / (n - 1)) for a, b in zip(Q, Q[1:])]
+            r.append(Q[0])
+        return r
+    def lock(path, spread, count, width, locks, tone, curl=.006, tip=.6, short=.72):
+        """Strands that run together along a path, each a little out of step, spreading toward the tip."""
+        for _ in range(count):
+            o = Vector((N(0, spread), N(0, spread), N(0, spread * .5))); ph, k = U(0, 6.3), U(.5, 1.3); own = U(short, 1.0); n = len(path); pts = []
+            for i in range(n):
+                t = i / (n - 1) * own; j = t * (n - 1); q = path[int(j)].lerp(path[min(n - 1, int(j) + 1)], j % 1); g = t * (1.4 - .4 * t)
+                pts.append(q + o * (.35 + tip * 1.6 * g) + Vector((math.cos(ph + 9 * t), math.sin(ph + 8 * t), 0)) * curl * k * g)
+            strip([clear(p, .0025) for p in pts], width * U(.7, 1.25), rnd.choice(locks), around, .3, tone + .12 * rnd.random())
+    if tied:  # drawn back loosely to a low tie: scattered roots, many small locks at different heights, a parted fringe and strands that have worked loose
+        TIE = here(0, .168, 1.578); back = (TIE - mid).normalized(); PART = -.045
+        def swept(u, side, t0, lift, ph, am, rise, drift, across=.002, n=20):
+            """From the parting (u: 0 at the forehead, 1 behind the crown) or from further down the scalp (t0) back to the tie."""
+            th = lerp(.70, 2.30, u); top = Vector((PART + .016 * math.sin(th * 9) + side * across, -math.cos(th), math.sin(th))).normalized(); pts = []
+            way = Vector((side * lerp(1.05, .0, u ** 1.5), lerp(-.60, .95, u ** .8), lerp(.16, .62, u ** .7) + drift)); far = Vector((side * lerp(.92, -.02, u ** 1.3), lerp(.42, .95, u), lerp(-.16, .10, u) + drift * .5))
+            for k in range(n):
+                s = k / (n - 1); t = lerp(t0, 1, s); d = (top * (1 - t) ** 3 + way * 3 * t * (1 - t) ** 2 + far * 3 * t * t * (1 - t) + back * t ** 3).normalized()
+                body = (.006 + .013 * smooth(0, .5, u)) * lerp(.75 * smooth(-.05, .30, u), 1, smooth(0, .22, t)) * smooth(1, .70, t) * (.35 + .9 * max(0, d.z))  # how far the hair stands off the scalp
+                own = lift * smooth(0, .22, s) * smooth(1, .75, t) + rise * math.sin(math.pi * min(1, s * 1.15)) ** 2; wave = .0030 * am * math.sin(ph + t * 9) * math.sin(math.pi * t)
+                p = skin(d, .0012 + body * smooth(0, .18, s + (t0 < .02) * .10) + own + wave); pts.append(p.lerp(TIE + Vector((side * .004, 0, .003 * math.sin(ph))), smooth(.86, 1.0, t)))
+            return pts
+        def wisp(path, count, spread, width, locks, tone, short=.75, bend=.003):
+            """A lock whose hairs part in the middle and draw together again toward a soft point."""
+            for _ in range(count):
+                o = Vector((N(0, spread), N(0, spread * .6), N(0, spread * .4))); own, ph, k = U(short, 1), U(0, 6.3), U(.4, 1.4); n = len(path); stray = rnd.random() < .16; pts = []
+                for i in range(n):
+                    t = i / (n - 1) * own; j = t * (n - 1); q = path[int(j)].lerp(path[min(n - 1, int(j) + 1)], j % 1); open_ = .35 + math.sin(math.pi * min(1, t * .95)) * .9 + (1.6 * t * t if stray else 0)
+                    pts.append(clear(q + o * open_ + Vector((math.cos(ph + 6 * t), math.sin(ph + 5 * t), 0)) * bend * k * t, .0022))
+                strip(pts, width * U(.6, 1.2), rnd.choice(locks), around, .22, tone + U(-.07, .10), root=.45)
+        for i in range(340):  # the dark, dense hair underneath
+            side = 1 if i % 2 else -1; strip(swept((i // 2 + rnd.random()) / 170, side, 0 if i % 5 else U(.05, .3), U(0, .001), U(0, 6), .4, 0, 0, U(-.05, -.01) if i % 3 else 0), U(.009, .015), rnd.choice((0, 1)), around, .5, .44 + .06 * rnd.random())
+        for i in range(150):  # locks of a few strands each, the later ones further out
+            side = 1 if i % 2 else -1; u = U(0, 1) ** 1.05; out = i / 150; t0 = 0 if rnd.random() < .55 or u > .62 else U(.03, .34); ph, am, drift, tone = U(0, 6.3), U(.5, 1.7), N(0, .06), .58 + .20 * rnd.random(); rise = max(0, N(.0005, .0022)) * smooth(.15, .5, u)
+            for _ in range(7):
+                strip(swept(min(1, max(0, u + N(0, .014))), side, t0 + U(0, .05), .0015 + .0045 * out + U(0, .0012), ph + N(0, .25), am, rise + U(0, .0008), drift + N(0, .015)), U(.0035, .0085), rnd.choice((2, 3, 3, 4, 4, 5)), around, .5, tone + U(-.06, .06), root=.35)
+        for i in range(200):  # the hairline: short fine hair combed back, thinning out at the edge
+            a = U(-3.1, 3.1); e = line(a) - U(-.03, .06); d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))); goal = Vector((d.x * .9 + (.16 if a > 0 else -.16), .55, d.z + .10)) if abs(a) < 1.7 else back; far = U(.25, .5)
+            strip([skin(d.lerp(goal, t * far), .0005 + .0075 * t) for t in np.linspace(0, 1, 7)], U(.003, .007), rnd.choice([4, 5, 5, 6, 6]), around, .5, .55 + .15 * rnd.random(), root=.3)
+        # The tail falls from the tie and comes forward over her right shoulder.
+        if record is not None:  # single hairs show the furrow behind the parting that strips hide, so hair from the front is drawn straight back over it
+            for i in range(110):
+                th, x, high, ph = U(.98, 1.75), N(0, .085), U(.7, 1.1), U(0, 6.3); top = Vector((PART + x, -math.cos(th), math.sin(th))).normalized(); over_ = Vector((PART * .5 + x * 1.7, .75, .85)); pts = []
+                for k in range(20):
+                    t = k / 19; d = (top * (1 - t) ** 2 + over_ * 2 * t * (1 - t) + back * t * t).normalized(); p = skin(d, .001 + .0225 * high * smooth(0, .20, t) * smooth(1, .62, t) + .001 * math.sin(ph + 7 * t)); pts.append(p.lerp(TIE, smooth(.86, 1, t)))
+                strip(pts, U(.006, .010), 2, around, .5, .6)
+            for i in range(230):  # and the nape, which the head's own picture shades dark for the strips, is combed up to the tie
+                a = rnd.choice((1, -1)) * U(1.62, 3.14); e = lerp(line(a), -.12, U(0, 1) ** 1.3); d0 = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))); high = U(.002, .008); pts = []
+                for k in range(16): t = k / 15; pts.append(skin(d0.lerp(back, t), .0008 + high * math.sin(math.pi * min(1, t * 1.1))).lerp(TIE, smooth(.75, 1, t)))
+                strip(pts, U(.006, .010), 2, around, .5, .5)
+        group[0] = 'tail'; path = bez([TIE, TIE + Vector((-.012, .030, -.020)), TIE + Vector((-.055, .030, -.085)), TIE + Vector((-.115, -.020, -.150)), TIE + Vector((-.105, -.150, -.215)), TIE + Vector((-.085, -.205, -.315))], 22)
+        bits = [(U(0, 6.3), U(.15, 1) ** .6, U(0, 6.3), U(.70, 1), .52 + .22 * rnd.random()) for _ in range(46)]
+        for i in range(360):
+            a, r0, ph, own, tone = bits[i % 46]; a += N(0, .10); r0 += N(0, .05); ph += N(0, .2); own *= U(.90, 1.0); pts = []
+            for k in range(20):
+                t = k / 19 * own; j = t * 21; q = path[int(j)].lerp(path[min(21, int(j) + 1)], j % 1); r = r0 * (.006 + .024 * smooth(0, .3, t) - .012 * smooth(.6, 1, t)); w = .010 * smooth(.05, .5, t)
+                pts.append(clear(q + Vector((math.cos(a + t * 2) * r + math.cos(ph + 11 * t) * w, math.sin(a + t * 2) * r * .8 + math.sin(ph + 10 * t) * w, math.sin(a * 2) * r * .3)), .003 + .004 * abs(r0)))
+            strip(pts, U(.004, .009), rnd.choice([1, 2, 2, 3, 3, 4, 5]), lambda p, o=Vector((math.cos(a), math.sin(a), .1)): o.normalized(), .2, tone + U(-.05, .05))
+        for i in range(70): b = U(0, 6.3); strip([TIE + Vector((math.cos(b + 1.2 * t) * .012, .004 + .010 * t - .005, math.sin(b + 1.2 * t) * .012)) for t in np.linspace(0, 1, 6)], .006, rnd.choice((0, 1)), lambda p: (p - TIE).normalized(), .8, .5)
+        # The fringe: soft pieces from beside the parting that open over the brows and curve in beside the cheekbones.
+        for side in (1, -1):
+            group[0] = 'fringe'
+            for i in range(21):
+                q = min(1, (i + rnd.random()) / 20); drop = lerp(1.638, 1.578, max(0, q - .15) / .85) + N(0, .004); x0 = PART * .07; tx = side * lerp(.014, .078, q ** .8); bow = U(.8, 1.3)
+                root = skin(Vector((PART + side * (.004 + .26 * q), -.52 + .34 * rnd.random() * (1 - q), .87)), .001)
+                P = bez([root, skin(Vector((PART + side * (.10 + .50 * q), -.84, .74)), .0135 * bow), face(x0 + side * (.012 + .046 * q), 1.676, .012 * bow), face(tx * U(.80, .95), lerp(drop, 1.676, .5), .009 * bow), face(tx * U(.98, 1.10), lerp(drop, 1.676, .12), .0075), face(min(.080, abs(tx) * U(1.05, 1.25)) * side, drop, .006)], 16)
+                wisp([clear(p, .0035) for p in P], round(lerp(5, 11, min(1, q * 2))), .0030, .0050, [4, 5, 5, 6, 6, 7] if q < .3 else [3, 4, 4, 5, 5, 6], .58 + .16 * rnd.random())
+            # Loose strands in front of and behind the ears, each with its own bend.
+            group[0] = 'face'
+            for a, l, sway, count in ((.92, .140, .030, 7), (1.02, .205, .046, 11), (1.14, .240, .056, 14), (1.30, .170, -.034, 7), (1.50, .225, .050, 9), (1.95, .150, .040, 6)):
+                e = line(side * a) + .10; r = skin(Vector((side * math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))), .0015); l *= U(.88, 1.12); out = Vector((side, -.35, 0)).normalized(); sway *= U(.8, 1.2); y = U(-.012, .012)
+                wisp(bez([r, r + out * .014 + Vector((0, y * .5, -l * .16)), r + out * (.014 + sway) + Vector((0, y, -l * .42)), r + out * (.002 - sway) + Vector((0, -y, -l * .72)), r + out * (.010 + sway * 1.3) + Vector((0, -y, -l * .88)), r + out * (.022 - sway * .4) + Vector((0, 0, -l))], 22), count, .0022, .0036, [4, 5, 5, 6, 7], .52 + .10 * rnd.random(), .55, .006)
+        group[0] = 'flyaways'
+        for i in range(230):  # single hairs that lift off the outline and curl over
+            a = U(-3, 3); e = math.asin(U(math.sin(line(a) + .15), .97)); d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))); p = skin(d, .010); n = (p - mid).normalized(); l = U(.025, .085); w = (n.cross(Vector((0, 0, 1))) * U(-1, 1) + Vector((0, .7, -.1))).normalized(); up = U(.06, .30)
+            strip(bez([p, p + w * l * .3 + n * l * up, p + w * l * .7 + n * l * up * 1.5, p + w * l * 1.1 + n * l * up * .6, p + w * l * 1.2 + n * l * U(-.2, .1) + Vector((0, 0, -l * .15))], 12), U(.0010, .0017), rnd.choice((3, 4, 5)), around, .3, .55)
+    else:
+        clumps = [((j + U(.1, .9)) / 34, side, U(0, 6.3), U(-.012, .012), U(-.03, .03)) for side in (1, -1) for j in range(34)]
+        for layer, (count, wide, lift, locks, tone) in enumerate([(230, .0210, .0030, (0, 1), .56), (300, .0145, .0085, (0, 1, 2), .66), (380, .0095, .0125, (2, 2, 3, 3), .72), (320, .0065, .0150, (3, 4, 4, 5), .80)]):
+            for i in range(count):
+                if layer: u, side, ph, sw, dl = rnd.choice(clumps); u += N(0, .014); ph += N(0, .55); sw += N(0, .004)
+                else: side = 1 if i % 2 else -1; u, ph, sw, dl = (i // 2 + rnd.random()) / (count / 2), U(0, 6.3), 0, 0
+                u = min(1, max(0, u)); pts = lock_path(u, side, U(0, .45) if layer < 2 else U(0, .12), lift + U(0, .004), lerp(.255, .300, u) + dl + U(-.03, .012), ph, sw, 13)
+                strip(pts, wide * U(.8, 1.2), rnd.choice(locks), around, .10 if layer else .5, tone + .10 * rnd.random())
+        for i in range(110):  # the crown, where hair from both sides crosses over
+            side = 1 if i % 2 else -1; strip(lock_path(U(.55, .92), side, 0, .015 + U(0, .005), .30 + U(-.04, .01), U(0, 6.3), U(-.01, .01), 13, U(140, 196)), .0135 * U(.8, 1.2), rnd.choice((0, 1, 2, 2)), around, .1, .68 + .2 * rnd.random())
+        # Curtain fringe: thick at the parting, opening over the brows and falling into the hair beside the face.
+        def bez(P, n):
+            r = []
+            for i in range(n):
+                Q = list(P)
+                while len(Q) > 1: Q = [a.lerp(b, i / (n - 1)) for a, b in zip(Q, Q[1:])]
+                r.append(Q[0])
+            return r
+        for i in range(330):
+            side = 1 if i % 2 else -1; q = 1.5 * rnd.random() ** .8; k = round(q * 7) / 7; q = max(0, lerp(q, k, .45)); part = .008; deep = U(0, 1); bow = U(.85, 1.15); lift = U(0, .004)
+            root = skin(Vector((part * 8 * .1 + side * (.03 + .50 * q), -.46 + .20 * deep, .90 + .04 * deep)), .004); tx = side * (.020 + .054 * min(1, q) ** .7 + N(0, .0025)); drop = 1.634 - .092 * q ** 1.2 + N(0, .004 + .008 * min(1, q))
+            pts = bez([root, skin(Vector((side * (.06 + .55 * q), -.86, .74)), .010 * bow), face(side * min(.066, .006 + .052 * q), 1.672, .0095 * bow + lift), face(tx * .92, lerp(drop, 1.672, .42), .0075 * bow + lift), face(tx * 1.02, lerp(drop, 1.672, .10), .0060 + lift), face(min(.076, abs(tx) * 1.16) * side, drop, .0065 + lift)], 13)
+            pts = [clear(p, .0030 + lift * .8 + .003 * math.sin(math.pi * k / 12)) for k, p in enumerate(pts)]
+            strip(pts, U(.0035, .0085), rnd.choice([2, 2, 3, 3, 4, 4, 5, 6] if q > .12 else [4, 5, 5, 6]), around, .1, .70 + .12 * rnd.random())
+        # Fine hairs along the hairline and a few loose ones over the top.
+        for i in range(170):
+            a = U(-1.45, 1.45); e = line(a) - U(0, .05); d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))); up = Vector((d.x * 1.0 + .25 * (1 if a > 0 else -1), .35, d.z + .25))
+            strip([skin(d.lerp(up, t * .38), .0006 + .004 * t) for t in (0, .25, .5, .75, 1)], U(.004, .008), rnd.choice([4, 5, 6, 6, 7]), around, .5, .7 + .2 * rnd.random())
+        for i in range(60):
+            u, side = rnd.random(), rnd.choice((1, -1)); pts = lock_path(u, side, U(.05, .5), .020 + U(0, .010), U(.12, .27), U(0, 6), U(-.03, .03), 11); strip(pts, U(.002, .004), 7, around, .4, .95)
+    me = bpy.data.meshes.new('hair'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('hair', me); bpy.context.scene.collection.objects.link(o); g = [o.vertex_groups.new(name=n) for n in weights]
+    for v in me.vertices: w = .92 * (1 - smooth(1.39, 1.52, v.co.z)); g[0].add([v.index], 1 - w, 'REPLACE'); g[1].add([v.index], w, 'REPLACE') if w else None
+    me.calc_loop_triangles(); print('hair triangles', len(me.loop_triangles)); return o

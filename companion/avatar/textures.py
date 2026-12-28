@@ -16,7 +16,14 @@ f = np.asarray(src('head_color').convert('RGB'), np.float32) / 255
 for cx, cy in ((.2575, .387), (.7475, .387)):
     y, x = np.mgrid[0:2048, 0:2048]; d = np.hypot(x - cx * 2048, y - cy * 2048); m = np.clip((38 - d) / 10, 0, 1)[..., None]
     ring = (d > 42) & (d < 60); f = f * (1 - m) + f[ring].mean(0) * m
-save(f, 'face.png'); src('head_normal').convert('RGB').save(f'{OUT}/face_normal.png')
+# Young, even skin: one clear tone under the photograph, without its blotches and freckles. Lips, brows, lashes, ears and hair keep theirs.
+y, x = np.mgrid[0:2048, 0:2048].astype(np.float32); blur = lambda a, s: gaussian_filter(a, (s, s, 0) if np.ndim(a) == 3 else s)
+soft = blur(f, 11); warm = soft[..., 0] - soft[..., 1] * 1.28; part = ((soft[..., 0] > .50) & (soft[..., 0] - soft[..., 2] > .10) & ((warm < .10) | ((np.abs(x - 1024) < 75) & (y > 520) & (y < 700)))).astype(np.float32)
+part *= 1 - np.clip(1.6 * np.exp(-((x - 1024) / 120) ** 4 - ((y - 838) / 52) ** 4), 0, 1); part[(x < 290) & (y > 1190) | (x < 620) & (y > 1480)] = 0; part = blur(part, 5) * part
+low = blur(f * part[..., None], 42) / (blur(part, 42)[..., None] + 1e-3); TONE = np.array([.775, .550, .420], np.float32); spots = blur(f, 1.6) - blur(f, 15)
+f = np.clip(f + part[..., None] * ((TONE - low) * .82 - spots * .72), 0, 1)
+save(f, 'face.png')
+n = np.asarray(src('head_normal').convert('RGB'), np.float32) / 255; k = (.55 * np.exp(-((x - 1024) / 420) ** 6 - ((y - 740) / 420) ** 6))[..., None]; save(n * (1 - k) + np.array([.5, .5, 1], np.float32) * k, 'face_normal.png')
 
 b = np.asarray(src('body_color').convert('RGB'), np.float32) / 255
 for kind, name in (('body_color', 'hands'), ('body_normal', 'hands_normal')):  # the base's left wrist has a bracelet painted on: cover it with the other wrist, mirrored
@@ -32,7 +39,7 @@ a = src('opacity_color').convert('RGBA'); al = np.asarray(a)[..., 3]; z = np.zer
 # Eye: polar layout, centre = pupil, edge = back of the eyeball (radius .5 = 180 degrees).
 n = 1024; y, x = np.mgrid[0:n, 0:n] / (n - 1) - .5; r = np.hypot(x, y); t = np.arctan2(y, x); ang = r / .5 * 180
 noise = lambda s, sh=(n, n): (lambda q: (q - q.mean()) / q.std())(gaussian_filter(rng.standard_normal(sh).astype(np.float32), s, mode='wrap'))
-IR, PU = 27.5, 9.5
+IR, PU = 29.5, 10.5
 rays = gaussian_filter(rng.standard_normal((64, 1440)), (6, 1.1), mode='wrap'); rays += .7 * gaussian_filter(rng.standard_normal((64, 1440)), (14, 3), mode='wrap') * 2; rays /= rays.std()
 k = np.clip((ang - PU) / (IR - PU), 0, 1); ray = map_coordinates(rays, [k * 63, (t / (2 * np.pi) % 1) * 1439], order=1, mode='wrap')
 mix = lambda A, B, w: np.asarray(A, np.float32) * (1 - w[..., None]) + np.asarray(B, np.float32) * w[..., None]
@@ -50,14 +57,14 @@ save(mix(iris, scl, 1 / (1 + np.exp(-(ang - IR) / 1.0))), 'eye.png')
 
 # Hair: eight locks side by side, root at the top, dense to wispy.
 W, H = 256, 2048; img = np.zeros((H, W * 8, 4), np.float32)
-base = np.array([.175, .118, .084]); warm = np.array([.36, .245, .160])
+base = np.array([.155, .100, .070]); warm = np.array([.42, .270, .170])
 for c in range(8):
-    dense = [190, 150, 110, 80, 52, 34, 20, 9][c]; layer = Image.new('RGBA', (W * 2, H), (0, 0, 0, 0)); cols = np.zeros((H, W, 3), np.float32); A = np.zeros((H, W), np.float32)
+    dense = [330, 270, 210, 140, 90, 56, 30, 12][c]; layer = Image.new('RGBA', (W * 2, H), (0, 0, 0, 0)); cols = np.zeros((H, W, 3), np.float32); A = np.zeros((H, W), np.float32)
     lay = Image.new('L', (W * 2, H)); 
     order = rng.permutation(dense); shade = np.zeros((H, W * 2), np.float32); D = Image.new('F', (W * 2, H), 0.0); d1, d2 = ImageDraw.Draw(lay), ImageDraw.Draw(D)
     for i in order:
-        x0 = 30 + (W * 2 - 60) * (i + rng.uniform(0, 1)) / dense; pull = rng.uniform(.0, .30) + (.18 if c > 4 else 0); ln = rng.uniform(.72, 1.0) if c > 1 else rng.uniform(.9, 1.0); st = rng.uniform(0, .05); ph, am, fr = rng.uniform(0, 6.3), rng.uniform(1, 10), rng.uniform(2, 6)
-        ys = np.linspace(st, ln, 40); xs = x0 + (W - x0) * pull * ys ** 2 + am * ys * np.sin(ph + fr * ys); w = 6 if c < 3 else 5; tone = rng.uniform(0, 1) ** 1.6
+        x0 = 30 + (W * 2 - 60) * (i + rng.uniform(0, 1)) / dense; pull = rng.uniform(.0, .55) + (.18 if c > 4 else 0); ln = 1 - rng.uniform(0, 1) ** 1.4 * (.45 if c < 2 else .55); st = rng.uniform(0, .05); ph, am, fr = rng.uniform(0, 6.3), rng.uniform(1, 10), rng.uniform(2, 6)
+        ys = np.linspace(st, ln, 40); xs = x0 + (W - x0) * pull * ys ** 2 + am * ys * np.sin(ph + fr * ys); w = 4 if c < 3 else 3; tone = .18 + .62 * rng.uniform(0, 1) ** 1.3
         P = [(float(a), float(b * H)) for a, b in zip(xs, ys)]; d1.line(P, fill=255, width=w); d2.line(P, fill=float(tone), width=w)
     A = np.asarray(lay.filter(ImageFilter.GaussianBlur(.6)).resize((W, H), Image.LANCZOS), np.float32) / 255
     T = np.asarray(D.resize((W, H), Image.BILINEAR), np.float32); yy = np.linspace(0, 1, H)[:, None]

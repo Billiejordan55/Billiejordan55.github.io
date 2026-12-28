@@ -26,7 +26,7 @@ export function dress(model, renderer) {
   });
   for (const o of eye) watchLids(o, face);
   // Two more passes over the hair: soft see-through strands, then their depth alone, so that the camera's blur knows they are there.
-  for (const o of soft) for (const [name, order, look] of [['hair-edges', 2, { transparent: true, depthWrite: false, alphaTest: 0.02 }], ['hair-depth', 3, { transparent: true, colorWrite: false, alphaTest: 0.45 }]].slice(0, LEVEL.name === 'low' ? 1 : 2)) {
+  for (const o of soft) for (const [name, order, look] of [['hair-edges', 2, { transparent: true, depthWrite: false, alphaTest: 0.02 }], ['hair-depth', 3, { transparent: true, colorWrite: false, alphaTest: 0.8 }]].slice(0, LEVEL.name === 'low' ? 1 : 2)) {
     const s = o.clone(), m = hair(o.material, false); Object.assign(m, { alphaToCoverage: false, name }, look);
     s.material = m; s.castShadow = false; s.renderOrder = order; s.frustumCulled = false; o.parent.add(s); if (s.isSkinnedMesh) s.bind(o.skeleton, o.bindMatrix);
   }
@@ -53,8 +53,8 @@ export function setTheScene(scene, renderer, first) {
     if (shadow) { l.castShadow = true; l.shadow.mapSize.setScalar((soft > 3 ? 2048 : 1024) * LEVEL.shadow); l.userData.full = soft > 3 ? 2048 : 1024; l.shadow.bias = -0.0006; l.shadow.normalBias = 0.016; l.shadow.camera.near = 1; l.shadow.camera.far = 8; l.shadow.radius = soft; }
   };
   // The main light is close to eye level and near the front: from high up or far to the side it digs hard shadows under the brow, nose and jaw.
-  spot('#f1ece8', 24, [-1.0, 1.95, 3.0], [0, 1.2, 0], 0.5, true); spot('#b9c6cc', 15, [2.0, 1.45, 2.6], [0, 1.2, 0], 0.6);
-  spot('#ffbd85', 17, [1.5, 2.3, -2.0], [0, 1.4, 0], 0.55, true, 2); spot('#ffcfa3', 13, [-1.7, 2.1, -1.9], [0, 1.4, 0], 0.55, true, 2);
+  spot('#f8eee6', 27, [-0.5, 1.8, 3.1], [0, 1.2, 0], 0.5, true); spot('#ece4de', 23, [1.7, 1.45, 2.8], [0, 1.2, 0], 0.6);
+  spot('#ffc795', 12, [1.5, 2.3, -2.0], [0, 1.4, 0], 0.55, true, 2); spot('#ffd4ac', 11, [-1.7, 2.1, -1.9], [0, 1.4, 0], 0.55, true, 2);
 
   buildRoom(scene, renderer, first); neonGlow.value = 0.3; // film.js adds the rest of the glow
 }

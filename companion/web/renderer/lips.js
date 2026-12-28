@@ -22,6 +22,13 @@ export class Lips {
       if (Math.abs(P.getX(i)) < 0.004) { if (y < up * 0.8 && (upper < 0 || P.getY(i) < P.getY(upper))) upper = i; if (y > top * 0.8 && (lower < 0 || P.getY(i) > P.getY(lower))) lower = i; }
     }
     if (upper < 0 || lower < 0) return;
+    // The same at a few places toward the corners, because a smile can part the lips there while the middle still touches.
+    this.beside = [];
+    for (const x of [-0.014, -0.008, 0.008, 0.014]) {
+      let u = -1, l = -1;
+      for (let i = 0; i < P.count; i++) if (Math.abs(P.getX(i) - x) < 0.0025) { const y = d(close, i, 'Y'); if (y < up * 0.45 && (u < 0 || P.getY(i) < P.getY(u))) u = i; if (y > top * 0.45 && (l < 0 || P.getY(i) > P.getY(l))) l = i; }
+      if (u >= 0 && l >= 0) this.beside.push({ rest: (P.getY(u) - P.getY(l)) * 1000, by: Object.fromEntries(Object.keys(D).map(n => [n, d(n, u, 'Y') - d(n, l, 'Y')]).filter(e => Math.abs(e[1]) > 0.05)) });
+    }
     const line = (P.getY(upper) + P.getY(lower)) / 2, stretch = this.name('mouthStretchLeft');
     if (D[stretch] !== undefined) for (let i = 0; i < P.count; i++) if (Math.abs(P.getY(i) - line) < 0.004 && (corner < 0 || Math.abs(d(stretch, i, 'X')) > Math.abs(d(stretch, corner, 'X')))) corner = i;
     const side = corner < 0 ? 0 : Math.sign(P.getX(corner));
@@ -45,8 +52,9 @@ export class Lips {
     if (each > 1 && wider) for (const n of [...both('mouthStretch'), ...both('mouthDimple')]) { const m = this.name(n); if (S[m]) out[m] = clamp((out[m] ?? 0) + clamp(wider / each, -0.8, 0.8) * much / this.gain(n), -0.8, 1); }
     for (const n of both('mouthPress')) put(n, mouth.press * 0.3);
     // Whatever is still missing between the lips comes from lifting the top one and lowering the bottom one; anything extra is closed.
-    const want = mouth.gap * (1 - mouth.press) - 0.5 * mouth.press, missing = want - now('gap');
-    if (missing > 0) {
+    // Lips are round, so pressed ones have to overlap by a few millimetres before they look sealed.
+    const want = mouth.gap * (1 - mouth.press) - 3 * mouth.press, missing = want - now('gap');
+    if (missing > 0 && want > 0) {
       const lift = Math.min(0.55, 0.25 + mouth.teeth * 0.6), u = 2 * size('mouthUpperUpLeft', 'gap'), l = 2 * size('mouthLowerDownLeft', 'gap');
       if (u > 1) for (const n of both('mouthUpperUp')) put(n, Math.min(0.7, missing * lift / u)); if (l > 1) for (const [i, n] of both('mouthLowerDown').entries()) put(n, Math.min(0.9, missing * (1 - lift) / l * (i ? 0.94 : 1.06)));
     }
@@ -56,6 +64,8 @@ export class Lips {
   close(out, want, much = 1) {
     if (!this.shapes) return;
     let gap = this.rest; for (const n in this.shapes) if (out[n]) gap += this.shapes[n].gap * clamp(out[n], -1, 1) * this.gain(n);
-    const c = this.name('mouthClose'), by = -this.shapes[c]?.gap * this.gain(c); if (gap > want && by > 1) out[c] = (out[c] ?? 0) + (gap - want) / by * much;
+    const c = this.name('mouthClose'), by = -this.shapes[c]?.gap * this.gain(c); let need = gap > want && by > 1 ? (gap - want) / by : 0;
+    if (want < 1) for (const b of this.beside) { let g = b.rest; for (const n in b.by) if (out[n]) g += b.by[n] * clamp(out[n], -1, 1) * this.gain(n); const k = -b.by[c] * this.gain(c); if (g > want && k > 1) need = Math.max(need, (g - want) / k); }
+    if (need) out[c] = (out[c] ?? 0) + need * much;
   }
 }

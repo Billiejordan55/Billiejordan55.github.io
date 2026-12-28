@@ -65,7 +65,7 @@ export const HANDS = { //            thumb index middle ring pinky
 };
 const both = (n, v) => ({ [`${n}Left`]: v, [`${n}Right`]: v });
 export const EXPRESSIONS = {
-  neutral: { ...both('mouthSmile', 0.16) },
+  neutral: { ...both('mouthSmile', 0.9), ...both('cheekSquint', 0.5), browInnerUp: 0.2 },
   smile: { ...both('mouthSmile', 0.85), ...both('cheekSquint', 0.3), ...both('eyeSquint', 0.15) },
   laugh: { ...both('mouthSmile', 0.95), jawOpen: 0.3, ...both('cheekSquint', 0.6), ...both('eyeSquint', 0.35), browInnerUp: 0.15 },
   playful: { mouthSmileLeft: 0.8, mouthSmileRight: 0.25, browOuterUpLeft: 0.5, ...both('eyeSquint', 0.2) },

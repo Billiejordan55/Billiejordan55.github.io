@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Loose hair hangs from its roots and swings; the hair swept back to the knot stays put, and the knot itself gives a little.
 // Three weights on strings (left, right, front) are simulated here, and the graphics card bends every strand to follow them.
-const V3 = THREE.Vector3, TIE = new V3(0, 1.672, -0.150), MID = new V3(0, 1.615, -0.055);
+const V3 = THREE.Vector3, TIE = new V3(0, 1.578, -0.168), MID = new V3(0, 1.615, -0.055);
 const HANG = [[0.085, 1.60, 0.0], [-0.085, 1.60, 0.0], [0, 1.70, 0.05]].map(p => new V3(...p)), LENGTH = 0.15, DOWN = new V3(0, -1, 0);
 
 const BEND = `
@@ -35,6 +35,7 @@ export class Hair {
     material.onBeforeCompile = (s, r) => {
       before?.call(material, s, r); Object.assign(s.uniforms, this.uniforms);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${BEND}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${PLACE}`);
+      if (!lit) s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'if ( vMapUv.x > 0.375 ) discard;\n#include <map_fragment>'); // thin strands would cast dashes, not shadows
       if (lit) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = bendBy( objectNormal, strandTurn() );');
     };
     material.customProgramCacheKey = () => `hair-${lit}`; material.needsUpdate = true; return material;
@@ -77,9 +78,9 @@ function strands(geo) {
   for (const g of groups.values()) {
     let top = -9, low = 9; for (const i of g) { top = Math.max(top, uv.getY(i)); low = Math.min(low, uv.getY(i)); }
     const root = end(g, low), tip = end(g, top), rhythm = (n++ * 0.618034) % 1; let free = 0, follow = 2, knot = 0;
-    if (root.distanceTo(TIE) < 0.1 && root.z < -0.13) { knot = 1; follow = 3; free = 1; root.copy(TIE); } // the knot and its stray ends
-    else if (tip.distanceTo(MID) < 0.04) free = 0; // swept back
-    else { const side = Math.abs(root.x) > 0.045, len = root.distanceTo(tip); follow = side ? (root.x > 0 ? 0 : 1) : 2; free = side ? Math.min(1, len / 0.13) : 0.45; loose++; }
+    if (root.distanceTo(TIE) < 0.03) { const len = root.distanceTo(tip); follow = tip.x > 0 ? 0 : 1; free = len > 0.1 ? 0.16 : 0; root.copy(TIE); } // the tail, resting on her shoulder
+    else if (tip.distanceTo(TIE) < 0.045) free = 0; // swept back
+    else { const side = Math.abs(root.x) > 0.045, len = root.distanceTo(tip); follow = side || len > 0.2 ? (tip.x > 0 ? 0 : 1) : 2; free = tip.z > 0.025 && tip.y > 1.53 ? 0.15 : len > 0.2 ? 0.2 : side ? Math.min(1, len / 0.13) : 0.45; loose++; } // the fringe stays out of her eyes, and long hair rests on her shoulders
     for (const i of g) {
       const t = (uv.getY(i) - low) / (top - low || 1); // 0 at the root, 1 at the tip
       roots.set([root.x, root.y, root.z], i * 3);
