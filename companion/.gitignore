@@ -2,3 +2,5 @@ node_modules/
 build/web/
 release/
 __pycache__/
+*.dna
+*.curves

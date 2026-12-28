@@ -74,7 +74,8 @@ export class Body {
     this.touch = { left: {}, right: {} };
     this.expr = { neutral: 1 }; this.exprTarget = 'neutral'; this.gaze = [0, 0]; this.eyesClosed = 0; this.gazeName = 'viewer';
     this.queue = []; this.active = null; this.mood = 'neutral'; this.moodW = 1; this.moodEnds = 0; this.lookAge = 9; this.goal = 'neutral';
-    this.blinkAt = 2; this.blink = 0; this.saccade = [0, 0]; this.saccadeAt = 1; this.reader = new Reader(); this.lips = new Lips(this.meshes, { gain }); this.mouth = null; this.gait = 0; this.gaitPhase = 0;
+    this.natural = this.meshes.some(m => m.userData.natural); this.gain = this.natural ? () => 1 : gain; // a scanned or MetaHuman face: full-strength shapes, and a rest pose that needs nothing added
+    this.blinkAt = 2; this.blink = 0; this.saccade = [0, 0]; this.saccadeAt = 1; this.reader = new Reader(); this.lips = new Lips(this.meshes, { gain: this.gain }); this.mouth = null; this.gait = 0; this.gaitPhase = 0;
     this.last = { x: 0, z: 0, turn: 0 };
   }
 
@@ -101,7 +102,7 @@ export class Body {
     }
     const h = p('Head');
     this.headLocal = (x, y, z) => new V3(x, y, z).sub(h);
-    this.hipHeight = p('Hips').y; this.ankle = p('LeftFoot').y;
+    this.hipHeight = p('Hips').y; this.size = this.hipHeight / 0.923; this.ankle = p('LeftFoot').y;
     for (const side of SIDES) {
       const l = this.leg[side], S = l.S, hip = p(`${S}UpLeg`), knee = p(`${S}Leg`), foot = p(`${S}Foot`);
       l.U = hip.distanceTo(knee); l.L = knee.distanceTo(foot); l.hipX = hip.x; l.ball = Math.max(0.05, p(`${S}ToeBase`).z - foot.z);
@@ -470,7 +471,8 @@ export class Body {
     const upright = clamp(v['torso.bend'], -10, 10) * 0.5;
     const turn = v['head.turn'] + S.lookYaw.x + w(6, 0.5) * 1.6 + clamp(rate * 0.11, -28, 28) - (counterTwist + arms * 12) * 0.8 - S.beatTwist.x * 0.6;
     const nod = v['head.nod'] - S.lookPitch.x + breath * 0.55 + w(7, 0.43) * 1.1 + S.beatNod.x - upright - talk * 0.6, tilt = v['head.tilt'] - shift * 1.6 - counterLean * 0.6 + w(8, 0.33) * 1.5 + S.beatTilt.x;
-    const neck = chain(rot(Y, turn * 0.42), rot(X, nod * 0.4), rot(Z, -tilt * 0.5), W ? part(C.Neck, W) : ONE); this.set('Neck', neck); this.set('Head', chain(rot(Y, turn * 0.58), rot(X, nod * 0.6), rot(Z, -tilt * 0.5), W ? part(C.Head, W) : ONE));
+    const neck = chain(rot(Y, turn * 0.42), rot(X, nod * 0.4), rot(Z, -tilt * 0.5), W ? part(C.Neck, W) : ONE); this.set('Neck', neck); this.set('Head', chain(rot(Y, turn * 0.58), rot(X, nod * 0.6 + (this.natural ? CHIN * (1 - smooth(20, 60, over)) : 0)), rot(Z, -tilt * 0.5), W ? part(C.Head, W) : ONE));
+    if (this.natural && Math.abs(v['head.tilt']) < 4 && over < 30) this.steady(Math.max(0.75, this.speaking ?? 0)); // recorded talkers tip their heads further than suits a close-up
 
     const lift = breath * 0.8, armW = { left: 0, right: 0 }; for (const side of SIDES) armW[side] = S.clips.x * S[`${side}Free`].x * (1 - smooth(20, 60, over));
     // A raised arm lifts its shoulder too, which also keeps the sleeve from tearing.
@@ -540,7 +542,8 @@ export class Body {
     probe('Hips', 0.11); probe('Head', 0.1); probe('Spine2', 0.12);
     let sx = 0, sz = 0, sw = 0;
     for (const p of support) { const w = Math.exp(-(p.y - this.ankle - low) / 0.05); sx += p.x * w; sz += p.z * w; sw += w; }
-    const h = B.Hips.position, hips = this.acting?.main.pose.hips, off = new V3(v['body.x'], -low + v['body.jump'], v['body.z']), slid = new V3();
+    // The recordings are of someone whose hips are 0.923 m up. A taller or shorter character moves in proportion.
+    const h = B.Hips.position, hips = this.acting?.main.pose.hips.map(k => k * this.size), off = new V3(v['body.x'], -low + v['body.jump'], v['body.z']), slid = new V3();
     if (W) { off.y += (hips[1] - this.rest.Hips.pos.y + v['body.jump'] - off.y) * W; off.add(new V3(hips[0] + (this.path?.[0] ?? 0), 0, hips[2] + (this.path?.[1] ?? 0)).applyQuaternion(rot(Y, v['body.turn'])).multiplyScalar(W)); }
     const centred = 1 - smooth(20, 50, over); if (centred && sw > 1e-3) { off.x -= sx / sw * (1 - g) * (1 - plant) * centred; off.z -= (sz / sw - this.rest.LeftFoot.pos.z) * (1 - g) * (1 - plant) * centred; }
     this.flatten(low, this.path ? deg(Y.angleTo(Y.clone().applyQuaternion(this.C.Hips))) * W : over); this.pivot(off, low, smooth(12, 35, over) * (1 - smooth(0.01, 0.05, v['body.jump']))); off.x += this.drift.x; off.z += this.drift.z;
@@ -651,6 +654,14 @@ export class Body {
     return S.clips.to(1, 6, 1, dt) * plant;
   }
 
+  // Keeps her head from tipping far to one side: past 5 degrees each further one counts for less, up to 11.
+  steady(much) {
+    this.bones.Hips.updateMatrixWorld(true); const head = this.delta('Head'), f = Z.clone().applyQuaternion(head), side = Y.clone().cross(f); if (side.length() < 0.3) return;
+    const lean = Math.asin(clamp(Y.clone().applyQuaternion(head).dot(side.normalize()), -1, 1)) * 180 / Math.PI, far = Math.abs(lean); if (far <= 5) return;
+    const turn = new Q4().setFromAxisAngle(f, Math.sign(lean) * (far - 5 - 6 * Math.tanh((far - 5) / 6)) * much * Math.PI / 180);
+    this.set('Head', chain(inv(this.delta('Neck')), turn, head));
+  }
+
   // The sofa is lower than the chair in the recording: lowers her and bends her legs to match.
   sink(W) {
     const down = (CHAIR - (this.seat ?? SOFA).high) * smooth(0.15, 0.42, -this.acting.main.pose.hips[2]) * W; if (Math.abs(down) < 0.001) return;
@@ -671,8 +682,14 @@ export class Body {
       const to = n === goal ? (own ? this.moodW : 1) * settled : 0, w = (this.expr[n] ?? 0) + (to - (this.expr[n] ?? 0)) * Math.min(1, dt * (own ? 3.5 : 7));
       if (w < 0.004 && !to) delete this.expr[n]; else this.expr[n] = w;
     }
-    for (const [n, w] of Object.entries(this.expr)) for (const [m, x] of Object.entries(EXPRESSIONS[n])) out[m] = (out[m] ?? 0) + x * w;
-    out.browInnerUp = (out.browInnerUp ?? 0) + (this.browNow = (this.browNow ?? 0) + ((this.brow ? 0.28 : 0) - (this.browNow ?? 0)) * Math.min(1, dt * 9));
+    for (const [n, w] of Object.entries(this.expr)) for (const [m, x] of Object.entries((this.natural && NATURAL[n]) || EXPRESSIONS[n])) out[m] = (out[m] ?? 0) + x * w;
+    out.browInnerUp = (out.browInnerUp ?? 0) + (this.browNow = (this.browNow ?? 0) + ((this.brow ? this.natural ? 0.1 : 0.28 : 0) - (this.browNow ?? 0)) * Math.min(1, dt * 9));
+    // Full-strength smiles are too wide for ordinary talk, so they are halved while she speaks and for a moment after. A laugh keeps its own.
+    if (this.natural) {
+      this.chatty = clamp((this.chatty ?? 0) + (this.speaking > 0.5 ? dt * 8 : -dt * 0.6), 0, 1); const less = 1 - 0.5 * this.chatty * (goal === 'laugh' ? 0 : 1);
+      for (const m in out) if (/^(mouthSmile|cheekSquint|eyeSquint|browInnerUp)/.test(m)) out[m] *= less;
+      for (const s of ['Left', 'Right']) out[`eyeWide${s}`] = Math.max(out[`eyeWide${s}`] ?? 0, OPEN);
+    }
     // A laugh shakes her jaw and cheeks, and a face at rest is never quite still.
     this.laughing = (this.laughing ?? 0) + ((scene?.shake && goal === 'laugh' ? scene.shake : 0) - (this.laughing ?? 0)) * Math.min(1, dt * 6);
     if (this.laughing > 0.01) { const ha = Math.max(0, Math.sin(T * 27 + 2 * Math.sin(T * 3.1))) * (0.65 + 0.35 * wander(T * 0.9, 71)) * this.laughing; out.jawOpen = (out.jawOpen ?? 0) + 0.16 * ha; for (const s of ['Left', 'Right']) out[`cheekSquint${s}`] = (out[`cheekSquint${s}`] ?? 0) + 0.2 * ha; }
@@ -683,7 +700,7 @@ export class Body {
     this.blink = Math.max(0, this.blink - dt / 0.2);
     const lid = Math.sin(this.blink * Math.PI);
     this.eyesClosed += ((this.gazeName === 'closed' ? 1 : 0) - this.eyesClosed) * Math.min(1, dt * 10);
-    for (const s of ['Left', 'Right']) out[`eyeBlink${s}`] = clamp(Math.max(out[`eyeBlink${s}`] ?? 0, 0.1 + lid * 0.9, this.eyesClosed), 0, 1);
+    for (const s of ['Left', 'Right']) out[`eyeBlink${s}`] = clamp(Math.max(out[`eyeBlink${s}`] ?? 0, (this.natural ? 0 : 0.1) + lid * (this.natural ? 1 : 0.9), this.eyesClosed), 0, 1);
     if (T > this.saccadeAt) { this.saccade = [(Math.random() - 0.5) * 5, (Math.random() - 0.5) * 3]; this.saccadeAt = T + 0.8 + Math.random() * 2.2; }
 
     // Looking at the viewer: turn the eyes back by however far the head has turned from the camera.
@@ -711,11 +728,18 @@ export class Body {
     const much = this.speaking > 0.01 ? this.speaking : 0; if (!much) this.mouth = null;
     if (much) for (const m in out) if (/^(mouth|jaw)/.test(m)) out[m] *= 1 - much * (1 - (KEPT[m.replace(/(Left|Right)$/, '')] ?? 0.2));
     // Her lips rest just closed.
-    out.mouthClose = Math.max(out.mouthClose ?? 0, 0.16 * (1 - clamp(Math.max(out.jawOpen ?? 0, out.mouthPucker ?? 0) * 5, 0, 1)) * (1 - much));
+    if (!this.natural) out.mouthClose = Math.max(out.mouthClose ?? 0, 0.16 * (1 - clamp(Math.max(out.jawOpen ?? 0, out.mouthPucker ?? 0) * 5, 0, 1)) * (1 - much));
     if (much && this.mouth) this.lips.apply(out, this.mouth, much);
-    for (const m of this.meshes) for (const [n, i] of Object.entries(m.morphTargetDictionary)) m.morphTargetInfluences[i] = clamp(out[n] ?? 0, /^mouth(Stretch|Dimple)/.test(n) ? -1 : 0, 1) * gain(n);
+    if (this.natural) for (const m of ['tongueOut', 'viseme_TH']) if (out[m]) out[m] *= 0.45; // her tongue meets her teeth instead of covering them
+    for (const m of this.meshes) for (const [n, i] of Object.entries(m.morphTargetDictionary)) m.morphTargetInfluences[i] = clamp(out[n] ?? 0, /^mouth(Stretch|Dimple)/.test(n) ? -1 : 0, 1) * this.gain(n);
   }
 }
+// A MetaHuman head at rest holds its chin high, which widens the jaw to anyone at eye level. This many degrees down looks straight ahead.
+const CHIN = 10;
+// A little wider than the scan, so her eyes stay open when her head is level.
+const OPEN = 0.2;
+// A natural face already rests in a slight smile, so its everyday looks add little to it.
+const NATURAL = { neutral: {}, warm: { mouthSmileLeft: 0.18, mouthSmileRight: 0.18, browInnerUp: 0.05 } };
 // This face's shapes are gentle, so some are pushed past their usual limit, and her lips rest just closed.
 const GAIN = { mouthSmile: 2.9, mouthFrown: 1.8, cheekSquint: 2.6, browDown: 1.8, browInnerUp: 1.5, browOuterUp: 1.7, eyeWide: 1.6, eyeSquint: 1.4, noseSneer: 1.6, mouthPucker: 1.8, mouthStretch: 1.4, mouthShrugLower: 1.3 };
 // How much of an expression's mouth is left while she speaks. The rest makes room for her lips.

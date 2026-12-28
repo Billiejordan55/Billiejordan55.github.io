@@ -72,6 +72,14 @@ To rebuild the two characters: `python avatar/you.py <Rocketbox checkout> web/yo
 
 `avatar/` builds the character in Blender from the Microsoft Rocketbox avatars plus hair, eyes and a jacket made here: run `textures.py`, `face.py` (the close-up face pictures), `build.py`, then `pack.py`, then `node glb-to-gltf.mjs`. After that, set `CHARACTER_BYTES` in `web/app.js` to the size of `web/character.json`. `src/renderer/look.js` holds the lighting, `skin.js` how light behaves on her skin, eyes and hair, and `film.js` the camera finish. The face uses ARKit shape names plus `viseme_*`.
 
+## A character from Unreal
+
+`unreal/convert.py` turns a MetaHuman export (Export > DCC Export in Unreal 5.8) into the character file the page loads. Its first lines explain how to run it. It bakes the page's expressions and mouth shapes from Epic's face rig, folds her skeleton into the one the page moves, and rests her the way the present character rests, so recorded and described moves carry over. `unreal/shapes.json` says which face controls make each expression.
+
+A real export went through it on 27 December 2026 and worked in the page: skin, eyes, lashes, all 66 face shapes and the lip sync. Epic's export leaves out hair, brows and clothes: `--curves` and `--brows` add hair and brows drawn as curves, and `--keep` borrows the present clothes, which don't refit. `unreal/standin.py` writes the present character in MetaHuman's layout and `unreal/check.py` compares the result, for testing without Epic's files. Epic's files (`.dna` and their pictures) must stay out of this public repository.
+
+Keep MetaHuman files (`.dna`, textures, converted characters) out of this public repository.
+
 ## Her wardrobe
 
 The jacket is part of her model. Every other outfit is fetched when she first puts it on, and swapped for the last one in a single frame, so she is never seen changing. `web/goods.js` has each outfit's name, price and what people call it, `web/clothes.js` handles requests in chat and what she is told about her clothes, and `src/renderer/wardrobe.js` has the colours and the cloth material. What she wears is saved in the wallet, in the slot `outfit`. An outfit marked `reward` can't be bought: `wallet.grant(id)` gives it.
