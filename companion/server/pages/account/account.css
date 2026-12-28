@@ -1,0 +1,22 @@
+/* The same colours as Mira's page. */
+:root { color-scheme: dark; --night: #0c1316; --panel: #152024; --raised: #213036; --line: #3a4b52; --silk: #f2ece2; --quiet: #b3bdbd; --gold: #dcb970; --red: #b3262e; --red-up: #c8353d; --display: Marcellus, "Palatino Linotype", Palatino, serif; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100dvh; display: grid; align-items: center; background: var(--night); color: var(--silk); font: 16px/1.5 Figtree, "Segoe UI", system-ui, sans-serif; }
+main { width: min(440px, 100%); margin: 0 auto; padding: 32px 24px 48px; }
+.home { display: inline-block; margin-bottom: 28px; font: 22px var(--display); color: var(--gold); text-decoration: none; }
+h1, h2 { font-family: var(--display); font-weight: 400; line-height: 1.15; margin: 0; text-wrap: balance; } h1 { font-size: 34px; } h2 { font-size: 23px; }
+p { margin: 0; }
+form, section { display: grid; gap: 18px; } #account > form { margin-top: 22px; padding-top: 26px; border-top: 1px solid var(--line); }
+label, legend { font-weight: 500; } small { display: block; margin-top: 6px; font-weight: 400; font-size: 14px; color: var(--quiet); }
+fieldset { border: 0; margin: 0; padding: 0; } legend { padding: 0; margin-bottom: 6px; } .date { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 10px; } .date label { font-weight: 400; font-size: 14px; color: var(--quiet); }
+input { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 10px 14px; font: inherit; color: var(--silk); background: #0d1518; border: 1px solid var(--line); border-radius: 12px; }
+button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 22px; font: inherit; font-weight: 600; color: var(--silk); text-decoration: none; background: var(--raised); border: 0; border-radius: 24px; cursor: pointer; }
+button:hover, .button:hover { background: #2d4047; } button:disabled { opacity: .55; cursor: default; }
+.primary { background: var(--red); } .primary:hover { background: var(--red-up); }
+.danger { background: none; border: 1px solid var(--red-up); } .danger:hover { background: var(--red); }
+.links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; } .links a { color: var(--gold); padding: 6px 0; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+#who { font-weight: 600; overflow-wrap: anywhere; }
+#message { margin-bottom: 24px; padding: 12px 16px; background: var(--panel); border-left: 3px solid var(--gold); border-radius: 4px 12px 12px 4px; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; } #message:focus { outline: 0; }

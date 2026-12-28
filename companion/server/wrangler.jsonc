@@ -1,0 +1,19 @@
+{
+  // The whole standalone site: the page, the accounts and everyone's saved data. See README.md.
+  "name": "mira",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "site",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/index.html", "/account", "/account/*", "/api/*", "/dev/*"]
+  },
+  // The id is a placeholder. The real one comes from `wrangler d1 create` and isn't secret.
+  "d1_databases": [{ "binding": "DB", "database_name": "mira", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
+  // Where people may sign up from, as country codes. Not applied on your own machine: build.mjs empties it there.
+  "vars": { "COUNTRIES": "AU" },
+  "triggers": { "crons": ["17 3 * * *"] },
+  "observability": { "enabled": false }
+  // To go live, add: "send_email": [{ "name": "EMAIL" }], and the settings and secrets listed in README.md.
+}

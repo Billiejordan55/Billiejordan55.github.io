@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your account</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Marcellus&display=swap">
+<link rel="stylesheet" href="account.css">
+</head>
+<body>
+<main>
+  <a class="home" href="/">Mira</a>
+  <p id="message" role="status" tabindex="-1" hidden></p>
+
+  <form id="sign-in" hidden>
+    <h1>Welcome back</h1>
+    <label>Email<input name="email" type="email" autocomplete="username" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary">Sign in</button>
+    <p class="links"><a href="#forgot">Forgot your password?</a><a href="#sign-up">Create an account</a></p>
+  </form>
+
+  <form id="sign-up" hidden>
+    <h1>Create your account</h1>
+    <label>Email<input name="email" type="email" autocomplete="username" required></label>
+    <label>Password<input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required><small>At least 10 characters. A few words together work well.</small></label>
+    <fieldset><legend>Date of birth</legend><div class="date">
+      <label>Day<input name="day" inputmode="numeric" pattern="\d{1,2}" maxlength="2" autocomplete="bday-day" required></label>
+      <label>Month<input name="month" inputmode="numeric" pattern="\d{1,2}" maxlength="2" autocomplete="bday-month" required></label>
+      <label>Year<input name="year" inputmode="numeric" pattern="\d{4}" maxlength="4" autocomplete="bday-year" required></label></div>
+      <small>We check this once and don’t keep the date.</small></fieldset>
+    <button class="primary">Create account</button>
+    <p class="links"><a href="#sign-in">I already have an account</a></p>
+  </form>
+
+  <form id="forgot" hidden>
+    <h1>Reset your password</h1>
+    <p>We’ll email you a link to choose a new one.</p>
+    <label>Email<input name="email" type="email" autocomplete="username" required></label>
+    <button class="primary">Send the link</button>
+    <p class="links"><a href="#sign-in">Back to sign in</a></p>
+  </form>
+
+  <form id="reset" hidden>
+    <h1>Choose a new password</h1>
+    <label>New password<input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required><small>At least 10 characters. You’ll be signed out everywhere else.</small></label>
+    <button class="primary">Save password</button>
+  </form>
+
+  <section id="sent" hidden>
+    <h1>Check your email</h1>
+    <p id="sent-about"></p>
+    <p class="links"><a href="#sign-in">Back to sign in</a></p>
+  </section>
+
+  <section id="account" hidden>
+    <h1>Your account</h1>
+    <p>Signed in as <b id="who"></b></p>
+    <div class="row"><a class="button primary" href="/">Go to Mira</a><button type="button" id="sign-out">Sign out</button></div>
+    <form id="change"><h2>Change your password</h2>
+      <label>Current password<input name="current" type="password" autocomplete="current-password" required></label>
+      <label>New password<input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required><small>At least 10 characters. Your other devices will be signed out.</small></label>
+      <button>Change password</button></form>
+    <form id="delete"><h2>Delete your account</h2>
+      <p>Deletes your account, chats, memories, coins and everything else saved to it. This can’t be undone.</p>
+      <label>Your password<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="danger">Delete my account</button></form>
+  </section>
+</main>
+<script type="module" src="account.js"></script>
+</body>
+</html>
