@@ -54,7 +54,7 @@ export class Body {
     this.root = root; this.time = 0;
     root.updateMatrixWorld(true);
     this.bones = {}; this.meshes = [];
-    root.traverse(o => { if (o.isBone) this.bones[o.name] = o; if (o.morphTargetDictionary) this.meshes.push(o); });
+    root.traverse(o => { if (o.isBone) this.bones[o.name] = o; if (o.morphTargetDictionary) this.meshes.push(o); }); this.shut = this.meshes.find(m => m.userData.shut !== undefined)?.userData.shut ?? 0.16;
     this.rest = {};
     for (const [n, b] of Object.entries(this.bones)) {
       const pos = new V3(), q = new Q4(), s = new V3(), pq = new Q4();
@@ -101,7 +101,7 @@ export class Body {
     }
     const h = p('Head');
     this.headLocal = (x, y, z) => new V3(x, y, z).sub(h);
-    this.hipHeight = p('Hips').y; this.ankle = p('LeftFoot').y;
+    this.hipHeight = p('Hips').y; this.size = this.hipHeight / 0.923; this.ankle = p('LeftFoot').y;
     for (const side of SIDES) {
       const l = this.leg[side], S = l.S, hip = p(`${S}UpLeg`), knee = p(`${S}Leg`), foot = p(`${S}Foot`);
       l.U = hip.distanceTo(knee); l.L = knee.distanceTo(foot); l.hipX = hip.x; l.ball = Math.max(0.05, p(`${S}ToeBase`).z - foot.z);
@@ -540,7 +540,7 @@ export class Body {
     probe('Hips', 0.11); probe('Head', 0.1); probe('Spine2', 0.12);
     let sx = 0, sz = 0, sw = 0;
     for (const p of support) { const w = Math.exp(-(p.y - this.ankle - low) / 0.05); sx += p.x * w; sz += p.z * w; sw += w; }
-    const h = B.Hips.position, hips = this.acting?.main.pose.hips, off = new V3(v['body.x'], -low + v['body.jump'], v['body.z']), slid = new V3();
+    const h = B.Hips.position, hips = this.acting?.main.pose.hips.map(k => k * this.size), off = new V3(v['body.x'], -low + v['body.jump'], v['body.z']), slid = new V3();
     if (W) { off.y += (hips[1] - this.rest.Hips.pos.y + v['body.jump'] - off.y) * W; off.add(new V3(hips[0] + (this.path?.[0] ?? 0), 0, hips[2] + (this.path?.[1] ?? 0)).applyQuaternion(rot(Y, v['body.turn'])).multiplyScalar(W)); }
     const centred = 1 - smooth(20, 50, over); if (centred && sw > 1e-3) { off.x -= sx / sw * (1 - g) * (1 - plant) * centred; off.z -= (sz / sw - this.rest.LeftFoot.pos.z) * (1 - g) * (1 - plant) * centred; }
     this.flatten(low, this.path ? deg(Y.angleTo(Y.clone().applyQuaternion(this.C.Hips))) * W : over); this.pivot(off, low, smooth(12, 35, over) * (1 - smooth(0.01, 0.05, v['body.jump']))); off.x += this.drift.x; off.z += this.drift.z;
@@ -683,7 +683,7 @@ export class Body {
     this.blink = Math.max(0, this.blink - dt / 0.2);
     const lid = Math.sin(this.blink * Math.PI);
     this.eyesClosed += ((this.gazeName === 'closed' ? 1 : 0) - this.eyesClosed) * Math.min(1, dt * 10);
-    for (const s of ['Left', 'Right']) out[`eyeBlink${s}`] = clamp(Math.max(out[`eyeBlink${s}`] ?? 0, 0.1 + lid * 0.9, this.eyesClosed), 0, 1);
+    for (const s of ['Left', 'Right']) out[`eyeBlink${s}`] = clamp(Math.max(out[`eyeBlink${s}`] ?? 0, (this.shut ? 0.1 : 0) + lid * 0.9, this.eyesClosed), 0, 1);
     if (T > this.saccadeAt) { this.saccade = [(Math.random() - 0.5) * 5, (Math.random() - 0.5) * 3]; this.saccadeAt = T + 0.8 + Math.random() * 2.2; }
 
     // Looking at the viewer: turn the eyes back by however far the head has turned from the camera.
@@ -711,7 +711,7 @@ export class Body {
     const much = this.speaking > 0.01 ? this.speaking : 0; if (!much) this.mouth = null;
     if (much) for (const m in out) if (/^(mouth|jaw)/.test(m)) out[m] *= 1 - much * (1 - (KEPT[m.replace(/(Left|Right)$/, '')] ?? 0.2));
     // Her lips rest just closed.
-    out.mouthClose = Math.max(out.mouthClose ?? 0, 0.16 * (1 - clamp(Math.max(out.jawOpen ?? 0, out.mouthPucker ?? 0) * 5, 0, 1)) * (1 - much));
+    out.mouthClose = Math.max(out.mouthClose ?? 0, this.shut * (1 - clamp(Math.max(out.jawOpen ?? 0, out.mouthPucker ?? 0) * 5, 0, 1)) * (1 - much));
     if (much && this.mouth) this.lips.apply(out, this.mouth, much);
     for (const m of this.meshes) for (const [n, i] of Object.entries(m.morphTargetDictionary)) m.morphTargetInfluences[i] = clamp(out[n] ?? 0, /^mouth(Stretch|Dimple)/.test(n) ? -1 : 0, 1) * gain(n);
   }

@@ -15,21 +15,25 @@ export function dress(model, renderer) {
   model.traverse(o => {
     if (!o.isMesh) return;
     const n = o.material.name, m = o.material; o.frustumCulled = false; o.receiveShadow = !/hair|lashes/.test(n); o.castShadow = !/eyes|lashes/.test(n);
-    if (!made[n] && MADE[n]) {
+    if (!m.userData.made && !made[n] && MADE[n]) {
       const maps = {}; for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (m[k]) { maps[k] = m[k]; m[k].anisotropy = sharp; }
       if (n === 'skin' && m.emissiveMap && m.aoMap) { maps.close = m.emissiveMap; maps.fine = m.aoMap; maps.close.anisotropy = maps.fine.anisotropy = sharp; } // the close-up pictures, see avatar/pack.py
       made[n] = Object.assign(MADE[n](maps), { name: n });
     }
-    if (made[n]) o.material = made[n];
+    if (made[n] && !m.userData.made) o.material = made[n]; // faces from the character creator bring their own, see maker.js
     if (n === 'hair') { combStrands(o.geometry); soft.push(o); }
-    if (n === 'eyes') eye.push(o); if (n === 'skin') face = o;
+    if (n === 'eyes') eye.push(o); if (n === 'skin' && o.morphTargetDictionary) face = o;
   });
   for (const o of eye) watchLids(o, face);
-  // Two more passes over the hair: soft see-through strands, then their depth alone, so that the camera's blur knows they are there.
-  for (const o of soft) for (const [name, order, look] of [['hair-edges', 2, { transparent: true, depthWrite: false, alphaTest: 0.02 }], ['hair-depth', 3, { transparent: true, colorWrite: false, alphaTest: 0.45 }]].slice(0, LEVEL.name === 'low' ? 1 : 2)) {
-    const s = o.clone(), m = hair(o.material, false); Object.assign(m, { alphaToCoverage: false, name }, look);
-    s.material = m; s.castShadow = false; s.renderOrder = order; s.frustumCulled = false; o.parent.add(s); if (s.isSkinnedMesh) s.bind(o.skeleton, o.bindMatrix);
+  for (const o of soft) layerHair(o);
+}
+// Two more passes over the hair: soft see-through strands, then their depth alone, so that the camera's blur knows they are there.
+export function layerHair(o) {
+  const layers = []; for (const [name, order, look] of [['hair-edges', 2, { transparent: true, depthWrite: false, alphaTest: 0.02 }], ['hair-depth', 3, { transparent: true, colorWrite: false, alphaTest: 0.45 }]].slice(0, LEVEL.name === 'low' ? 1 : 2)) {
+    const s = o.clone(), m = hair({ map: o.material.map, fine: o.material.userData.made }, false); if (o.material.userData.made) { m.color = o.material.color; m.userData.made = true; } Object.assign(m, { alphaToCoverage: false, name }, look);
+    s.material = m; s.castShadow = false; s.renderOrder = order; s.frustumCulled = false; o.parent.add(s); if (s.isSkinnedMesh) s.bind(o.skeleton, o.bindMatrix); layers.push(s);
   }
+  return layers;
 }
 
 // What her jacket, eyes and buttons reflect. Drawn once, and again if a phone has thrown it away in the background.
@@ -48,6 +52,10 @@ export function setTheScene(scene, renderer, first) {
   reflect(scene, renderer);
   scene.background = new THREE.Color('#0a0e11'); scene.fog = new THREE.Fog('#0f1519', 5, 14);
 
+  lightHer(scene); buildRoom(scene, renderer, first); neonGlow.value = 0.3; // film.js adds the rest of the glow
+}
+// The four lights that are hers alone. The character creator uses them too.
+export function lightHer(scene) {
   const spot = (color, power, from, to, angle, shadow, soft = 3.5) => {
     const l = new THREE.SpotLight(color, power, 0, angle, 0.8); l.position.set(...from); l.target.position.set(...to); scene.add(l, l.target);
     if (shadow) { l.castShadow = true; l.shadow.mapSize.setScalar((soft > 3 ? 2048 : 1024) * LEVEL.shadow); l.userData.full = soft > 3 ? 2048 : 1024; l.shadow.bias = -0.0006; l.shadow.normalBias = 0.016; l.shadow.camera.near = 1; l.shadow.camera.far = 8; l.shadow.radius = soft; }
@@ -55,8 +63,6 @@ export function setTheScene(scene, renderer, first) {
   // The main light is close to eye level and near the front: from high up or far to the side it digs hard shadows under the brow, nose and jaw.
   spot('#f1ece8', 24, [-1.0, 1.95, 3.0], [0, 1.2, 0], 0.5, true); spot('#b9c6cc', 15, [2.0, 1.45, 2.6], [0, 1.2, 0], 0.6);
   spot('#ffbd85', 17, [1.5, 2.3, -2.0], [0, 1.4, 0], 0.55, true, 2); spot('#ffcfa3', 13, [-1.7, 2.1, -1.9], [0, 1.4, 0], 0.55, true, 2);
-
-  buildRoom(scene, renderer, first); neonGlow.value = 0.3; // film.js adds the rest of the glow
 }
 
 // Lowers the sharpness a step when the graphics card can't keep up, and raises it again when there is room. Smooth motion matters more than extra pixels.

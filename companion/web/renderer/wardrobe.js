@@ -90,9 +90,9 @@ function cloth(kind, pics, o = {}) {
 const TYPES = { uint8: Uint8Array, int8: Int8Array, uint16: Uint16Array, uint32: Uint32Array };
 export class Wardrobe {
   /** @param model her loaded model, already dressed by look.js */
-  // you: man or woman, when the model is the user's own character
-  constructor(model, renderer, { base = 'wardrobe/', you = null } = {}) {
-    this.you = you; this.model = model; this.base = base; this.sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy()); this.files = new Map(); this.pics = new Map(); this.worn = FIRST; this.asked = 0; this.on = []; this.hers = [];
+  // shapes: where the clothes cut to this body are, when that isn't beside the pictures. you: man or woman, when the model is the user's own character
+  constructor(model, renderer, { base = 'wardrobe/', shapes = base, you = null } = {}) {
+    this.you = you; this.model = model; this.base = base; this.shapes = shapes; this.sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy()); this.files = new Map(); this.pics = new Map(); this.worn = FIRST; this.asked = 0; this.on = []; this.hers = [];
     model.traverse(o => { if (o.isSkinnedMesh && o.material.name === (you ? 'body' : 'skin')) this.face = o; if (o.isMesh && HERS.test(o.material.name)) this.hers.push(o); if (o.isMesh && o.material.name === 'hands') this.body = o; });
     this.whole = { skin: this.face.geometry.index, hands: this.body?.geometry.index }; // the parts of her that show beside the jacket
     if (you) { // their own shoes turn to dark leather under tall boots
@@ -104,7 +104,7 @@ export class Wardrobe {
     return this.pics.get(name);
   }
   shape(file) {
-    if (!this.files.has(file)) this.files.set(file, fetch(`${this.base}${file}.json`).then(r => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.json(); }).then(j => this.read(j)).catch(e => { this.files.delete(file); throw e; }));
+    if (!this.files.has(file)) this.files.set(file, fetch(`${this.shapes}${file}.json`).then(r => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.json(); }).then(j => this.read(j)).catch(e => { this.files.delete(file); throw e; }));
     return this.files.get(file);
   }
   read(j) {
